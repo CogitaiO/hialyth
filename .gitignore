@@ -56,4 +56,4 @@ app.*.map.json
 *.jks
 *.keystore
 key.properties
-/.env/
+/.env
