@@ -1,9 +1,10 @@
 # Hialyth design system
 
-This document defines the visual contract for Hialyth's desktop-first Flutter
-UI. The Dart tokens in `lib/theme/` are the implementation source of truth;
-when this document and the code disagree, update the documentation or tokens
-together rather than introducing a second palette or scale.
+This document defines the visual contract for Hialyth's Android-first Flutter
+UI and its existing desktop layouts. [`ROADMAP.md`](../../ROADMAP.md) governs
+the current work queue. The Dart tokens in `lib/theme/` are the implementation
+source of truth. If the code and contract disagree, follow the plan's
+discrepancy rules before changing agreed behavior.
 
 ## Product direction
 
@@ -22,8 +23,10 @@ it, not compete with it.
   presets, status colors, and semantic success/info/warning/danger colors.
 - `ColorScheme.primary` is the user action/selection color. Anime status colors
   remain semantic and must not be replaced by the user's accent.
-- Poster-derived color is ambient decoration only. Keep it local and subtle;
-  do not tint all surfaces or reduce text contrast with it.
+- Poster-derived color stays local to the title: a subtle backdrop wash, card
+  progress, and matching title-specific controls and menus. Keep app-level
+  selection on the user accent, status colors semantic, and player chrome and
+  letterboxing neutral.
 - Text roles are primary, secondary, muted, and disabled. Do not use muted or
   disabled text for essential information or interactive labels.
 - Prefer opaque surfaces and thin tonal borders to elevation shadows. Glass is
@@ -77,5 +80,7 @@ color alone. Keyboard focus and desktop hover states must remain visible.
 - Golden tests capture named screens and states at their intended window sizes.
   Capture the baseline before interacting with controls; interaction/persistence
   assertions belong in separate steps or tests so the golden's state is explicit.
-- Goldens verify layout and appearance, not animation smoothness. Validate UI
-  and raster frame timings on target Linux and Windows hardware separately.
+- Goldens verify layout and appearance. Compare UI and raster timings in
+  profile mode on target Android hardware using the
+  [audit's verification recipe](reference-audit.md#repeatable-verification).
+  Treat desktop captures and timings as separate regression evidence.
