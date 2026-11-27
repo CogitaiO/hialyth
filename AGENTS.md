@@ -2,9 +2,13 @@
 
 ## Overview
 
-Desktop Flutter media player for managing and watching anime. Built with Flutter, Isar (embedded database), MediaKit (libmpv playback), and Riverpod (state management).
+Flutter media player for managing and watching anime. Android is the current development target; desktop sources are retained. Built with Flutter, Isar (embedded database), MediaKit (libmpv playback), and Riverpod (state management).
 
 **Project name:** Hialyth (formerly Nekaido). Legacy identifiers such as `nekaido_pre`, `NekaidoLogs`, and the current in-app title may remain until a dedicated rename; do not rename them opportunistically.
+
+## Development Plan
+
+[`ROADMAP.md`](ROADMAP.md) governs the Android-first work queue. Before implementation, start with its first ready milestone unless the user assigns another. Make routine choices within that milestone; get approval before changing agreed behavior, scope, or order. Record code/plan discrepancies and continue independent work within scope while the affected decision is pending. Mark a milestone complete only after its acceptance checks pass, and record how they were verified.
 
 ## Git Workflow
 
