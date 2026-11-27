@@ -6,16 +6,18 @@ abstract interface class PlaybackBackend {
   Player get player;
   Stream<Duration> get positionStream;
   Stream<Duration> get durationStream;
+  Future<Duration> get currentDuration;
   Stream<bool> get playingStream;
   Stream<double> get volumeStream;
   Stream<Tracks> get tracksStream;
   Stream<Track> get trackStream;
   Stream<bool> get completedStream;
   Stream<PlayerLog> get logStream;
-  void initialize(
-      {required double volume,
-      required String audioLanguages,
-      required String subtitleLanguages});
+  void initialize({
+    required double volume,
+    required String audioLanguages,
+    required String subtitleLanguages,
+  });
   void setProperty(String key, String value);
   Future<void> open(String path);
   Future<void> pause();
@@ -26,7 +28,9 @@ abstract interface class PlaybackBackend {
   Future<void> setRate(double rate);
   Future<void> setAudioTrack(AudioTrack track);
   Future<void> setSubtitleTrack(SubtitleTrack track);
-  Future<void> waitForDuration();
+
+  /// Waits for the opened file's duration; returns null only on cancellation.
+  Future<Duration?> waitForDuration({Future<void>? cancelled});
   Future<void> dispose();
 }
 
@@ -46,7 +50,27 @@ class PlaybackEngine implements PlaybackBackend {
   @override
   Stream<Duration> get positionStream => _player.stream.position;
   @override
-  Stream<Duration> get durationStream => _player.stream.duration;
+  Stream<Duration> get durationStream => _player.stream.duration
+      .where((duration) => duration > Duration.zero)
+      .asyncMap((_) => currentDuration)
+      .where((duration) => duration > Duration.zero);
+
+  @override
+  Future<Duration> get currentDuration async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return _player.state.duration;
+
+    // Native open stops the previous file before selecting the next one.
+    // Read the current file from mpv; queued Dart duration events only wake us.
+    final seconds = double.tryParse(await platform.getProperty('duration'));
+    if (seconds == null || !seconds.isFinite || seconds <= 0) {
+      return Duration.zero;
+    }
+    return Duration(
+      microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+    );
+  }
+
   @override
   Stream<bool> get playingStream => _player.stream.playing;
   @override
@@ -112,9 +136,33 @@ class PlaybackEngine implements PlaybackBackend {
       _player.setSubtitleTrack(track);
 
   @override
-  Future<void> waitForDuration() => _player.stream.duration
-      .firstWhere((d) => d.inMilliseconds > 0)
-      .timeout(const Duration(seconds: 5));
+  Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
+    final ready = Completer<Duration>();
+    void fail(Object error, StackTrace stack) {
+      if (!ready.isCompleted) ready.completeError(error, stack);
+    }
+
+    // Subscribe before taking the snapshot so a concurrent update is seen.
+    final subscription = durationStream.listen(
+      (duration) {
+        if (!ready.isCompleted) ready.complete(duration);
+      },
+      onError: fail,
+      onDone: () =>
+          fail(StateError('Duration stream closed'), StackTrace.current),
+    );
+    try {
+      return await Future.any<Duration?>([
+        currentDuration.then<Duration>(
+          (duration) => duration > Duration.zero ? duration : ready.future,
+        ),
+        ready.future,
+        if (cancelled != null) cancelled.then((_) => null),
+      ]).timeout(const Duration(seconds: 5));
+    } finally {
+      unawaited(subscription.cancel());
+    }
+  }
 
   @override
   Future<void> dispose() => _player.dispose();
