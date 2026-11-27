@@ -25,15 +25,19 @@ class Repository extends Fake implements AnimeRepository {
 
 class Backend extends Fake implements PlaybackBackend {
   final opened = <String>[];
+  final transport = <String>[];
   final properties = <String, String>{};
   bool disposed = false;
   bool failDuration = false;
+  bool failOpen = false;
   final volumes = <double>[];
   String? subtitles;
   @override
   Stream<Duration> get positionStream => const Stream.empty();
   @override
   Stream<Duration> get durationStream => const Stream.empty();
+  @override
+  Future<Duration> get currentDuration async => Duration.zero;
   @override
   Stream<bool> get playingStream => const Stream.empty();
   @override
@@ -64,17 +68,20 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> open(String path) async {
     opened.add(path);
+    if (failOpen) throw StateError('Could not open video');
   }
 
   @override
-  Future<void> seek(Duration value) async {}
+  Future<void> seek(Duration value) async =>
+      transport.add('seek ${value.inSeconds}');
   @override
-  Future<void> play() async {}
+  Future<void> play() async => transport.add('play');
   @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
   @override
-  Future<void> waitForDuration() async {
+  Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
     if (failDuration) throw TimeoutException('No duration');
+    return const Duration(seconds: 45);
   }
 
   @override
@@ -139,6 +146,7 @@ void main() {
       () async {
     await notifier.loadVideo(1, one);
     expect(backend.opened, [one]);
+    expect(backend.transport, ['play']);
     expect(notifier.state.isPlaying, isTrue);
     expect(notifier.state.isLoading, isFalse);
     expect(presence.updates, 0);
@@ -181,6 +189,24 @@ void main() {
     expect(notifier.state.errorCode, isNull);
     expect(backend.opened, [one]);
   });
+  test('failed open does not seek or play and supports retry', () async {
+    repo.records[1]!.playbackPositions = [
+      PlaybackEntry()
+        ..path = one
+        ..position = 17,
+    ];
+    backend.failOpen = true;
+    await notifier.loadVideo(1, one);
+    expect(notifier.state.errorCode, 'load');
+    expect(notifier.state.isLoading, isFalse);
+    expect(backend.transport, isEmpty);
+
+    backend.failOpen = false;
+    await notifier.loadVideo(1, one);
+    expect(backend.opened, [one, one]);
+    expect(notifier.state.errorCode, isNull);
+    expect(backend.transport, ['seek 17', 'play']);
+  });
   test('duration failure releases loading and supports retry', () async {
     repo.records[1]!.playbackPositions = [
       PlaybackEntry()
@@ -191,6 +217,7 @@ void main() {
     await notifier.loadVideo(1, one);
     expect(notifier.state.errorCode, 'load');
     expect(notifier.state.isLoading, isFalse);
+    expect(backend.transport, isEmpty);
     backend.failDuration = false;
     await notifier.loadVideo(1, one);
     expect(notifier.state.isPlaying, isTrue);
