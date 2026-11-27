@@ -1,6 +1,6 @@
 # Hialyth development plan
 
-**First ready milestone: [M1 — Open one player per episode selection](#m1--open-one-player-per-episode-selection).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
+**First ready milestone: [M2 — Resume when the file duration is already known](#m2--resume-when-the-file-duration-is-already-known).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
 
 ## Goal and scope
 
@@ -23,7 +23,7 @@ Audited Hialyth at `f8a2b7b` (`develop`; application source matches `v0.5.0`) an
 | Previous roadmap item | Current state and ambiguity to retire |
 | --- | --- |
 | Local library, search, sort, Grid/List, Continue watching | **Implemented; partial across layouts.** Shared browse providers and persisted sort/view exist. A compact-to-landscape resize can leave results filtered behind a blank field. “Match width” means the full-width list row on a phone. M5, M8. |
-| Adaptive title, progress, missing media | **Implemented; partial input handling.** Details, missing-file state, and sticker exist. A pending existence check admits a second player route; Android exposes folder actions with no handler. M1, M6, M9. |
+| Adaptive title, progress, missing media | **Implemented; partial input handling.** Details, missing-file state, and sticker exist. M1 fixed the duplicate player routes seen in the audit. Android still exposes folder actions with no handler. M6, M9. |
 | Playback, position, tracks, load errors, integrations | **Implemented; partial resume and device validation.** Local open precedes optional skip metadata; native replay can time out when duration is already known. Rotation, decoder performance, and restart/upgrade are still open on Android. The README lists PiP without a platform qualifier; the implementation uses desktop window management. M2, M7, M10, D4. |
 | Android document folders and manual refresh | **Implemented; partial feedback.** SAF access and rescan-on-request are in place. The collapsing phone header lost visible progress, Cancel, and failed-folder Retry. “Improve network errors” starts with distinguishing metadata warnings from inaccessible local folders. M4, M7. |
 | Lazy collection dialog, deferred focus, stable details background | **Implemented; partial modal lifecycle.** Existing tests cover laziness, focus, and insets. A save that finishes while the dialog is dismissing can pop the title underneath. M3. |
@@ -35,7 +35,7 @@ The earlier desktop-first `namida-direction.md` and UX/design/i18n contracts rem
 
 ## Milestone queue
 
-`Ready` = first eligible milestone for a separate implementation request. `Queued` = after the preceding ready work. `Needs device` = requires the test environment listed in the milestone. `Conditional` = first establish whether the problem reproduces; record verification without tuning if it does not. Evidence IDs link to the [audit findings](docs/design/reference-audit.md#incorrect-behavior-and-responsiveness).
+`Ready` = first eligible milestone for a separate implementation request. `Complete` = acceptance checks passed and recorded. `Queued` = after the preceding ready work. `Needs device` = requires the test environment listed in the milestone. `Conditional` = first establish whether the problem reproduces; record verification without tuning if it does not. Evidence IDs link to the [audit findings](docs/design/reference-audit.md#incorrect-behavior-and-responsiveness).
 
 M1–M6 can pass their widget, adapter or desktop checks without Android hardware. Their Android follow-up scenarios belong to M7; record those results separately. Capture the M7 baseline at the pinned revision regardless of the current fix revision.
 
@@ -43,8 +43,8 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 
 | Order | Milestone | Status and dependencies |
 | --- | --- | --- |
-| M1 | One player entry per episode selection | **Ready** |
-| M2 | Resume when the file duration is already known | Queued after M1; independent fix in the playback adapter |
+| M1 | One player entry per episode selection | **Complete**; Android follow-up in M7 |
+| M2 | Resume when the file duration is already known | **Ready**; independent fix in the playback adapter |
 | M3 | Collection save stays on the intended title | Queued after M2; independent fix |
 | M4 | Visible feedback for manual scans | Queued after M3; independent fix |
 | M5 | Search remains legible across layout changes | Queued after M4; independent fix |
@@ -57,7 +57,7 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 ### M1 — Open one player per episode selection
 
 - **Journey and behavior:** Details → available episode → player. During a delayed file check, retain the episode list and immediately indicate that the chosen row is opening. The first accepted tap owns this request; repeat taps or taps on another row while it is pending cannot start another check or route. On success open one `PlayerScreen` for the selected path. On a missing file, stay on details, show `File missing` on that row, and let other rows work. If the user backs out or the selection becomes stale, a late result cannot navigate.
-- **Evidence and scope:** [B1](docs/design/reference-audit.md#b1--duplicate-player-route-after-a-delayed-file-check). Hialyth: `lib/presentation/anime_details/widgets/right_info_panel.dart` (`EpisodeRow.play`), `lib/data/services/android_documents.dart`, `lib/presentation/player/player_screen.dart`. Namida: `lib/core/functions.dart` (`onAlbumTap`), `lib/controller/navigator_controller.dart` (`navigateTo`, same-route guard). Adopt one transition per accepted intent; scope this fix to the episode-list entry, using existing navigation and engine.
+- **Evidence and scope:** [B1](docs/design/reference-audit.md#b1--duplicate-player-route-after-a-delayed-file-check) reproduced in the old row-level `play` handler. Hialyth: `lib/presentation/anime_details/widgets/right_info_panel.dart` (`_openEpisode`), `lib/data/services/android_documents.dart`, `lib/presentation/player/player_screen.dart`. Namida: `lib/core/functions.dart` (`onAlbumTap`), `lib/controller/navigator_controller.dart` (`navigateTo`, same-route guard). Adopt one transition per accepted intent; scope this fix to the episode-list entry, using existing navigation and engine.
 - **Verify:** In a 390×800 logical-pixel widget run, mock `hialyth/android_documents`: return `true` for the idle row probes and hold the tap-time check for 300 ms. Tap the same row at 0/80 ms, then repeat with a different second row. Pump one frame to see a pending cue; count one tap-time check and one player push with a `NavigatorObserver`. With the check pending, press Back and release it during the reverse transition: zero player pushes. Return `false` in a separate run and play a different available episode. Back from a successful player entry returns to the same details position in one action. Run `flutter test test/mobile_layout_test.dart test/player_loading_test.dart` plus the new regression. On a phone, repeat fast taps during a scan and record tap-to-pending and check-to-first-player-frame separately (M7).
 
 ### M2 — Resume when the file duration is already known
@@ -134,5 +134,13 @@ The current queue can proceed through its ready milestones without a product dec
 2. Make routine implementation choices inside that milestone. Ask before changing approved behavior, scope or order; state the reason and what the user would see change.
 3. When checkout behavior differs from the plan, record the exact discrepancy and evidence. Continue independent work within the milestone; pause the affected portion if it changes an agreed decision.
 4. Set a milestone to **Complete** only when its acceptance criteria pass. Add a dated line here with commit, commands/scenarios, platform/size, result and evidence location. Record any unmet criterion and move the next eligible milestone to **Ready** only when dependencies and order allow it.
+
+### Verification log
+
+- **2026-11-27 — M1 Complete.** Started at `7fe5b74`; verified implementation `0568d79`. Evidence: [`test/episode_navigation_test.dart`](test/episode_navigation_test.dart), Linux with Flutter 3.47.9, 390×800 logical pixels at DPR 1, mocked document checks and a fake playback backend.
+  - **Baseline:** `flutter test test/episode_navigation_test.dart --plain-name baseline --reporter expanded` with temporary baseline assertions and unchanged app source. Both cases reproduced two checks and two player pushes: tap Episode 2 at 0 ms, then Episode 2 or 3 at 80 ms, with each check delayed 300 ms.
+  - **After the fix:** `flutter test test/mobile_layout_test.dart test/player_loading_test.dart test/episode_navigation_test.dart --reporter expanded` — 23 passed. Both rapid-tap cases showed the cue on the first frame, issued one check, opened the original selection once, and restored the Details scroll offset with one Back. Back at 270 ms with completion at 300 ms (during the reverse transition) produced zero pushes. A false result showed `File missing` on the selected row and a different episode opened. Removing and restoring the selected path before the next frame discarded its pending result.
+  - **Additional checks:** `flutter test --no-pub --reporter expanded` — 146 passed. `dart analyze` — clean. `flutter analyze --no-pub <ASCII checkout alias>` — clean.
+  - **Android:** No hardware run. M7 still tracks rapid taps during a scan and timing from tap to cue and from check to first player frame.
 
 **Optional reusable skill:** a Flutter journey verification skill could pair source tracing with fixed viewport/fixture captures, deliberately delayed scan/route/save inputs, and matching before/after profile traces. It would produce one evidence table and acceptance checklist per milestone. Skill creation is separate from this pass.
