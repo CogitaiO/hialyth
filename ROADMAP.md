@@ -1,6 +1,6 @@
 # Hialyth development plan
 
-**First ready milestone: [M4 — Show what a manual scan is doing](#m4--show-what-a-manual-scan-is-doing).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
+**First ready milestone: [M5 — Keep search visible and correct when resizing](#m5--keep-search-visible-and-correct-when-resizing).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
 
 ## Goal and scope
 
@@ -25,7 +25,7 @@ Audited Hialyth at `f8a2b7b` (`develop`; application source matches `v0.5.0`) an
 | Local library, search, sort, Grid/List, Continue watching | **Implemented; partial across layouts.** Shared browse providers and persisted sort/view exist. A compact-to-landscape resize can leave results filtered behind a blank field. “Match width” means the full-width list row on a phone. M5, M8. |
 | Adaptive title, progress, missing media | **Implemented; partial input handling.** Details, missing-file state, and sticker exist. M1 fixed the duplicate player routes seen in the audit. Android still exposes folder actions with no handler. M6, M9. |
 | Playback, position, tracks, load errors, integrations | **Implemented; Android validation pending.** Local open precedes optional skip metadata. M2 fixed the resume timeout when duration is already known. Rotation, decoder performance, and restart/upgrade are still open on Android. The README lists PiP without a platform qualifier; the implementation uses desktop window management. M7, M10, D4. |
-| Android document folders and manual refresh | **Implemented; partial feedback.** SAF access and rescan-on-request are in place. The collapsing phone header lost visible progress, Cancel, and failed-folder Retry. “Improve network errors” starts with distinguishing metadata warnings from inaccessible local folders. M4, M7. |
+| Android document folders and manual refresh | **Implemented; feedback fixed in M4.** SAF access and manual scans are in place; the phone header, drawer, Settings and wide top bars show progress, Cancel, stopping, outcomes and failed-folder Retry while distinguishing metadata warnings from local failures. Android capture remains in M7. |
 | Lazy collection dialog, deferred focus, stable details background | **Implemented.** Existing tests cover laziness, focus, and insets. M3 fixed the delayed save that could pop the title underneath; the dialog now owns dismissal while saving. |
 | Namida-like 0.5.0 shell and smoother animation | **Shipped layout; smoothness unverified on Android.** “Like Namida” left drawer direction, scope, push-away versus overlay, and the target gesture ambiguous. The release baseline above defines them. Match the visible geometry and measure specific actions before tuning. M7–M9, D1. |
 | Desktop 0.1.0 and Android 0.5.0 releases, signing, CI, split APKs, checksums | **Shipped history.** [Release instructions](docs/android-releases.md) govern signatures and build numbers. Install, upgrade, and persisted folder grants still need a disposable Android device check. M7. |
@@ -46,8 +46,8 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 | M1 | One player entry per episode selection | **Complete**; Android follow-up in M7 |
 | M2 | Resume when the file duration is already known | **Complete**; Android follow-up in M7 |
 | M3 | Collection save stays on the intended title | **Complete**; Android follow-up in M7 |
-| M4 | Visible feedback for manual scans | **Ready**; independent fix |
-| M5 | Search remains legible across layout changes | Queued after M4; independent fix |
+| M4 | Visible feedback for manual scans | **Complete**; Android follow-up in M7 |
+| M5 | Search remains legible across layout changes | **Ready**; independent fix |
 | M6 | Show only usable folder actions | Queued after M5; independent fix |
 | M7 | Capture the Android performance and storage baseline | Needs a disposable real phone; use the audit revision for before measurements |
 | M8 | Verify and tune Library scroll and drawer interaction | Conditional on M4, M5 and M7 |
@@ -162,5 +162,12 @@ The current queue can proceed through its ready milestones without a product dec
   - **After the fix:** `flutter test --no-pub test/collection_dialog_test.dart --reporter expanded` — 8 passed. At 390×800 with a 300 dp bottom inset, 1,000 names and a 500 ms save, Done followed by Add, scrim and Back before completion produced one write and left the dialog open. After completion the dialog closed with one non-page pop, the Details route stayed current, and the `RightInfoPanel` rect and scroll offset (80) were unchanged. Back and scrim still dismiss an idle dialog without leaving Details. A failed save kept the name and retried successfully; reopening showed a focused fresh field. At 800×360 with text scale 1.3 and a 180 dp keyboard inset, scrolling the dialog revealed the name field while Add and Cancel stayed hit-testable, and Add saved.
   - **Full suite:** `flutter test --no-pub --reporter expanded` — 155 passed. `dart analyze` and `flutter analyze --no-pub` — clean.
   - **Android:** No hardware run. M7 still tracks the handset Collection + IME, Back and scroll pass.
+
+- **2026-12-15 — M4 Complete.** Started at `f630ec8`; verified implementation `4e0699b`. Evidence: [`test/library_refresh_test.dart`](test/library_refresh_test.dart), Linux with Flutter 3.47.9, 390×800, 800×360 and 320×640 logical pixels at DPR 1.
+  - **Baseline:** `flutter test --no-pub test/library_refresh_test.dart --reporter expanded` against the unchanged phone header failed the new refresh case after Rescan was tapped and the first frame was pumped: no hit-testable `Scanning folder...` or `Cancel` appeared while `/first` was held.
+  - **After the fix:** `flutter test --no-pub test/library_refresh_test.dart --reporter expanded` — 13 passed. At 390×800 with seeded `/first` and `/second`, a populated library and a held `/first` gate, the expanded header and the drawer with the header pinned both showed hit-testable status and Cancel on the first pumped frame; after closing the drawer the pinned header kept both (the pending job was also left for two seconds and stayed visible). Repeat taps issued one job. Completing `/first` and failing `/second` once showed the local error with `Try again`; retry called only `/second` and then showed `Scan completed!`. Cancelling `/first` (including when the scanner ignored the cancellation signal) showed `Stopping scan...` until the folder call returned, then cleared busy, recorded the cancellation and never started `/second`. Settings exposed the same status, Cancel and failed-folder retry; a metadata-only warning showed the metadata message without Retry or completion; drawer and Settings kept Rescan disabled with no folders.
+  - **Viewport checks:** 800×360 used the short-wide top bar for progress, Cancel, Retry and completion. At 320×640 with text scale 1.3, running and failed banners kept status and Cancel/Try again hit-testable and inside the viewport with no layout exception.
+  - **Full suite:** `flutter test --no-pub --reporter expanded` — 163 passed. `dart analyze` and `flutter analyze --no-pub` — clean.
+  - **Android:** No hardware run. M7 still tracks the handset test-folder scan, unavailable source, Cancel and Retry pass.
 
 **Optional reusable skill:** a Flutter journey verification skill could pair source tracing with fixed viewport/fixture captures, deliberately delayed scan/route/save inputs, and matching before/after profile traces. It would produce one evidence table and acceptance checklist per milestone. Skill creation is separate from this pass.
