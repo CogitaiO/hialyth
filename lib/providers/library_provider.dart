@@ -14,6 +14,12 @@ final libraryProvider = StreamProvider<List<Anime>>((ref) {
 
 final searchQueryProvider = StateProvider<String>((ref) => "");
 
+/// True while the compact Library drawer is open. The drawer carries its own
+/// scan status; the pinned header banner yields until the drawer is dismissed.
+final libraryDrawerOpenProvider = StateProvider.autoDispose<bool>(
+  (ref) => false,
+);
+
 /// Sidebar category: 0 = all, 1 = watching, 2 = planned, 3 = completed,
 /// 4 = dropped, 5 = collections.
 final selectedSidebarIndexProvider = StateProvider<int>((ref) => 0);
