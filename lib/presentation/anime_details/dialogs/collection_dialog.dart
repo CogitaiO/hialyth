@@ -57,13 +57,21 @@ class _CollectionDialogState extends State<CollectionDialog> {
   Future<void> _submit() async {
     final name = _controller.text.trim();
     if (_saving || name.isEmpty) return;
+    final route = ModalRoute.of(context);
     setState(() {
       _saving = true;
       _saveFailed = false;
     });
     try {
       await widget.onSave(name);
-      if (mounted) Navigator.of(context).pop();
+      if (!mounted) return;
+      // Close only the dialog that started the save. A route that is already
+      // dismissing or covered must never pop the screen underneath it.
+      if (route != null &&
+          route.isCurrent &&
+          route.animation?.status != AnimationStatus.reverse) {
+        Navigator.of(context).pop();
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -85,85 +93,90 @@ class _CollectionDialogState extends State<CollectionDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    return AlertDialog(
-      scrollable: true,
-      backgroundColor: tokens.cardSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
-      title: Text(context.l10n.detailsCollection),
-      content: SizedBox(
-        width: 300,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              key: const ValueKey('collection-name'),
-              controller: _controller,
-              focusNode: _focusNode,
-              enabled: !_saving,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                hintText: context.l10n.detailsNewCollection,
-                errorText: _saveFailed ? context.l10n.commonSaveFailed : null,
-              ),
-            ),
-            if (widget.collections.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                context.l10n.detailsChooseCollection,
-                style: TextStyle(color: tokens.textMuted, fontSize: 12),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              SizedBox(
-                height: 200,
-                child: ListView.builder(
-                  key: const ValueKey('collection-options'),
-                  itemCount: widget.collections.length,
-                  itemBuilder: (context, index) {
-                    final name = widget.collections[index];
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: _saving
-                          ? null
-                          : () => _controller.value = TextEditingValue(
-                              text: name,
-                              selection: TextSelection.collapsed(
-                                offset: name.length,
-                              ),
-                            ),
-                    );
-                  },
+    return PopScope(
+      // While the write is in flight, the save owns dismissal: the scrim and
+      // system Back must not close the dialog or the title beneath it.
+      canPop: !_saving,
+      child: AlertDialog(
+        scrollable: true,
+        backgroundColor: tokens.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.xl),
+        ),
+        title: Text(context.l10n.detailsCollection),
+        content: SizedBox(
+          width: 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const ValueKey('collection-name'),
+                controller: _controller,
+                focusNode: _focusNode,
+                enabled: !_saving,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  hintText: context.l10n.detailsNewCollection,
+                  errorText: _saveFailed ? context.l10n.commonSaveFailed : null,
                 ),
               ),
+              if (widget.collections.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  context.l10n.detailsChooseCollection,
+                  style: TextStyle(color: tokens.textMuted, fontSize: 12),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                SizedBox(
+                  height: 200,
+                  child: ListView.builder(
+                    key: const ValueKey('collection-options'),
+                    itemCount: widget.collections.length,
+                    itemBuilder: (context, index) {
+                      final name = widget.collections[index];
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: _saving
+                            ? null
+                            : () => _controller.value = TextEditingValue(
+                                text: name,
+                                selection: TextSelection.collapsed(
+                                  offset: name.length,
+                                ),
+                              ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: Text(context.l10n.dialogCancel),
-        ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _controller,
-          builder: (context, value, _) => ElevatedButton(
-            key: const ValueKey('collection-save'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accentColor,
-            ),
-            onPressed: _saving || value.text.trim().isEmpty ? null : _submit,
-            child: Text(context.l10n.dialogAdd),
           ),
         ),
-      ],
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: Text(context.l10n.dialogCancel),
+          ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, _) => ElevatedButton(
+              key: const ValueKey('collection-save'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: widget.accentColor,
+              ),
+              onPressed: _saving || value.text.trim().isEmpty ? null : _submit,
+              child: Text(context.l10n.dialogAdd),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
