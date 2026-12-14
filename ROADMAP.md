@@ -1,6 +1,6 @@
 # Hialyth development plan
 
-**First ready milestone: [M3 — Keep collection saves on the intended title](#m3--keep-collection-saves-on-the-intended-title).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
+**First ready milestone: [M4 — Show what a manual scan is doing](#m4--show-what-a-manual-scan-is-doing).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
 
 ## Goal and scope
 
@@ -26,7 +26,7 @@ Audited Hialyth at `f8a2b7b` (`develop`; application source matches `v0.5.0`) an
 | Adaptive title, progress, missing media | **Implemented; partial input handling.** Details, missing-file state, and sticker exist. M1 fixed the duplicate player routes seen in the audit. Android still exposes folder actions with no handler. M6, M9. |
 | Playback, position, tracks, load errors, integrations | **Implemented; Android validation pending.** Local open precedes optional skip metadata. M2 fixed the resume timeout when duration is already known. Rotation, decoder performance, and restart/upgrade are still open on Android. The README lists PiP without a platform qualifier; the implementation uses desktop window management. M7, M10, D4. |
 | Android document folders and manual refresh | **Implemented; partial feedback.** SAF access and rescan-on-request are in place. The collapsing phone header lost visible progress, Cancel, and failed-folder Retry. “Improve network errors” starts with distinguishing metadata warnings from inaccessible local folders. M4, M7. |
-| Lazy collection dialog, deferred focus, stable details background | **Implemented; partial modal lifecycle.** Existing tests cover laziness, focus, and insets. A save that finishes while the dialog is dismissing can pop the title underneath. M3. |
+| Lazy collection dialog, deferred focus, stable details background | **Implemented.** Existing tests cover laziness, focus, and insets. M3 fixed the delayed save that could pop the title underneath; the dialog now owns dismissal while saving. |
 | Namida-like 0.5.0 shell and smoother animation | **Shipped layout; smoothness unverified on Android.** “Like Namida” left drawer direction, scope, push-away versus overlay, and the target gesture ambiguous. The release baseline above defines them. Match the visible geometry and measure specific actions before tuning. M7–M9, D1. |
 | Desktop 0.1.0 and Android 0.5.0 releases, signing, CI, split APKs, checksums | **Shipped history.** [Release instructions](docs/android-releases.md) govern signatures and build numbers. Install, upgrade, and persisted folder grants still need a disposable Android device check. M7. |
 | Broader tests, filename parsing, Russian UI | **Mixed.** 141 current Flutter tests passed; coverage does not prove smoothness, native lifecycle, or accessibility. Add regressions for the specific gaps below. Parser heuristics and Russian UI with language switching remain future work; collect failing filenames or agree the language behavior before assigning either. Current app locale is English. |
@@ -45,8 +45,8 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 | --- | --- | --- |
 | M1 | One player entry per episode selection | **Complete**; Android follow-up in M7 |
 | M2 | Resume when the file duration is already known | **Complete**; Android follow-up in M7 |
-| M3 | Collection save stays on the intended title | **Ready**; independent fix |
-| M4 | Visible feedback for manual scans | Queued after M3; independent fix |
+| M3 | Collection save stays on the intended title | **Complete**; Android follow-up in M7 |
+| M4 | Visible feedback for manual scans | **Ready**; independent fix |
 | M5 | Search remains legible across layout changes | Queued after M4; independent fix |
 | M6 | Show only usable folder actions | Queued after M5; independent fix |
 | M7 | Capture the Android performance and storage baseline | Needs a disposable real phone; use the audit revision for before measurements |
@@ -156,5 +156,11 @@ The current queue can proceed through its ready milestones without a product dec
   | Cold Episode 1 / Episode 2 | No seek in either build | **800 / 809 ms → 1,008 / 825 ms** |
 
   These are single Xvfb observations per route. Tap timing ends at the first sampled changing video crop after Play; native open-to-seek timing comes from instrumented command timestamps. Scratch evidence: `/tmp/opencode/hialyth-m2/logs/` (`native-before.log`, `native-after.log`, `baseline-timings.jsonl`, `fixed-timings.jsonl`, `fixed-resume-*.png`, `fixed-missing-*.png`). The Android repeat is pending in M7.
+
+- **2026-12-15 — M3 Complete.** Started at `968682b`; verified implementation `cacbedb`. Evidence: [`test/collection_dialog_test.dart`](test/collection_dialog_test.dart), Linux with Flutter 3.47.9, 390×800 and 800×360 logical pixels at DPR 1.
+  - **Baseline:** `flutter test --no-pub test/collection_dialog_test.dart --reporter expanded` against the unchanged dialog reproduced the failure in the new held-save case: after Done started a 500 ms write, the scrim dismissed `CollectionDialog` before completion, and the test failed expecting the dialog to remain. The audit's B2 completion-during-reverse path is covered by the same regression.
+  - **After the fix:** `flutter test --no-pub test/collection_dialog_test.dart --reporter expanded` — 8 passed. At 390×800 with a 300 dp bottom inset, 1,000 names and a 500 ms save, Done followed by Add, scrim and Back before completion produced one write and left the dialog open. After completion the dialog closed with one non-page pop, the Details route stayed current, and the `RightInfoPanel` rect and scroll offset (80) were unchanged. Back and scrim still dismiss an idle dialog without leaving Details. A failed save kept the name and retried successfully; reopening showed a focused fresh field. At 800×360 with text scale 1.3 and a 180 dp keyboard inset, scrolling the dialog revealed the name field while Add and Cancel stayed hit-testable, and Add saved.
+  - **Full suite:** `flutter test --no-pub --reporter expanded` — 155 passed. `dart analyze` and `flutter analyze --no-pub` — clean.
+  - **Android:** No hardware run. M7 still tracks the handset Collection + IME, Back and scroll pass.
 
 **Optional reusable skill:** a Flutter journey verification skill could pair source tracing with fixed viewport/fixture captures, deliberately delayed scan/route/save inputs, and matching before/after profile traces. It would produce one evidence table and acceptance checklist per milestone. Skill creation is separate from this pass.
