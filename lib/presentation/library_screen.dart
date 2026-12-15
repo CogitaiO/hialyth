@@ -12,7 +12,6 @@ import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
-import '../../core/debouncer.dart';
 import '../../core/localization/l10n.dart';
 import '../widgets/media_card.dart';
 import '../widgets/custom_title_bar.dart';
@@ -32,12 +31,24 @@ class LibraryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    void revealSearch() {
+      final editing = ref.read(librarySearchEditingProvider);
+      final fieldContext = editing.focusNode.context;
+      if (fieldContext != null) {
+        final scrollable = Scrollable.maybeOf(fieldContext);
+        if (scrollable != null && scrollable.position.pixels != 0) {
+          scrollable.position.jumpTo(0);
+        }
+      }
+      editing.focusNode.canRequestFocus = true;
+      editing.focusNode.requestFocus();
+    }
+
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
-            ref.read(librarySearchFocusProvider).requestFocus(),
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
-            ref.read(librarySearchFocusProvider).requestFocus(),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            revealSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): revealSearch,
       },
       child: Focus(
         autofocus: true,
@@ -317,21 +328,14 @@ class _TopBar extends ConsumerStatefulWidget {
 }
 
 class _TopBarState extends ConsumerState<_TopBar> {
-  final _debouncer = Debouncer(milliseconds: 300);
-  final _searchController = TextEditingController();
-
   Widget _buildSearch({bool phone = false}) {
+    final editing = ref.watch(librarySearchEditingProvider);
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     return TextField(
-      controller: _searchController,
-      focusNode: ref.watch(librarySearchFocusProvider),
-      onChanged: (value) {
-        setState(() {});
-        _debouncer.run(() {
-          if (mounted) ref.read(searchQueryProvider.notifier).state = value;
-        });
-      },
+      controller: editing.controller,
+      focusNode: editing.focusNode,
+      onChanged: editing.onChanged,
       style: phone ? Theme.of(context).textTheme.bodyLarge : null,
       decoration: InputDecoration(
         hintText: context.l10n.librarySearchHint,
@@ -358,18 +362,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                 ),
               )
             : null,
-        suffixIcon: _searchController.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: context.l10n.libraryClearSearch,
-                icon: const Icon(AppIcons.close),
-                onPressed: () {
-                  _debouncer.cancel();
-                  _searchController.clear();
-                  ref.read(searchQueryProvider.notifier).state = '';
-                  setState(() {});
-                },
-              ),
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: editing.controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: context.l10n.libraryClearSearch,
+                  icon: const Icon(AppIcons.close),
+                  onPressed: editing.clear,
+                ),
+        ),
       ),
     );
   }
@@ -382,13 +384,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
         ? null
         : () => ref.read(scanProvider.notifier).scan(folders),
   );
-
-  @override
-  void dispose() {
-    _debouncer.cancel();
-    _searchController.dispose();
-    super.dispose();
-  }
 
   String _getTitle(BuildContext context, int index) {
     switch (index) {
@@ -409,9 +404,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<String>(searchQueryProvider, (_, value) {
-      if (value != _searchController.text) _searchController.text = value;
-    });
     final index = ref.watch(selectedSidebarIndexProvider);
     final allCollections = ref.watch(allCollectionsProvider);
     final selectedCollections = ref.watch(selectedCollectionProvider);
@@ -916,8 +908,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                           else
                             TextButton(
                               onPressed: () {
-                                ref.read(searchQueryProvider.notifier).state =
-                                    '';
+                                ref.read(librarySearchEditingProvider).clear();
                                 ref
                                         .read(
                                           selectedSidebarIndexProvider.notifier,
