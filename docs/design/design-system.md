@@ -14,6 +14,11 @@ sections, and restrained motion. Keep Hialyth's anime-specific workflows and
 desktop navigation. Artwork should lead; controls and metadata should support
 it, not compete with it.
 
+The [Namida design guide](namida-spec.md) maps the reference screens to
+Hialyth components. Open the [illustrated edition](namida-spec.html) locally
+to compare artwork, typography and player states. Use this contract and the
+Dart tokens when the reference differs from Hialyth.
+
 ## Color roles
 
 - `AppSurfaces` owns the fixed dark foundation: page (`base`), raised chrome

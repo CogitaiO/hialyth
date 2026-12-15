@@ -2,6 +2,10 @@
 
 **Audit dates:** 2026-11-26–27. Start from the [authoritative work queue](../../ROADMAP.md) for implementation. This file records the evidence and how to repeat the checks.
 
+For a separate visual study of Namida 8.8.0-beta, see the
+[design guide](namida-spec.md) and its [illustrated edition](namida-spec.html).
+The runtime findings below refer to the builds identified in this audit.
+
 ## Checkouts and evidence
 
 - **Hialyth:** this repository, `develop` at [`f8a2b7b`](https://github.com/CogitaiO/hialyth/tree/f8a2b7b4445e9130c528fc2ead7bc71d36f35941). No application-source diff from `v0.5.0`. Read [`AGENTS.md`](../../AGENTS.md), the previous `ROADMAP.md` at that revision, the [design system](design-system.md), both READMEs, the repository map, and the release and Showcase notes. `ROADMAP.md` was already linked as the plan. The older `docs/design/namida-direction.md` at `411f610` explains the desktop reference direction; that and the older UX/design/i18n contracts were retired from the active tree (`139fb88`, see the [repository map](../repository-map.md)).
