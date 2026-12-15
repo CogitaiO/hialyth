@@ -13,11 +13,13 @@ import 'package:nekaido_pre/presentation/anime_details/dialogs/collection_dialog
 import 'package:nekaido_pre/presentation/anime_details/widgets/right_info_panel.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
+import 'package:nekaido_pre/theme/app_motion.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 
 class _Repository extends Fake implements AnimeRepository {
   final saved = <String>[];
   Completer<void>? pending;
+  Duration? saveDelay;
   bool fail = false;
 
   @override
@@ -25,36 +27,72 @@ class _Repository extends Fake implements AnimeRepository {
     saved.add(name);
     if (fail) throw StateError('Save failed');
     await pending?.future;
+    if (saveDelay != null) {
+      await Future<void>.delayed(saveDelay!);
+    }
+  }
+}
+
+class _RouteLog extends NavigatorObserver {
+  final pushes = <Route<dynamic>>[];
+  final pops = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushes.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pops.add(route);
   }
 }
 
 void main() {
   setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('window_manager'),
-          (call) async => false,
-        );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('window_manager'),
+      (call) async => false,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('hialyth/android_documents'),
+      (call) async => true,
+    );
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('window_manager'), null);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('window_manager'),
+      null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('hialyth/android_documents'),
+      null,
+    );
   });
 
-  Future<void> mount(
+  Future<_RouteLog> mount(
     WidgetTester tester,
     _Repository repository, {
     List<String> collections = const [],
     bool details = false,
+    Size size = const Size(390, 800),
+    double textScale = 1,
+    List<String> episodes = const [],
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 800);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final anime = Anime()
       ..id = 1
-      ..title = 'Example';
+      ..title = 'Example'
+      ..episodePaths = episodes;
+    final observer = _RouteLog();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -66,8 +104,30 @@ void main() {
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          navigatorObservers: [observer],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: details
-              ? const AnimeDetailsScreen(animeId: 1, heroTag: 'test')
+              ? Builder(
+                  builder: (context) => Scaffold(
+                    body: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        AppMotion.pageRoute<void>(
+                          context,
+                          builder: (_) => const AnimeDetailsScreen(
+                            animeId: 1,
+                            heroTag: 'test',
+                          ),
+                        ),
+                      ),
+                      child: const Text('Open details'),
+                    ),
+                  ),
+                )
               : Scaffold(
                   body: Consumer(
                     builder: (context, ref, _) => TextButton(
@@ -85,10 +145,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (details) {
+      await tester.tap(find.text('Open details'));
+      await tester.pumpAndSettle();
+    }
+    return observer;
   }
 
   final field = find.byKey(const ValueKey('collection-name'));
   final save = find.byKey(const ValueKey('collection-save'));
+
+  ScrollPosition detailsScroll(WidgetTester tester) => tester
+      .state<ScrollableState>(
+        find.descendant(
+          of: find.byType(RightInfoPanel),
+          matching: find.byType(Scrollable),
+        ),
+      )
+      .position;
 
   testWidgets('keyboard focus waits until the dialog entrance completes', (
     tester,
@@ -171,6 +245,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.saved, ['Favourites', 'Favourites']);
     expect(find.byType(CollectionDialog), findsNothing);
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionDialog), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('keyboard insets do not relayout the details behind the dialog', (
@@ -186,4 +266,148 @@ void main() {
     expect(tester.getSize(find.byType(RightInfoPanel)), before);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Back and scrim dismiss an idle dialog without leaving details', (
+    tester,
+  ) async {
+    final observer = await mount(tester, _Repository(), details: true);
+    final detailsRoute = observer.pushes[1];
+
+    await tester.tap(find.byTooltip('Collection'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionDialog), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionDialog), findsNothing);
+    expect(detailsRoute.isCurrent, isTrue);
+    expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+    expect(observer.pops.whereType<PageRoute<dynamic>>(), isEmpty);
+
+    await tester.tap(find.byTooltip('Collection'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionDialog), findsOneWidget);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(CollectionDialog), findsNothing);
+    expect(detailsRoute.isCurrent, isTrue);
+    expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+    expect(observer.pops.whereType<PageRoute<dynamic>>(), isEmpty);
+  });
+
+  testWidgets(
+    'a held save keeps the dialog and details intact through Done, Add, scrim and Back',
+    (tester) async {
+      final repository = _Repository()
+        ..saveDelay = const Duration(milliseconds: 500);
+      final observer = await mount(
+        tester,
+        repository,
+        collections: List.generate(1000, (i) => 'Collection $i'),
+        details: true,
+        episodes: List.generate(
+          12,
+          (i) => 'content://audit/document/orbit-${i + 1}.mp4',
+        ),
+      );
+      final scroll = detailsScroll(tester);
+      scroll.jumpTo(80);
+      await tester.pumpAndSettle();
+      final geometry = tester.getRect(find.byType(RightInfoPanel));
+      expect(scroll.pixels, 80);
+      final detailsRoute = observer.pushes[1];
+
+      await tester.tap(find.byTooltip('Collection'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(save.hitTestable(), findsOneWidget);
+
+      await tester.enterText(field, '  Favourites  ');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(repository.saved, ['Favourites']);
+      expect(find.byType(CollectionDialog), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
+
+      await tester.tap(save, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(CollectionDialog), findsOneWidget);
+      expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+      expect(detailsRoute.isActive, isTrue);
+      expect(observer.pops, isEmpty);
+      expect(repository.saved, ['Favourites']);
+
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CollectionDialog), findsNothing);
+      expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+      expect(detailsRoute.isCurrent, isTrue);
+      expect(repository.saved, ['Favourites']);
+      expect(observer.pops, hasLength(1));
+      expect(observer.pops.single, isNot(isA<PageRoute<dynamic>>()));
+      expect(observer.pops.whereType<PageRoute<dynamic>>(), isEmpty);
+      expect(tester.getRect(find.byType(RightInfoPanel)), geometry);
+      expect(detailsScroll(tester).pixels, 80);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'small landscape with keyboard and large text keeps Add and Cancel reachable',
+    (tester) async {
+      final repository = _Repository();
+      await mount(
+        tester,
+        repository,
+        collections: List.generate(1000, (i) => 'Collection $i'),
+        size: const Size(800, 360),
+        textScale: 1.3,
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      final dialogScroll = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(dialogScroll, findsOneWidget);
+      final outerScroll = tester.state<ScrollableState>(
+        find
+            .ancestor(
+              of: find.text('Collection').first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(outerScroll.position.maxScrollExtent, greaterThan(0));
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      expect(save.hitTestable(), findsOneWidget);
+
+      await tester.drag(dialogScroll, const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(outerScroll.position.pixels, greaterThan(0));
+      expect(field.hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      expect(save.hitTestable(), findsOneWidget);
+
+      await tester.enterText(field, 'Favourites');
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repository.saved, ['Favourites']);
+      expect(find.byType(CollectionDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
