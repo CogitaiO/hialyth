@@ -1,6 +1,6 @@
 # Hialyth development plan
 
-**First ready milestone: [M5 — Keep search visible and correct when resizing](#m5--keep-search-visible-and-correct-when-resizing).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
+**First ready milestone: [M6 — Show only usable folder actions](#m6--show-only-usable-folder-actions).** This file governs the work queue. The [reference audit](docs/design/reference-audit.md) records evidence, reproductions, and limits. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and their implemented values.
 
 ## Goal and scope
 
@@ -22,7 +22,7 @@ Audited Hialyth at `f8a2b7b` (`develop`; application source matches `v0.5.0`) an
 
 | Previous roadmap item | Current state and ambiguity to retire |
 | --- | --- |
-| Local library, search, sort, Grid/List, Continue watching | **Implemented; partial across layouts.** Shared browse providers and persisted sort/view exist. A compact-to-landscape resize can leave results filtered behind a blank field. “Match width” means the full-width list row on a phone. M5, M8. |
+| Local library, search, sort, Grid/List, Continue watching | **Implemented.** Shared browse providers and persisted sort/view exist. M5 keeps one search draft across resizes, cancels stale debounces and releases hidden-field focus; “Match width” means the full-width list row on a phone. M8. |
 | Adaptive title, progress, missing media | **Implemented; partial input handling.** Details, missing-file state, and sticker exist. M1 fixed the duplicate player routes seen in the audit. Android still exposes folder actions with no handler. M6, M9. |
 | Playback, position, tracks, load errors, integrations | **Implemented; Android validation pending.** Local open precedes optional skip metadata. M2 fixed the resume timeout when duration is already known. Rotation, decoder performance, and restart/upgrade are still open on Android. The README lists PiP without a platform qualifier; the implementation uses desktop window management. M7, M10, D4. |
 | Android document folders and manual refresh | **Implemented; feedback fixed in M4.** SAF access and manual scans are in place; the phone header, drawer, Settings and wide top bars show progress, Cancel, stopping, outcomes and failed-folder Retry while distinguishing metadata warnings from local failures. Android capture remains in M7. |
@@ -47,8 +47,8 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 | M2 | Resume when the file duration is already known | **Complete**; Android follow-up in M7 |
 | M3 | Collection save stays on the intended title | **Complete**; Android follow-up in M7 |
 | M4 | Visible feedback for manual scans | **Complete**; Android follow-up in M7 |
-| M5 | Search remains legible across layout changes | **Ready**; independent fix |
-| M6 | Show only usable folder actions | Queued after M5; independent fix |
+| M5 | Search remains legible across layout changes | **Complete**; Android follow-up in M7 |
+| M6 | Show only usable folder actions | **Ready**; independent fix |
 | M7 | Capture the Android performance and storage baseline | Needs a disposable real phone; use the audit revision for before measurements |
 | M8 | Verify and tune Library scroll and drawer interaction | Conditional on M4, M5 and M7 |
 | M9 | Verify artwork and settings roles across screens | Queued after M8; uses the same fixtures |
@@ -169,5 +169,11 @@ The current queue can proceed through its ready milestones without a product dec
   - **Viewport checks:** 800×360 used the short-wide top bar for progress, Cancel, Retry and completion. At 320×640 with text scale 1.3, running and failed banners kept status and Cancel/Try again hit-testable and inside the viewport with no layout exception.
   - **Full suite:** `flutter test --no-pub --reporter expanded` — 163 passed. `dart analyze` and `flutter analyze --no-pub` — clean.
   - **Android:** No hardware run. M7 still tracks the handset test-folder scan, unavailable source, Cancel and Retry pass.
+
+- **2026-12-15 — M5 Complete.** Started at `680bc7b`; verified implementation `7c38869`. Evidence: [`test/library_drawer_test.dart`](test/library_drawer_test.dart), Linux with Flutter 3.47.9, 390×800, 800×360, 840×560 and 1280×720 logical pixels at DPR 1.
+  - **Baseline:** `flutter test --no-pub test/library_drawer_test.dart --reporter expanded` against the unchanged search fields failed four new cases: resizing left the replacement field empty; resizing during the 300 ms debounce lost the draft and its commit; `Reset filters` was overwritten by a pending debounce; and the collapsed phone field retained focus and focusability.
+  - **After the fix:** `flutter test --no-pub test/library_drawer_test.dart --reporter expanded` — 9 passed. At 390×800 with `Orbit` and `Rain`, typing `Orbit` and resizing to 800×360 and back kept the field value, result IDs, Watching filter, list view and progress sort. Resizing at 100 ms after the edit kept the draft through both swaps and committed it after the remaining debounce; clearing just before the debounce left the query empty. `Reset filters` during a pending debounce cancelled it and restored both titles without opening Details. Scrolling ten titles collapsed the phone header, released the search focus and removed it from focusability (Tab never refocused it); `Ctrl+F` expanded the header, focused the visible field and a typed query filtered results. At 840×560 and 1280×720 `Ctrl+F` produced a focused InputDecorator, a no-match query showed `Nothing found`, and `Reset filters` restored both titles while remaining on Library.
+  - **Full suite:** `flutter test --no-pub --reporter expanded` — 169 passed. `dart analyze` and `flutter analyze --no-pub` — clean.
+  - **Android:** No hardware run. M7 still covers rotation and resize on the handset.
 
 **Optional reusable skill:** a Flutter journey verification skill could pair source tracing with fixed viewport/fixture captures, deliberately delayed scan/route/save inputs, and matching before/after profile traces. It would produce one evidence table and acceptance checklist per milestone. Skill creation is separate from this pass.
