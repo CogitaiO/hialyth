@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/debouncer.dart';
 import '../../core/localization/l10n.dart';
 import '../../domain/anime.dart';
 import '../../providers/library_provider.dart';
@@ -55,13 +54,34 @@ class PhoneLibraryHeader extends ConsumerStatefulWidget {
 }
 
 class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
-  final _searchController = TextEditingController();
-  final _debouncer = Debouncer(milliseconds: 300);
+  LibrarySearchEditing? _searchEditing;
+  bool _listeningToProgress = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_listeningToProgress) return;
+    _listeningToProgress = true;
+    _searchEditing = ref.read(librarySearchEditingProvider);
+    widget.progress.addListener(_handleSearchVisibility);
+    _handleSearchVisibility();
+  }
+
+  void _handleSearchVisibility() {
+    final editing = _searchEditing;
+    if (editing == null) return;
+    // The collapsed header fades the field out. It must also leave the focus
+    // order so Tab cannot reach an invisible search box.
+    editing.focusNode.canRequestFocus = widget.progress.value <= .2;
+  }
 
   @override
   void dispose() {
-    _debouncer.cancel();
-    _searchController.dispose();
+    if (_listeningToProgress) {
+      widget.progress.removeListener(_handleSearchVisibility);
+      // A wide layout may mount next; let its search field take focus again.
+      _searchEditing?.focusNode.canRequestFocus = true;
+    }
     super.dispose();
   }
 
@@ -88,18 +108,14 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
   }
 
   Widget _searchField(BuildContext context) {
+    final editing = ref.watch(librarySearchEditingProvider);
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     return TextField(
-      controller: _searchController,
-      focusNode: ref.watch(librarySearchFocusProvider),
+      controller: editing.controller,
+      focusNode: editing.focusNode,
       textInputAction: TextInputAction.search,
-      onChanged: (value) {
-        setState(() {});
-        _debouncer.run(() {
-          if (mounted) ref.read(searchQueryProvider.notifier).state = value;
-        });
-      },
+      onChanged: editing.onChanged,
       style: Theme.of(context).textTheme.bodyLarge,
       decoration: InputDecoration(
         hintText: context.l10n.librarySearchHint,
@@ -118,28 +134,22 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
             width: 1.5,
           ),
         ),
-        suffixIcon: _searchController.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: context.l10n.libraryClearSearch,
-                icon: const Icon(AppIcons.close),
-                onPressed: () {
-                  _debouncer.cancel();
-                  _searchController.clear();
-                  ref.read(searchQueryProvider.notifier).state = '';
-                  setState(() {});
-                },
-              ),
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: editing.controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: context.l10n.libraryClearSearch,
+                  icon: const Icon(AppIcons.close),
+                  onPressed: editing.clear,
+                ),
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<String>(searchQueryProvider, (_, value) {
-      if (value != _searchController.text) _searchController.text = value;
-    });
-
     final tokens = context.appTheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
     final collection = ref.watch(selectedCollectionProvider);
