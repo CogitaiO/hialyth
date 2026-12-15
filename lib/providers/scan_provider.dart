@@ -4,73 +4,156 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'library_provider.dart';
 import '../data/services/file_discovery_service.dart';
 
+/// What the user should see for the current manual scan.
+enum ScanOutcome {
+  idle,
+  running,
+  stopping,
+  cancelled,
+  failed,
+  warning,
+  completed,
+}
+
 class ScanState {
-  const ScanState(
-      {this.running = false,
-      this.completed = 0,
-      this.total = 0,
-      this.errors = const [],
-      this.warnings = 0,
-      this.cancelled = false});
+  const ScanState({
+    this.running = false,
+    this.stopping = false,
+    this.completed = 0,
+    this.total = 0,
+    this.errors = const [],
+    this.warnings = 0,
+    this.cancelled = false,
+  });
+
   final bool running;
+
+  /// True after [ScanController.cancel] while the active folder call has not
+  /// returned yet (for example native storage I/O that cannot be interrupted).
+  final bool stopping;
   final int completed;
   final int total;
   final List<String> errors;
   final int warnings;
   final bool cancelled;
+
+  ScanOutcome get outcome {
+    if (running) {
+      return stopping ? ScanOutcome.stopping : ScanOutcome.running;
+    }
+    if (errors.isNotEmpty) return ScanOutcome.failed;
+    if (cancelled) return ScanOutcome.cancelled;
+    if (warnings > 0) return ScanOutcome.warning;
+    if (total > 0) return ScanOutcome.completed;
+    return ScanOutcome.idle;
+  }
+
+  ScanState copyWith({
+    bool? running,
+    bool? stopping,
+    int? completed,
+    int? total,
+    List<String>? errors,
+    int? warnings,
+    bool? cancelled,
+  }) {
+    return ScanState(
+      running: running ?? this.running,
+      stopping: stopping ?? this.stopping,
+      completed: completed ?? this.completed,
+      total: total ?? this.total,
+      errors: errors ?? this.errors,
+      warnings: warnings ?? this.warnings,
+      cancelled: cancelled ?? this.cancelled,
+    );
+  }
 }
 
 final scanProvider = StateNotifierProvider<ScanController, ScanState>(
-    (ref) => ScanController(ref.watch(scannerProvider)));
+  (ref) => ScanController(ref.watch(scannerProvider)),
+);
 
 class ScanController extends StateNotifier<ScanState> {
   ScanController(this._scanner) : super(const ScanState());
   final FileDiscoveryService _scanner;
   bool _cancel = false;
   Completer<void>? _cancellation;
+
   void cancel() {
     _cancel = true;
     if (_cancellation != null && !_cancellation!.isCompleted) {
       _cancellation!.complete();
     }
+    if (mounted && state.running && !state.stopping) {
+      state = state.copyWith(stopping: true);
+    }
+  }
+
+  /// Hides a finished scan result without disturbing the library.
+  void dismissResult() {
+    if (state.running) return;
+    state = const ScanState();
   }
 
   Future<ScanState> scan(List<String> folders) async {
     if (state.running) return state;
     _cancel = false;
-    _cancellation = Completer<void>();
+    final cancellation = Completer<void>();
+    _cancellation = cancellation;
     var completed = 0;
     var warnings = 0;
+    var cancelled = false;
     final errors = <String>[];
     final roots = folders.toSet().toList();
+    if (roots.isEmpty) {
+      state = const ScanState();
+      return state;
+    }
     state = ScanState(running: true, total: roots.length);
+
     for (final folder in roots) {
-      if (_cancel || !mounted) break;
+      if (_cancel || cancelled || !mounted) {
+        cancelled = true;
+        break;
+      }
       try {
-        final result = await _scanner.scanAndGroupFiles(folder,
-            isCancelled: () => _cancel || !mounted,
-            cancellation: _cancellation!.future);
+        final result = await _scanner.scanAndGroupFiles(
+          folder,
+          isCancelled: () => _cancel || !mounted,
+          cancellation: cancellation.future,
+        );
         warnings += result.warnings.length;
+        if (result.cancelled) cancelled = true;
       } catch (_) {
-        errors.add(folder);
+        // A cancelled folder may surface an interrupted read; that is not a
+        // local failure the user should be asked to retry.
+        if (!_cancel && !cancelled) errors.add(folder);
       }
       completed++;
       if (!mounted) return const ScanState(cancelled: true);
+      if (_cancel) cancelled = true;
+      final running = !cancelled && completed < roots.length;
       state = ScanState(
-          running: !_cancel,
-          completed: completed,
-          total: roots.length,
-          errors: List.unmodifiable(errors),
-          warnings: warnings,
-          cancelled: _cancel);
-    }
-    if (!mounted) return const ScanState(cancelled: true);
-    return state = ScanState(
+        running: running,
         completed: completed,
         total: roots.length,
         errors: List.unmodifiable(errors),
         warnings: warnings,
-        cancelled: _cancel);
+        cancelled: cancelled,
+      );
+      if (!running) break;
+    }
+
+    if (!mounted) return const ScanState(cancelled: true);
+    if (_cancel) cancelled = true;
+    state = ScanState(
+      completed: completed,
+      total: roots.length,
+      errors: List.unmodifiable(errors),
+      warnings: warnings,
+      cancelled: cancelled,
+    );
+    return state;
   }
 
   @override

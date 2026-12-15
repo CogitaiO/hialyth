@@ -5,6 +5,7 @@ import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_folder_actions.dart';
 import 'library/phone_library_header.dart';
+import 'library/scan_status_banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
@@ -46,6 +47,8 @@ class LibraryScreen extends ConsumerWidget {
             final phone = constraints.maxWidth < 600;
             return Scaffold(
               drawer: compact ? const LibraryDrawer() : null,
+              onDrawerChanged: (open) =>
+                  ref.read(libraryDrawerOpenProvider.notifier).state = open,
               // Keep the stock Back strip free, but make the pull-out target
               // comfortable instead of a 20 px guessing game.
               // A left-half pull opens the menu, not just a thin edge strip.
@@ -476,12 +479,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
                       .read(libraryViewProvider.notifier)
                       .showList(!view.list),
                 ),
-                if (ref.watch(scanProvider).running)
-                  IconButton(
-                    tooltip: context.l10n.dialogCancel,
-                    onPressed: ref.read(scanProvider.notifier).cancel,
-                    icon: const Icon(AppIcons.close),
-                  ),
                 if (index == 5)
                   PopupMenuButton<String>(
                     tooltip:
@@ -498,15 +495,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                   ),
               ],
             ),
-            if (ref.watch(scanProvider).running)
-              const LinearProgressIndicator(),
-            if (ref.watch(scanProvider).errors.isNotEmpty ||
-                ref.watch(scanProvider).warnings > 0)
-              Text(
-                ref.watch(scanProvider).errors.isNotEmpty
-                    ? context.l10n.libraryScanError
-                    : context.l10n.libraryMetadataWarning,
-              ),
+            const ScanStatusBanner(margin: EdgeInsets.only(top: AppSpacing.xs)),
           ],
         ),
       );
@@ -655,45 +644,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                   ],
                 ],
               ),
-              if (!ref.watch(scanProvider).running &&
-                  (ref.watch(scanProvider).errors.isNotEmpty ||
-                      ref.watch(scanProvider).warnings > 0))
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          ref.watch(scanProvider).errors.isNotEmpty
-                              ? context.l10n.libraryScanError
-                              : context.l10n.libraryMetadataWarning,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      if (ref.watch(scanProvider).errors.isNotEmpty)
-                        TextButton(
-                          onPressed: () => ref
-                              .read(scanProvider.notifier)
-                              .scan(ref.read(scanProvider).errors),
-                          child: Text(context.l10n.commonRetry),
-                        ),
-                    ],
-                  ),
-                ),
-              if (ref.watch(scanProvider).running) ...[
-                const SizedBox(height: 12),
-                const LinearProgressIndicator(),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(child: Text(context.l10n.libraryScanningFolder)),
-                    TextButton(
-                      onPressed: ref.read(scanProvider.notifier).cancel,
-                      child: Text(context.l10n.dialogCancel),
-                    ),
-                  ],
-                ),
-              ],
+              const ScanStatusBanner(margin: EdgeInsets.only(top: 12)),
             ],
           ),
         ),
@@ -871,6 +822,12 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
   @override
   Widget build(BuildContext context) {
     final phone = MediaQuery.sizeOf(context).width < 600;
+    final scanOutcome = ref.watch(
+      scanProvider.select((state) => state.outcome),
+    );
+    final drawerOpen = ref.watch(libraryDrawerOpenProvider);
+    final showScanBanner =
+        phone && !drawerOpen && scanOutcome != ScanOutcome.idle;
     final libraryAsync = ref.watch(libraryProvider);
     return libraryAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -890,6 +847,16 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                 child: PhoneLibraryHeader(
                   key: const ValueKey('phone-library-header'),
                   progress: _headerProgress,
+                ),
+              ),
+            ),
+          if (showScanBanner)
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: ScanBannerHeaderDelegate(
+                extent: scanStatusBannerExtent(context, scanOutcome),
+                child: const ScanStatusBanner(
+                  margin: EdgeInsets.fromLTRB(16, 0, 16, 8),
                 ),
               ),
             ),

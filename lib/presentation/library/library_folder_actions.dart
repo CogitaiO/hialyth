@@ -24,10 +24,10 @@ Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            result.cancelled
-                ? context.l10n.libraryScanCancelled
-                : result.errors.isNotEmpty
+            result.errors.isNotEmpty
                 ? context.l10n.libraryScanError
+                : result.cancelled
+                ? context.l10n.libraryScanCancelled
                 : result.warnings > 0
                 ? context.l10n.libraryMetadataWarning
                 : context.l10n.libraryFolderAdded,
