@@ -79,6 +79,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     );
 
     Future.microtask(() {
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       talker.info('PlayerScreen: Invoke loadVideo');
       playerNotifier.loadVideo(widget.animeId, widget.videoPath);
     });
@@ -344,7 +345,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         ),
       ),
     );
-    return Theme(data: _neutralTheme, child: player);
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) notifier.cancelPendingLoad();
+      },
+      child: Theme(data: _neutralTheme, child: player),
+    );
   }
 
   Widget _buildNextEpisodeScreen(WidgetRef ref, dynamic notifier) {

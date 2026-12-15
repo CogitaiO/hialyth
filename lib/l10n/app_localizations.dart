@@ -184,6 +184,12 @@ abstract class AppLocalizations {
   /// **'Scanning folder...'**
   String get libraryScanningFolder;
 
+  /// No description provided for @libraryScanStopping.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping scan...'**
+  String get libraryScanStopping;
+
   /// No description provided for @libraryFolderAdded.
   ///
   /// In en, this message translates to:
