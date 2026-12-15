@@ -11,6 +11,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../settings/settings_screen.dart';
+import 'scan_status_banner.dart';
 
 /// The phone navigation surface. It follows the same "stacked pills" rhythm
 /// as the rest of the mobile shell: a quiet panel, one rounded row per
@@ -25,6 +26,7 @@ class LibraryDrawer extends ConsumerWidget {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
     final collections = ref.watch(allCollectionsProvider);
+    final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
     final width = (MediaQuery.sizeOf(context).width * .86).clamp(264.0, 320.0);
 
@@ -174,19 +176,15 @@ class LibraryDrawer extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                 child: Column(
                   children: [
+                    const ScanStatusBanner(margin: EdgeInsets.only(bottom: 8)),
                     _DrawerDestination(
                       label: context.l10n.settingsRescanLibrary,
                       icon: AppIcons.rescan,
                       selected: false,
                       busy: running,
-                      onTap: running
+                      onTap: running || folders.isEmpty
                           ? null
-                          : () {
-                              final folders = ref.read(savedFoldersProvider);
-                              if (folders.isEmpty) return;
-                              ref.read(scanProvider.notifier).scan(folders);
-                              Scaffold.of(context).closeDrawer();
-                            },
+                          : () => ref.read(scanProvider.notifier).scan(folders),
                     ),
                     const SizedBox(height: 8),
                     _DrawerDestination(

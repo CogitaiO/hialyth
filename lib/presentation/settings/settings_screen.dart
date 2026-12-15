@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
 import '../../widgets/escapable.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
@@ -15,7 +14,8 @@ import '../../theme/app_theme_extension.dart';
 import '../../core/app_features.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
-import '../../data/services/android_documents.dart';
+import '../library/library_folder_actions.dart';
+import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
 import 'package:talker_flutter/talker_flutter.dart';
@@ -693,6 +693,7 @@ class _LibrarySettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(savedFoldersProvider);
+    final scan = ref.watch(scanProvider);
     final tokens = context.appTheme;
     return ListView(
       children: [
@@ -730,45 +731,9 @@ class _LibrarySettings extends ConsumerWidget {
                 ),
               Divider(color: tokens.borderSubtle, height: 1),
               InkWell(
-                onTap: ref.watch(scanProvider).running
+                onTap: scan.running
                     ? null
-                    : () async {
-                        try {
-                          final folderPath = Platform.isAndroid
-                              ? await AndroidDocuments.pickFolder()
-                              : await FilePicker.getDirectoryPath();
-                          if (folderPath != null && context.mounted) {
-                            final result = await ref
-                                .read(scanProvider.notifier)
-                                .scan([folderPath]);
-                            if (!result.cancelled && result.errors.isEmpty) {
-                              ref
-                                  .read(savedFoldersProvider.notifier)
-                                  .addFolder(folderPath);
-                            }
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  result.errors.isNotEmpty
-                                      ? context.l10n.libraryScanError
-                                      : result.cancelled
-                                      ? context.l10n.libraryScanCancelled
-                                      : context.l10n.libraryFolderAdded,
-                                ),
-                              ),
-                            );
-                          }
-                        } catch (_) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(context.l10n.libraryScanError),
-                              ),
-                            );
-                          }
-                        }
-                      },
+                    : () => addLibraryFolder(context, ref),
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   child: Row(
@@ -791,6 +756,7 @@ class _LibrarySettings extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        const ScanStatusBanner(margin: EdgeInsets.only(bottom: AppSpacing.sm)),
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: tokens.surfaceHover,
@@ -800,30 +766,9 @@ class _LibrarySettings extends ConsumerWidget {
               borderRadius: BorderRadius.circular(AppRadii.lg),
             ),
           ),
-          onPressed: folders.isEmpty || ref.watch(scanProvider).running
+          onPressed: folders.isEmpty || scan.running
               ? null
-              : () async {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(context.l10n.settingsScanStarted)),
-                  );
-                  final result = await ref
-                      .read(scanProvider.notifier)
-                      .scan(folders);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          result.errors.isNotEmpty
-                              ? context.l10n.libraryScanError
-                              : result.warnings > 0
-                              ? context.l10n.libraryMetadataWarning
-                              : context.l10n.settingsScanCompleted,
-                        ),
-                        backgroundColor: tokens.success,
-                      ),
-                    );
-                  }
-                },
+              : () => ref.read(scanProvider.notifier).scan(folders),
           icon: const Icon(AppIcons.rescan),
           label: Text(context.l10n.settingsRescanLibrary),
         ),

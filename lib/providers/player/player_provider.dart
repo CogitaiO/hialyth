@@ -55,6 +55,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
   late bool _rpcEnabled;
   int _loadGeneration = 0;
   Future<void> _loadQueue = Future.value();
+  Completer<void>? _durationWaitCancelled;
   Timer? _volumeSaveTimer;
   double? _pendingVolume;
   bool _audioRestored = false;
@@ -187,6 +188,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
   }
 
   void _handleDuration(Duration dur) {
+    if (!_mediaOpened || !_current(state.playback.sessionId)) return;
     state = state.copyWith(playback: state.playback.copyWith(duration: dur));
   }
 
@@ -366,19 +368,28 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
     await loadVideo(state.animeId!, nextPath);
   }
 
-  Future<void> loadVideo(int animeId, String path) {
-    showUi();
+  /// Invalidates the active request even while its player route is popping.
+  void cancelPendingLoad() {
+    ++_loadGeneration;
+    _durationWaitCancelled?.complete();
+    _durationWaitCancelled = null;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _lifecycle.cancelNextEpisode();
+  }
+
+  Future<void> loadVideo(int animeId, String path) {
+    showUi();
+    cancelPendingLoad();
     _audioRestored = false;
     _subtitleRestored = false;
     final previous = state;
-    final generation = ++_loadGeneration;
-    _lifecycle.cancelNextEpisode();
+    final generation = _loadGeneration;
     state = state.copyWith(
       playback: state.playback.copyWith(
         isLoading: true,
         isPlaying: false,
+        duration: Duration.zero,
         clearError: true,
         isVideoCompleted: false,
       ),
@@ -388,6 +399,15 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
     );
     _loadQueue = operation;
     return operation;
+  }
+
+  Future<Duration?> _waitForDuration() async {
+    final cancelled = _durationWaitCancelled = Completer<void>();
+    try {
+      return await _engine.waitForDuration(cancelled: cancelled.future);
+    } finally {
+      _durationWaitCancelled = null;
+    }
   }
 
   Future<void> _loadVideo(
@@ -456,9 +476,11 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
       if (!_current(generation)) return;
       _mediaOpened = true;
       _restoreTrackPreferences();
+      final duration = savedSeconds > 0
+          ? await _waitForDuration()
+          : await _engine.currentDuration;
+      if (!_current(generation) || duration == null) return;
       if (savedSeconds > 0) {
-        await _engine.waitForDuration();
-        if (!_current(generation)) return;
         await _engine.seek(Duration(seconds: savedSeconds));
       }
       if (!_current(generation)) return;
@@ -469,6 +491,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
           isLoading: false,
           isPlaying: true,
           position: Duration(seconds: savedSeconds),
+          duration: state.duration == Duration.zero ? duration : state.duration,
         ),
       );
       _startUiHider();
@@ -483,7 +506,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
       }
     } catch (error, stack) {
       if (!_current(generation)) return;
-      ++_loadGeneration; // Invalidate late external-media and metadata work.
+      cancelPendingLoad();
       talker.handle(error, stack, 'Video load failed');
       state = state.copyWith(
         playback: state.playback.copyWith(
@@ -721,7 +744,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
 
   @override
   void dispose() {
-    ++_loadGeneration;
+    cancelPendingLoad();
     _saveVolume();
     _lifecycle.dispose();
     _discordService.dispose();

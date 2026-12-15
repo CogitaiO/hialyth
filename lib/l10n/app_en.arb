@@ -15,6 +15,7 @@
   "libraryNothingFound": "Nothing found",
   "libraryAddFolder": "Add folder",
   "libraryScanningFolder": "Scanning folder...",
+  "libraryScanStopping": "Stopping scan...",
   "libraryFolderAdded": "Folder added to library",
   "libraryEmptyTitle": "Your collection will appear here",
   "libraryEmptyBody": "Add a folder with anime — Hialyth will scan the files and create your media library. Videos stay on your computer.",
