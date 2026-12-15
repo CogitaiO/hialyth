@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
+import 'package:nekaido_pre/presentation/library/phone_library_header.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
+import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/scan_provider.dart';
 import 'package:nekaido_pre/providers/settings_provider.dart';
@@ -16,8 +18,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Scanner extends Fake implements FileDiscoveryService {
   final calls = <String>[];
-  Completer<ScanResult>? pending;
-  String? failOnce;
+  final gates = <String, Completer<ScanResult>>{};
+  final failures = <String>{};
+  final warnings = <String>{};
+  bool honorCancellation = true;
+
+  Completer<ScanResult> gateFor(String folder) =>
+      gates.putIfAbsent(folder, Completer<ScanResult>.new);
 
   @override
   Future<ScanResult> scanAndGroupFiles(
@@ -26,20 +33,33 @@ class _Scanner extends Fake implements FileDiscoveryService {
     Future<void>? cancellation,
   }) async {
     calls.add(folderPath);
-    if (folderPath == failOnce) {
-      failOnce = null;
+    if (failures.remove(folderPath)) {
       throw StateError('Folder unavailable');
     }
-    if (pending case final gate?) {
-      return Future.any([
-        gate.future,
-        if (cancellation != null)
+    final gate = gates[folderPath];
+    if (gate != null) {
+      if (honorCancellation && cancellation != null) {
+        return Future.any([
+          gate.future,
           cancellation.then((_) => const ScanResult(cancelled: true)),
-      ]);
+        ]);
+      }
+      return gate.future;
     }
-    return const ScanResult();
+    return ScanResult(
+      warnings: warnings.contains(folderPath)
+          ? const ['Metadata unavailable']
+          : const [],
+    );
   }
 }
+
+List<Anime> _library([int count = 10]) => [
+  for (var i = 1; i <= count; i++)
+    Anime()
+      ..id = i
+      ..title = count == 1 ? 'Orbit' : 'Orbit $i',
+];
 
 void main() {
   setUp(() {
@@ -63,19 +83,34 @@ void main() {
     WidgetTester tester,
     _Scanner scanner, {
     int screen = 0,
+    Size? size,
+    List<Anime> animes = const [],
+    double textScale = 1,
   }) async {
+    if (size != null) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sharedPrefsProvider.overrideWithValue(prefs),
           scannerProvider.overrideWithValue(scanner),
-          libraryProvider.overrideWith((ref) => Stream.value(<Anime>[])),
+          libraryProvider.overrideWith((ref) => Stream.value(animes)),
         ],
         child: MaterialApp(
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: LibraryScreen(key: ValueKey(screen)),
         ),
       ),
@@ -84,6 +119,21 @@ void main() {
     return ProviderScope.containerOf(
       tester.element(find.byType(LibraryScreen)),
     );
+  }
+
+  Future<void> openSettingsLibrary(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Library navigation'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('Settings')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    final libraryChip = find.widgetWithText(ChoiceChip, 'Library');
+    await tester.ensureVisible(libraryChip);
+    await tester.pumpAndSettle();
+    await tester.tap(libraryChip);
+    await tester.pumpAndSettle();
   }
 
   final refresh = find.byKey(const ValueKey('library-refresh'));
@@ -102,7 +152,8 @@ void main() {
   testWidgets(
     'refresh scans saved folders once and disables duplicate actions',
     (tester) async {
-      final scanner = _Scanner()..pending = Completer<ScanResult>();
+      final scanner = _Scanner();
+      final first = scanner.gateFor('/first');
       final container = await mount(tester, scanner);
       await tester.tap(refresh);
       await tester.pump();
@@ -112,8 +163,7 @@ void main() {
       await tester.tap(refresh);
       expect(scanner.calls, ['/first']);
 
-      scanner.pending!.complete(const ScanResult());
-      scanner.pending = null;
+      first.complete(const ScanResult());
       await tester.pumpAndSettle();
       expect(scanner.calls, ['/first', '/second']);
       expect(container.read(scanProvider).completed, 2);
@@ -137,10 +187,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'rescan stays disabled without saved folders in drawer and settings',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+      final scanner = _Scanner();
+      await mount(tester, scanner, size: const Size(390, 800));
+
+      await tester.tap(find.byTooltip('Library navigation'));
+      await tester.pumpAndSettle();
+      final drawerRescan = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('Rescan Library'),
+      );
+      final drawerInk = tester.widget<InkWell>(
+        find.ancestor(of: drawerRescan, matching: find.byType(InkWell)).first,
+      );
+      expect(drawerInk.onTap, isNull);
+      expect(scanner.calls, isEmpty);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Drawer),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final libraryChip = find.widgetWithText(ChoiceChip, 'Library');
+      await tester.ensureVisible(libraryChip);
+      await tester.pumpAndSettle();
+      await tester.tap(libraryChip);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(ElevatedButton, 'Rescan Library'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(scanner.calls, isEmpty);
+    },
+  );
+
   testWidgets('a failed refresh can retry only the failed folder', (
     tester,
   ) async {
-    final scanner = _Scanner()..failOnce = '/second';
+    final scanner = _Scanner()..failures.add('/second');
     final container = await mount(tester, scanner);
     await tester.tap(refresh);
     await tester.pumpAndSettle();
@@ -155,7 +248,8 @@ void main() {
   testWidgets('cancelling refresh does not scan the next saved folder', (
     tester,
   ) async {
-    final scanner = _Scanner()..pending = Completer<ScanResult>();
+    final scanner = _Scanner();
+    scanner.gateFor('/first');
     final container = await mount(tester, scanner);
     await tester.tap(refresh);
     await tester.pump();
@@ -164,5 +258,304 @@ void main() {
     expect(scanner.calls, ['/first']);
     expect(container.read(scanProvider).cancelled, isTrue);
     expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
+  });
+
+  testWidgets(
+    'phone refresh shows progress and recovers through the failed folder only',
+    (tester) async {
+      final scanner = _Scanner()
+        ..failures.add('/second')
+        ..gateFor('/second');
+      final first = scanner.gateFor('/first');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      expect(find.text('Orbit'), findsOneWidget);
+      await tester.tap(refresh);
+      await tester.pump();
+      expect(container.read(scanProvider).running, isTrue);
+      expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      expect(find.text('Orbit'), findsOneWidget);
+      await tester.tap(refresh);
+      expect(scanner.calls, ['/first']);
+      await tester.pump(const Duration(seconds: 2));
+      expect(container.read(scanProvider).running, isTrue);
+      expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+
+      first.complete(const ScanResult());
+      await tester.pumpAndSettle();
+      expect(container.read(scanProvider).errors, ['/second']);
+      expect(find.text('Try again').hitTestable(), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(scanner.calls, ['/first', '/second', '/second']);
+      expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+      scanner.gates['/second']!.complete(const ScanResult());
+      await tester.pumpAndSettle();
+      expect(container.read(scanProvider).errors, isEmpty);
+      expect(find.text('Scan completed!').hitTestable(), findsOneWidget);
+      expect(find.text('Scanning folder...'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pinned header keeps status and cancel when a scan starts from the drawer',
+    (tester) async {
+      final scanner = _Scanner();
+      final first = scanner.gateFor('/first');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(),
+      );
+      final header = find.byKey(const ValueKey('phone-library-header'));
+      await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(header).height,
+        closeTo(kPhoneLibraryHeaderCollapsed, .5),
+      );
+
+      await tester.tap(find.byTooltip('Library navigation'));
+      await tester.pumpAndSettle();
+      final drawerRescan = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('Rescan Library'),
+      );
+      await tester.tap(drawerRescan);
+      await tester.tap(drawerRescan);
+      await tester.pump();
+      expect(scanner.calls, ['/first']);
+      expect(container.read(scanProvider).running, isTrue);
+      expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+
+      await tester.tapAt(const Offset(370, 400));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(Drawer), findsNothing);
+      expect(
+        tester.getSize(header).height,
+        closeTo(kPhoneLibraryHeaderCollapsed, .5),
+      );
+      expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(scanner.calls, ['/first']);
+      expect(container.read(scanProvider).cancelled, isTrue);
+      expect(
+        find
+            .text('Scan cancelled. Already imported files are kept.')
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(first.isCompleted, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('settings shows scan status, cancel and failed-folder retry', (
+    tester,
+  ) async {
+    final scanner = _Scanner()
+      ..failures.add('/second')
+      ..gateFor('/second');
+    final first = scanner.gateFor('/first');
+    final container = await mount(
+      tester,
+      scanner,
+      size: const Size(390, 800),
+      animes: _library(1),
+    );
+    await openSettingsLibrary(tester);
+    final rescan = find.widgetWithText(ElevatedButton, 'Rescan Library');
+    await tester.ensureVisible(rescan);
+    await tester.pumpAndSettle();
+
+    await tester.tap(rescan);
+    await tester.pump();
+    expect(container.read(scanProvider).running, isTrue);
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    expect(tester.widget<ElevatedButton>(rescan).onPressed, isNull);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(scanner.calls, ['/first']);
+    expect(container.read(scanProvider).cancelled, isTrue);
+    expect(
+      find
+          .text('Scan cancelled. Already imported files are kept.')
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.widget<ElevatedButton>(rescan).onPressed, isNotNull);
+
+    await tester.tap(rescan);
+    await tester.pump();
+    expect(scanner.calls, ['/first', '/first']);
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    first.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, ['/second']);
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(scanner.calls, ['/first', '/first', '/second', '/second']);
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    scanner.gates['/second']!.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, isEmpty);
+    expect(find.text('Scan completed!').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancel keeps stopping pending until native I/O returns', (
+    tester,
+  ) async {
+    final scanner = _Scanner()..honorCancellation = false;
+    final first = scanner.gateFor('/first');
+    final container = await mount(
+      tester,
+      scanner,
+      size: const Size(390, 800),
+      animes: _library(1),
+    );
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(container.read(scanProvider).running, isTrue);
+    expect(container.read(scanProvider).stopping, isTrue);
+    expect(container.read(scanProvider).outcome, ScanOutcome.stopping);
+    expect(find.text('Stopping scan...').hitTestable(), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(scanner.calls, ['/first']);
+
+    first.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).running, isFalse);
+    expect(container.read(scanProvider).stopping, isFalse);
+    expect(container.read(scanProvider).cancelled, isTrue);
+    expect(scanner.calls, ['/first']);
+    expect(find.text('Stopping scan...'), findsNothing);
+    expect(
+      find
+          .text('Scan cancelled. Already imported files are kept.')
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Orbit'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('metadata-only warning stays distinct from local failure', (
+    tester,
+  ) async {
+    final scanner = _Scanner()..warnings.add('/first');
+    final container = await mount(
+      tester,
+      scanner,
+      size: const Size(390, 800),
+      animes: _library(1),
+    );
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, isEmpty);
+    expect(container.read(scanProvider).warnings, 1);
+    expect(container.read(scanProvider).outcome, ScanOutcome.warning);
+    expect(
+      find
+          .text(
+            'Local files imported. Some online metadata could not be loaded.',
+          )
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text('Try again'), findsNothing);
+    expect(find.text('Scan completed!'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('800x360 library shows progress and failed-folder retry', (
+    tester,
+  ) async {
+    final scanner = _Scanner()
+      ..failures.add('/second')
+      ..gateFor('/second');
+    final first = scanner.gateFor('/first');
+    final container = await mount(
+      tester,
+      scanner,
+      size: const Size(800, 360),
+      animes: _library(4),
+    );
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(container.read(scanProvider).running, isTrue);
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    first.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, ['/second']);
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(scanner.calls, ['/first', '/second', '/second']);
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    scanner.gates['/second']!.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, isEmpty);
+    expect(find.text('Scan completed!').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320x640 at 1.3 text keeps scan status actions reachable', (
+    tester,
+  ) async {
+    final scanner = _Scanner()..failures.add('/second');
+    final first = scanner.gateFor('/first');
+    final container = await mount(
+      tester,
+      scanner,
+      size: const Size(320, 640),
+      textScale: 1.3,
+      animes: _library(1),
+    );
+    await tester.tap(refresh);
+    await tester.pump();
+    expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
+    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    final cancelRect = tester.getRect(
+      find.byKey(const ValueKey('scan-cancel')),
+    );
+    expect(cancelRect.left, greaterThanOrEqualTo(0));
+    expect(cancelRect.right, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+
+    first.complete(const ScanResult());
+    await tester.pumpAndSettle();
+    expect(container.read(scanProvider).errors, ['/second']);
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
+    final retryRect = tester.getRect(find.byKey(const ValueKey('scan-retry')));
+    expect(retryRect.left, greaterThanOrEqualTo(0));
+    expect(retryRect.right, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
   });
 }

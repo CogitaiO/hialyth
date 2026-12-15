@@ -54,6 +54,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryScanningFolder => 'Scanning folder...';
 
   @override
+  String get libraryScanStopping => 'Stopping scan...';
+
+  @override
   String get libraryFolderAdded => 'Folder added to library';
 
   @override
