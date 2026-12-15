@@ -6,6 +6,7 @@ import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
+import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/library/phone_library_header.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
@@ -15,13 +16,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _UnusedRepository extends Fake implements AnimeRepository {}
 
+List<Anime> _library([int count = 2]) => [
+  for (var i = 1; i <= count; i++)
+    Anime()
+      ..id = i
+      ..title = switch (i) {
+        1 => 'Orbit',
+        2 => 'Rain',
+        _ => 'Anime $i',
+      }
+      ..status = i == 1 ? AnimeStatus.watching : AnimeStatus.planned,
+];
+
+List<int> _resultIds(ProviderContainer container) =>
+    container.read(filteredAnimeProvider).map((anime) => anime.id).toList();
+
 void main() {
   Future<ProviderContainer> mount(
     WidgetTester tester, {
     List<Anime> animes = const [],
+    Size size = const Size(390, 800),
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 800);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
@@ -160,4 +177,181 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
+
+  testWidgets('resizing keeps the query, results, filter, view and sort', (
+    tester,
+  ) async {
+    final container = await mount(tester, animes: _library());
+    container.read(selectedSidebarIndexProvider.notifier).state = 1;
+    container.read(libraryViewProvider.notifier).showList(true);
+    container.read(libraryViewProvider.notifier).sortBy(LibrarySort.progress);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Orbit');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(container.read(searchQueryProvider), 'Orbit');
+    expect(_resultIds(container), [1]);
+
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Orbit',
+    );
+    expect(_resultIds(container), [1]);
+    expect(container.read(selectedSidebarIndexProvider), 1);
+    expect(container.read(libraryViewProvider).list, isTrue);
+    expect(container.read(libraryViewProvider).sort, LibrarySort.progress);
+
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Orbit',
+    );
+    expect(_resultIds(container), [1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('resizing during the debounce keeps the draft and commits it', (
+    tester,
+  ) async {
+    final container = await mount(tester, animes: _library());
+    await tester.enterText(find.byType(TextField), 'Orbit');
+    await tester.pump(const Duration(milliseconds: 100));
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Orbit',
+    );
+    expect(container.read(searchQueryProvider), '');
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Orbit',
+    );
+    expect(container.read(searchQueryProvider), '');
+
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(container.read(searchQueryProvider), 'Orbit');
+    expect(_resultIds(container), [1]);
+
+    await tester.enterText(find.byType(TextField), 'Rain');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(container.read(searchQueryProvider), '');
+    expect(_resultIds(container), [1, 2]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reset filters cancels a pending search debounce', (
+    tester,
+  ) async {
+    final container = await mount(tester, animes: _library());
+    await tester.enterText(find.byType(TextField), 'Missing');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(container.read(searchQueryProvider), 'Missing');
+    expect(find.text('Reset filters'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Orbit');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Reset filters'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(container.read(searchQueryProvider), '');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '',
+    );
+    expect(_resultIds(container), [1, 2]);
+    expect(find.byType(AnimeDetailsScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hidden phone search releases focus and Ctrl+F reveals it', (
+    tester,
+  ) async {
+    final container = await mount(tester, animes: _library(10));
+    final field = find.byType(TextField);
+    await tester.tap(field);
+    await tester.pump();
+    final focus = tester.widget<TextField>(field).focusNode!;
+    expect(focus.hasFocus, isTrue);
+
+    await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    final header = find.byKey(const ValueKey('phone-library-header'));
+    expect(
+      tester.getSize(header).height,
+      closeTo(kPhoneLibraryHeaderCollapsed, .5),
+    );
+    expect(focus.hasFocus, isFalse);
+    expect(focus.canRequestFocus, isFalse);
+
+    for (var i = 0; i < 10; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    expect(focus.hasFocus, isFalse);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(header).height,
+      closeTo(kPhoneLibraryHeaderExpanded, .5),
+    );
+    expect(field.hitTestable(), findsOneWidget);
+    expect(focus.hasFocus, isTrue);
+
+    await tester.enterText(field, 'Orbit');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(container.read(searchQueryProvider), 'Orbit');
+    expect(_resultIds(container), [1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final size in [const Size(840, 560), const Size(1280, 720)]) {
+    testWidgets('Ctrl+F, a no-match query and Reset filters work at $size', (
+      tester,
+    ) async {
+      final container = await mount(tester, size: size, animes: _library());
+      final field = find.byType(TextField);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      final decorator = tester.widget<InputDecorator>(
+        find.descendant(of: field, matching: find.byType(InputDecorator)),
+      );
+      expect(decorator.isFocused, isTrue);
+
+      await tester.enterText(field, 'Missing');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(container.read(searchQueryProvider), 'Missing');
+      expect(container.read(filteredAnimeProvider), isEmpty);
+      expect(find.text('Nothing found'), findsOneWidget);
+
+      await tester.tap(find.text('Reset filters'));
+      await tester.pumpAndSettle();
+      expect(container.read(searchQueryProvider), '');
+      expect(tester.widget<TextField>(field).controller!.text, '');
+      expect(_resultIds(container), [1, 2]);
+      expect(find.byType(AnimeDetailsScreen), findsNothing);
+      expect(find.byType(LibraryScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
