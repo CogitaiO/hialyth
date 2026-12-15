@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/animated_state_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/anime.dart';
+import '../../../../providers/library_provider.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../player/player_screen.dart';
@@ -13,7 +14,7 @@ import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../core/localization/l10n.dart';
 
-class RightInfoPanel extends StatefulWidget {
+class RightInfoPanel extends ConsumerStatefulWidget {
   const RightInfoPanel({
     super.key,
     required this.anime,
@@ -26,14 +27,76 @@ class RightInfoPanel extends StatefulWidget {
   final Widget? header;
   final bool showTitle;
   @override
-  State<RightInfoPanel> createState() => _RightInfoPanelState();
+  ConsumerState<RightInfoPanel> createState() => _RightInfoPanelState();
 }
 
-class _RightInfoPanelState extends State<RightInfoPanel> {
+class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
   bool expanded = false;
+  bool _checkingEpisode = false;
+  // A stale selection clears the cue but keeps the in-flight check reserved.
+  String? _openingPath;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) _openingPath = null;
+  }
+
+  @override
+  void didUpdateWidget(RightInfoPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.anime.id != oldWidget.anime.id) {
+      _openingPath = null;
+    }
+  }
+
+  Future<bool?> _openEpisode(String path) async {
+    final route = ModalRoute.of(context);
+    if (_checkingEpisode || route == null || !route.isCurrent) return null;
+
+    final animeId = widget.anime.id;
+    final details = ref.read(animeDetailsProvider(animeId)).valueOrNull;
+    if (details?.episodePaths.contains(path) != true) return null;
+
+    setState(() {
+      _checkingEpisode = true;
+      _openingPath = path;
+    });
+    try {
+      final available = await AndroidDocuments.exists(path);
+      // A popped route can still be mounted during its reverse transition.
+      if (!mounted || !route.isCurrent || _openingPath == null) return null;
+      if (available) {
+        Navigator.of(context).push(
+          AppMotion.pageRoute<void>(
+            context,
+            builder: (_) => PlayerScreen(animeId: animeId, videoPath: path),
+          ),
+        );
+      }
+      return available;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _checkingEpisode = false;
+          _openingPath = null;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final anime = widget.anime;
+    ref.listen(animeDetailsProvider(anime.id), (_, next) {
+      final path = _openingPath;
+      if (path != null &&
+          next.valueOrNull?.episodePaths.contains(path) != true) {
+        setState(() {
+          _openingPath = null;
+        });
+      }
+    });
     final paths = anime.sortedEpisodes;
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
@@ -147,6 +210,8 @@ class _RightInfoPanelState extends State<RightInfoPanel> {
             path: paths[index],
             number: index + 1,
             accentColor: widget.accentColor,
+            isOpening: _openingPath == paths[index],
+            onOpen: _checkingEpisode ? null : _openEpisode,
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -184,11 +249,16 @@ class EpisodeRow extends ConsumerStatefulWidget {
     required this.path,
     required this.number,
     required this.accentColor,
+    required this.isOpening,
+    required this.onOpen,
   });
   final Anime anime;
   final String path;
   final int number;
   final Color accentColor;
+  final bool isOpening;
+  // Only a confirmed missing file returns false.
+  final Future<bool?> Function(String path)? onOpen;
   @override
   ConsumerState<EpisodeRow> createState() => _EpisodeRowState();
 }
@@ -209,20 +279,18 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
     }
   }
 
-  Future<void> play() async {
-    if (!await AndroidDocuments.exists(widget.path)) {
-      if (mounted) setState(() => exists = Future.value(false));
-      return;
+  Future<void> _play() async {
+    final animeId = widget.anime.id;
+    final path = widget.path;
+    final available = await widget.onOpen?.call(path);
+    if (available == false &&
+        mounted &&
+        widget.anime.id == animeId &&
+        widget.path == path) {
+      setState(() {
+        exists = Future.value(false);
+      });
     }
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      AppMotion.pageRoute(
-        context,
-        builder: (_) =>
-            PlayerScreen(animeId: widget.anime.id, videoPath: widget.path),
-      ),
-    );
   }
 
   @override
@@ -232,6 +300,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       final missing = snapshot.hasData && !snapshot.data!;
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
+      final accentInk = AppSurfaces.accentInk(widget.accentColor);
       final saved =
           widget.anime.playbackPositions
               .where((p) => p.path == widget.path)
@@ -259,16 +328,28 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               horizontal: 16,
               vertical: 8,
             ),
-            leading: AnimatedStateIcon(
-              missing
-                  ? AppIcons.imageBroken
-                  : watched
-                  ? AppIcons.checkCircle
-                  : AppIcons.playCircleOutline,
-              color: missing
-                  ? context.appTheme.warning
-                  : AppSurfaces.accentInk(widget.accentColor),
-            ),
+            leading: widget.isOpening
+                ? Semantics(
+                    liveRegion: true,
+                    label: context.l10n.playerLoading,
+                    child: AppMotion.isReduced(context)
+                        ? Icon(AppIcons.planned, color: accentInk)
+                        : SizedBox.square(
+                            dimension: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: accentInk,
+                            ),
+                          ),
+                  )
+                : AnimatedStateIcon(
+                    missing
+                        ? AppIcons.imageBroken
+                        : watched
+                        ? AppIcons.checkCircle
+                        : AppIcons.playCircleOutline,
+                    color: missing ? tokens.warning : accentInk,
+                  ),
             title: Text(context.l10n.detailsEpisodeNumber(widget.number)),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +368,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                   Text(context.l10n.detailsSavedPosition(time)),
               ],
             ),
-            onTap: missing ? null : play,
+            onTap: missing || widget.onOpen == null ? null : _play,
             trailing: PopupMenuButton<String>(
               color: AppSurfaces.artworkMenu(widget.accentColor),
               icon: const Icon(AppIcons.more),
