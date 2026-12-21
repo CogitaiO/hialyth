@@ -21,6 +21,7 @@ import '../theme/app_breakpoints.dart';
 import '../domain/anime.dart';
 import '../theme/app_theme_extension.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_surfaces.dart';
 import '../widgets/animated_state_icon.dart';
 
 Future<void> _addLibraryFolder(BuildContext context, WidgetRef ref) =>
@@ -677,13 +678,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                               child: ChoiceChip(
                                 label: Text(collectionName),
                                 selected: isSelected,
-                                selectedColor: Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.3),
+                                selectedColor: AppSurfaces.controlSurface(
+                                  Theme.of(context).colorScheme.primary,
+                                  tokens.cardSurface,
+                                ),
                                 backgroundColor: tokens.surfaceSubtle,
                                 labelStyle: TextStyle(
                                   color: isSelected
-                                      ? Theme.of(context).colorScheme.primary
+                                      ? AppSurfaces.accentInk(
+                                          Theme.of(context).colorScheme.primary,
+                                        )
                                       : tokens.textSecondary,
                                 ),
                                 side: BorderSide(
@@ -799,6 +803,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
               ),
               onPressed: () {
                 prefs.setBool('has_seen_vpn_warning', true);
@@ -806,7 +811,9 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               },
               child: Text(
                 context.l10n.networkRecommendationGotIt,
-                style: TextStyle(color: context.appTheme.textPrimary),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                ),
               ),
             ),
           ],

@@ -7,6 +7,7 @@ import '../../../../domain/anime.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../theme/app_icons.dart';
+import '../../../theme/app_palette.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
@@ -172,7 +173,10 @@ class AnimeDialogs {
               ),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: accentColor),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accentColor,
+                foregroundColor: AppPalette.onAccent(accentColor),
+              ),
               onPressed: () async {
                 try {
                   await ref
@@ -193,7 +197,7 @@ class AnimeDialogs {
               },
               child: Text(
                 ctx.l10n.dialogSave,
-                style: TextStyle(color: tokens.textPrimary),
+                style: TextStyle(color: AppPalette.onAccent(accentColor)),
               ),
             ),
           ],

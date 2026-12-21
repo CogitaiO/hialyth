@@ -11,42 +11,47 @@ import 'package:palette_generator/palette_generator.dart';
 import '../domain/anime.dart';
 import 'repositories_provider.dart';
 
-final animeColorProvider = FutureProvider.autoDispose.family<Color?, Anime>((
-  ref,
-  anime,
-) async {
-  final cover = anime.coverUrl;
-  if (cover == null || cover.isEmpty) return null;
-  final cached = anime.ambientColorValue;
-  if (cached != null) return Color(cached);
+typedef AnimeColorTarget = ({int id, String? coverUrl, int? ambientColorValue});
 
-  var disposed = false;
-  ref.onDispose(() => disposed = true);
-  final ImageProvider provider = cover.startsWith('http')
-      ? CachedNetworkImageProvider(cover)
-      : cover.startsWith('asset:')
-      ? AssetImage(cover.substring('asset:'.length))
-      : FileImage(File(cover));
+AnimeColorTarget animeColorTarget(Anime anime) => (
+  id: anime.id,
+  coverUrl: anime.coverUrl,
+  ambientColorValue: anime.ambientColorValue,
+);
 
-  final int? argb;
-  try {
-    argb = await _extractArtworkColor(provider);
-  } catch (_) {
-    return null;
-  }
-  if (argb == null) return null;
+final animeColorProvider = FutureProvider.autoDispose
+    .family<Color?, AnimeColorTarget>((ref, target) async {
+      final cover = target.coverUrl;
+      if (cover == null || cover.isEmpty) return null;
+      final cached = target.ambientColorValue;
+      if (cached != null) return cached == 0 ? null : Color(cached);
 
-  if (!disposed) {
-    try {
-      await ref
-          .read(animeRepoProvider)
-          .updateAmbientColor(anime.id, cover, argb);
-    } catch (_) {
-      // A failed cache write needn't suppress the color already extracted.
-    }
-  }
-  return Color(argb);
-});
+      var disposed = false;
+      ref.onDispose(() => disposed = true);
+      final ImageProvider provider = cover.startsWith('http')
+          ? CachedNetworkImageProvider(cover)
+          : cover.startsWith('asset:')
+          ? AssetImage(cover.substring('asset:'.length))
+          : FileImage(File(cover));
+
+      final int? argb;
+      try {
+        argb = await _extractArtworkColor(provider);
+      } catch (_) {
+        return null;
+      }
+
+      if (!disposed) {
+        try {
+          await ref
+              .read(animeRepoProvider)
+              .updateAmbientColor(target.id, cover, argb ?? 0);
+        } catch (_) {
+          // A failed cache write needn't suppress the color already extracted.
+        }
+      }
+      return argb == null ? null : Color(argb);
+    });
 
 Future<int?> _extractArtworkColor(ImageProvider image) async {
   final stream = ResizeImage(
@@ -97,9 +102,18 @@ Future<int?> _quantizeArtwork(EncodedImage sample) async {
     sample,
     maximumColorCount: 10,
   );
-  return (palette.vibrantColor ??
-          palette.dominantColor ??
-          palette.darkVibrantColor)
-      ?.color
-      .toARGB32();
+  for (final candidate in [
+    palette.vibrantColor,
+    palette.dominantColor,
+    palette.darkVibrantColor,
+    palette.lightVibrantColor,
+  ]) {
+    final color = candidate?.color;
+    if (color == null) continue;
+    // Leave white, near-black, and neutral gray artwork untinted.
+    if (HSLColor.fromColor(color).saturation >= 0.16) {
+      return color.toARGB32();
+    }
+  }
+  return null;
 }
