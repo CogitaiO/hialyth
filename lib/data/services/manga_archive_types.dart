@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
@@ -104,6 +105,19 @@ String mangaLocationLeafName(String location) {
   final normalized = location.replaceAll('\\', '/');
   final parts = normalized.split('/');
   return parts.isEmpty ? normalized : parts.last;
+}
+
+/// Stable 64-bit FNV-1a hash used for cache keys and file names. Unlike
+/// [String.hashCode], the value is stable across process restarts.
+String mangaStableHash(String value) {
+  var hash = BigInt.parse('14695981039346656037');
+  final prime = BigInt.parse('1099511628211');
+  final mask = BigInt.parse('ffffffffffffffff', radix: 16);
+  for (final byte in utf8.encode(value)) {
+    hash ^= BigInt.from(byte);
+    hash = (hash * prime) & mask;
+  }
+  return hash.toRadixString(16).padLeft(16, '0');
 }
 
 int compareMangaNames(String a, String b) {
