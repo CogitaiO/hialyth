@@ -42,7 +42,9 @@ Future<void> _pumpDetails(
         animeDetailsProvider(
           anime.id,
         ).overrideWith((ref) => Stream.value(anime)),
-        animeColorProvider(anime).overrideWith((ref) async => null),
+        animeColorProvider(
+          animeColorTarget(anime),
+        ).overrideWith((ref) async => null),
       ],
       child: MaterialApp(
         theme: AppTheme.dark().copyWith(platform: platform),
