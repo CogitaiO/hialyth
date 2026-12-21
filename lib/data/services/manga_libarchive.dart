@@ -34,10 +34,19 @@ class LibArchive implements MangaRarNative {
   _LibArchiveBindings _open() {
     final existing = _bindings;
     if (existing != null) return existing;
-    final library = _providedLibrary ?? _openNativeLibrary();
-    final bindings = _LibArchiveBindings(library);
-    _bindings = bindings;
-    return bindings;
+    try {
+      final library = _providedLibrary ?? _openNativeLibrary();
+      final bindings = _LibArchiveBindings(library);
+      _bindings = bindings;
+      return bindings;
+    } on MangaArchiveException {
+      rethrow;
+    } catch (error) {
+      throw MangaArchiveException(
+        'RAR decoding is unavailable: libarchive is missing or incomplete '
+        '($error).',
+      );
+    }
   }
 
   static DynamicLibrary _openNativeLibrary() {
@@ -200,7 +209,7 @@ class LibArchive implements MangaRarNative {
         if (rawName == null || normalizeArchivePath(rawName) != target) {
           continue;
         }
-        final builder = BytesBuilder(copy: false);
+        final builder = BytesBuilder(copy: true);
         var total = 0;
         while (true) {
           final read = bindings.readData(archive, buffer, chunkSize);

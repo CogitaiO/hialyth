@@ -119,7 +119,15 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
         val safeKey = if (Regex("[A-Za-z0-9._-]{1,160}").matches(cacheKey)) cacheKey else sha256(cacheKey)
         val directory = File(context.cacheDir, "manga_cache").apply { mkdirs() }
         val target = File(directory, safeKey)
-        if (target.exists() && target.length() > 0 && !overwrite) return target.absolutePath
+        val stampFile = File(directory, "$safeKey.stamp")
+        val stamp = queryStamp(uri)
+        if (!overwrite && target.exists() && target.length() > 0) {
+            if (stamp == null) return target.absolutePath
+            val cachedStamp = runCatching {
+                if (stampFile.exists()) stampFile.readText() else null
+            }.getOrNull()
+            if (cachedStamp == stamp) return target.absolutePath
+        }
         val temp = File(directory, "$safeKey.tmp")
         try {
             val input = context.contentResolver.openInputStream(uri)
@@ -132,12 +140,36 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
                 temp.copyTo(target, overwrite = true)
                 temp.delete()
             }
+            if (stamp != null) {
+                runCatching { stampFile.writeText(stamp) }
+            } else {
+                runCatching { stampFile.delete() }
+            }
             return target.absolutePath
         } catch (e: Exception) {
             temp.delete()
             throw e
         }
     }
+
+    private fun queryStamp(uri: Uri): String? = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val size = if (cursor.isNull(0)) "" else cursor.getLong(0).toString()
+            val modified = if (cursor.isNull(1)) "" else cursor.getLong(1).toString()
+            val value = "$size:$modified"
+            if (value == ":") null else value
+        }
+    }.getOrNull()
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256")

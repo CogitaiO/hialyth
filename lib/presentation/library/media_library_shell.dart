@@ -70,25 +70,33 @@ class _MediaModeBar extends StatelessWidget {
       child: Semantics(
         container: true,
         label: l10n.libraryMediaSwitchLabel,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _MediaModeButton(
-              key: const ValueKey('media-mode-anime'),
-              label: l10n.libraryMediaAnime,
-              icon: AppIcons.videoLibrary,
-              selected: mode == MediaLibraryMode.anime,
-              onTap: () => onChanged(MediaLibraryMode.anime),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _MediaModeButton(
+                    key: const ValueKey('media-mode-anime'),
+                    label: l10n.libraryMediaAnime,
+                    icon: AppIcons.videoLibrary,
+                    selected: mode == MediaLibraryMode.anime,
+                    onTap: () => onChanged(MediaLibraryMode.anime),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: _MediaModeButton(
+                    key: const ValueKey('media-mode-manga'),
+                    label: l10n.libraryMediaManga,
+                    icon: AppIcons.image,
+                    selected: mode == MediaLibraryMode.manga,
+                    onTap: () => onChanged(MediaLibraryMode.manga),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.xs),
-            _MediaModeButton(
-              key: const ValueKey('media-mode-manga'),
-              label: l10n.libraryMediaManga,
-              icon: AppIcons.image,
-              selected: mode == MediaLibraryMode.manga,
-              onTap: () => onChanged(MediaLibraryMode.manga),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -145,8 +153,10 @@ class _MediaModeButton extends StatelessWidget {
     );
     return Semantics(
       button: true,
+      enabled: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
           color: Colors.transparent,

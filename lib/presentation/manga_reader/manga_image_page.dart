@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 
 /// Loads one manga page asynchronously and shows a Retry action on any loader,
@@ -81,19 +80,18 @@ class _MangaImagePageState extends State<MangaImagePage> {
 
   Widget _loadingView(BuildContext context) {
     final l10n = context.l10n;
-    if (AppMotion.isReduced(context)) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.image, color: context.appTheme.textMuted, size: 32),
-            const SizedBox(height: AppSpacing.xs),
-            Text(l10n.mangaReaderLoading),
-          ],
-        ),
-      );
-    }
-    return const Center(child: CircularProgressIndicator());
+    // A static placeholder avoids endless tickers in reduced-motion mode and
+    // keeps the reader responsive while a page is being extracted.
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.image, color: context.appTheme.textMuted, size: 32),
+          const SizedBox(height: AppSpacing.xs),
+          Text(l10n.mangaReaderLoading),
+        ],
+      ),
+    );
   }
 
   @override

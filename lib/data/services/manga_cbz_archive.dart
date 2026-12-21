@@ -22,6 +22,19 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
     } on MangaSourceException catch (error) {
       throw MangaArchiveException(error.message);
     }
+    final looksLikeZip =
+        bytes.length >= 4 &&
+        bytes[0] == 0x50 &&
+        bytes[1] == 0x4B &&
+        ((bytes[2] == 0x03 && bytes[3] == 0x04) ||
+            (bytes[2] == 0x05 && bytes[3] == 0x06) ||
+            (bytes[2] == 0x07 && bytes[3] == 0x08));
+    if (!looksLikeZip) {
+      throw MangaArchiveException(
+        'Unable to open CBZ archive "${mangaLocationLeafName(archiveLocation)}": '
+        'not a ZIP archive.',
+      );
+    }
     try {
       return ZipDecoder().decodeBytes(bytes);
     } catch (error) {
