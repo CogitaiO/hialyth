@@ -11,9 +11,12 @@ import 'dart:io';
 import 'core/logger.dart';
 import 'core/frame_metrics.dart';
 import 'domain/anime.dart';
+import 'domain/manga.dart';
 import 'data/repositories/anime_repository.dart';
+import 'data/repositories/manga_repository.dart';
 import 'providers/repositories_provider.dart';
-import 'presentation/library_screen.dart';
+import 'providers/manga_provider.dart';
+import 'presentation/library/media_library_shell.dart';
 import 'providers/library_provider.dart';
 import 'providers/settings_provider.dart';
 import 'theme/app_theme.dart';
@@ -81,6 +84,13 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       AnimeSchema,
     ], directory: databaseDirectory.path);
     final repository = AnimeRepository(isar);
+    final mangaIsar = await Isar.open([
+      MangaSchema,
+    ], name: 'manga', directory: databaseDirectory.path);
+    final mangaRepository = MangaRepository(mangaIsar);
+    final mangaCoverDirectory = Directory(
+      '${databaseDirectory.path}${Platform.pathSeparator}manga_covers',
+    );
     if (showcaseMode) {
       await ShowcaseFixtures.seedOnFirstLaunch(repository, prefs);
     }
@@ -98,6 +108,8 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       ProviderScope(
         overrides: [
           animeRepoProvider.overrideWithValue(repository),
+          mangaRepoProvider.overrideWithValue(mangaRepository),
+          mangaCoverDirectoryProvider.overrideWithValue(mangaCoverDirectory),
           sharedPrefsProvider.overrideWithValue(prefs),
         ],
         child: MyApp(showcaseMode: showcaseMode),
@@ -142,7 +154,7 @@ class MyApp extends ConsumerWidget {
           child: child!,
         ),
       ),
-      home: LibraryScreen(showcaseMode: showcaseMode),
+      home: MediaLibraryShell(showcaseMode: showcaseMode),
     );
   }
 }
