@@ -170,6 +170,11 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                               IconButton(
                                 tooltip: l10n.mangaChooseChapter,
                                 icon: const Icon(AppIcons.playlist),
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 48,
+                                  height: 48,
+                                ),
+                                padding: EdgeInsets.zero,
                                 onPressed: widget.onChooseChapter,
                               ),
                             PopupMenuButton<ReadingMode>(

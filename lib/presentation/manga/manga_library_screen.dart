@@ -107,6 +107,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                           IconButton(
                             tooltip: l10n.dialogClose,
                             icon: const Icon(AppIcons.close),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 48,
+                              height: 48,
+                            ),
+                            padding: EdgeInsets.zero,
                             onPressed: () => Navigator.of(context).pop(),
                           ),
                         ],
@@ -143,6 +148,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                               trailing: IconButton(
                                 tooltip: l10n.mangaRemoveFolder,
                                 icon: const Icon(AppIcons.delete),
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 48,
+                                  height: 48,
+                                ),
+                                padding: EdgeInsets.zero,
                                 onPressed: () async {
                                   final confirmed = await _confirmRemoveFolder(
                                     context,
@@ -233,6 +243,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                     key: const ValueKey('manga-add-folder'),
                     tooltip: l10n.mangaAddFolder,
                     icon: const Icon(AppIcons.addFolder),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: scan.running
                         ? null
                         : () => _addFolder(context, ref),
@@ -241,6 +256,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                     key: const ValueKey('manga-rescan'),
                     tooltip: l10n.mangaRescan,
                     icon: const Icon(AppIcons.rescan),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: folders.isEmpty || scan.running
                         ? null
                         : () => ref.read(mangaScanProvider.notifier).rescanAll(),
@@ -249,6 +269,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                     key: const ValueKey('manga-view-toggle'),
                     tooltip: list ? l10n.libraryGrid : l10n.libraryList,
                     icon: Icon(list ? AppIcons.all : AppIcons.list),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: () =>
                         ref.read(mangaLibraryListProvider.notifier).toggle(),
                   ),
@@ -256,6 +281,11 @@ class MangaLibraryScreen extends ConsumerWidget {
                     key: const ValueKey('manga-folders'),
                     tooltip: l10n.mangaFolders,
                     icon: const Icon(AppIcons.folder),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
+                    ),
+                    padding: EdgeInsets.zero,
                     onPressed: () => _showFoldersSheet(context, ref),
                   ),
                 ],
@@ -265,7 +295,7 @@ class MangaLibraryScreen extends ConsumerWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const LinearProgressIndicator(minHeight: 2),
+                  const LinearProgressIndicator(value: 0.4, minHeight: 2),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md,
@@ -657,7 +687,9 @@ class _MangaGridCard extends StatelessWidget {
         Positioned.fill(
           child: Semantics(
             button: true,
+            enabled: true,
             label: '${manga.title}. $progressText',
+            onTap: onTap,
             child: ExcludeSemantics(child: visual),
           ),
         ),
@@ -672,6 +704,8 @@ class _MangaGridCard extends StatelessWidget {
               key: ValueKey('manga-chapters-${manga.id}'),
               tooltip: l10n.mangaChooseChapter,
               icon: const Icon(AppIcons.playlist),
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
               onPressed: onChooseChapter,
             ),
           ),
@@ -733,7 +767,9 @@ class _MangaListTile extends StatelessWidget {
     final progressText = _mangaProgressText(context, manga);
     final card = Semantics(
       button: true,
+      enabled: true,
       label: '${manga.title}. $progressText',
+      onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
           color: tokens.cardSurface,
@@ -798,6 +834,8 @@ class _MangaListTile extends StatelessWidget {
             key: ValueKey('manga-list-chapters-${manga.id}'),
             tooltip: l10n.mangaChooseChapter,
             icon: const Icon(AppIcons.playlist),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            padding: EdgeInsets.zero,
             onPressed: onChooseChapter,
           ),
         ),
