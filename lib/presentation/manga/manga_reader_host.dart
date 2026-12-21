@@ -176,9 +176,15 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   @override
   Widget build(BuildContext context) {
     if (_loading) {
+      final l10n = context.l10n;
       return Scaffold(
         backgroundColor: context.appTheme.pageSurface,
-        body: const Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: Text(
+            l10n.mangaReaderLoading,
+            style: TextStyle(color: context.appTheme.textMuted),
+          ),
+        ),
       );
     }
     final manga = _manga;

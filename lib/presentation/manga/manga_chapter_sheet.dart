@@ -43,6 +43,11 @@ Future<int?> showMangaChapterSheet(
                     IconButton(
                       tooltip: l10n.dialogClose,
                       icon: const Icon(AppIcons.close),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      padding: EdgeInsets.zero,
                       onPressed: () => Navigator.of(sheetContext).pop(),
                     ),
                   ],
