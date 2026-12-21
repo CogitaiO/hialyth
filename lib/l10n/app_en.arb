@@ -277,5 +277,58 @@
   "settingsClearConfirmation": "Type DELETE to confirm",
   "settingsViewLogs": "View application logs",
   "commonOperationFailed": "The operation could not be completed. Try again.",
-  "libraryScanCancelled": "Scan cancelled. Already imported files are kept."
+  "libraryScanCancelled": "Scan cancelled. Already imported files are kept.",
+  "libraryMediaSwitchLabel": "Switch library media",
+  "libraryMediaAnime": "Anime",
+  "libraryMediaManga": "Manga",
+  "mangaLibraryTitle": "Manga library",
+  "mangaEmptyTitle": "Your manga library is empty",
+  "mangaEmptyBody": "Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.",
+  "mangaAddFolder": "Add manga folder",
+  "mangaFolders": "Manga folders",
+  "mangaRescan": "Rescan manga",
+  "mangaRemoveFolder": "Remove folder",
+  "mangaRemoveFolderTitle": "Remove manga folder?",
+  "mangaRemoveFolderBody": "Scanned manga from this folder will be removed from Hialyth. Files on disk are not deleted.",
+  "mangaScanning": "Scanning manga...",
+  "mangaScanFailed": "Unable to scan the manga folder. Check access and try again.",
+  "mangaFolderAdded": "Manga folder added",
+  "mangaNoMangaFound": "No manga found in this folder",
+  "mangaScanWarnings": "{count, plural, =1{1 warning during scan} other{{count} warnings during scan}}",
+  "@mangaScanWarnings": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mangaContinueProgress": "Continue: Ch. {chapter} · p. {page}",
+  "@mangaContinueProgress": {
+    "placeholders": {
+      "chapter": { "type": "int" },
+      "page": { "type": "int" }
+    }
+  },
+  "mangaNotStarted": "Not started",
+  "mangaChooseChapter": "Choose chapter",
+  "mangaChapterSheetTitle": "Chapters",
+  "mangaChapterPageCount": "{count, plural, =1{1 page} other{{count} pages}}",
+  "@mangaChapterPageCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mangaCoverSemantics": "Cover for {title}",
+  "@mangaCoverSemantics": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "mangaReaderImageError": "Page failed to load",
+  "mangaReaderLoading": "Loading page...",
+  "mangaReaderRetry": "Retry",
+  "mangaReaderPageSemantics": "Page {page}",
+  "@mangaReaderPageSemantics": {
+    "placeholders": {
+      "page": { "type": "int" }
+    }
+  }
 }

@@ -33,6 +33,10 @@ class MangaDocuments {
     ),
   );
 
+  /// SAF tree picker on Android, native directory picker on desktop.
+  static Future<String?> pickMangaFolder() =>
+      Platform.isAndroid ? pickFolder() : FilePicker.getDirectoryPath();
+
   Future<MangaDocumentTree> scanTree(String uri) async {
     try {
       final result = await channel.invokeMapMethod<String, dynamic>('scanTree', {
