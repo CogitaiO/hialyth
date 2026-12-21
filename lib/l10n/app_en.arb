@@ -9,6 +9,28 @@
   "libraryDropped": "Dropped",
   "libraryCollections": "My collections",
   "librarySettings": "Settings",
+  "readerPreviewTitle": "Manga reader preview",
+  "readerPreviewDescription": "Try reading modes and gestures on test pages.",
+  "readerReadingMode": "Reading mode",
+  "readerModeRtl": "Right to left (manga)",
+  "readerModeLtr": "Left to right",
+  "readerModeVertical": "Vertical pages",
+  "readerModeStrip": "Webtoon",
+  "readerModeStripGaps": "Webtoon with gaps",
+  "readerGoToPage": "Go to page",
+  "readerNextPage": "Next page",
+  "readerPreviousPage": "Previous page",
+  "readerSamplePage": "Test page {page}",
+  "@readerSamplePage": {
+    "placeholders": { "page": { "type": "int" } }
+  },
+  "readerPageOf": "{page} / {total}",
+  "@readerPageOf": {
+    "placeholders": {
+      "page": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "libraryModeTooltip": "Mode: Anime\n(Click to switch)",
   "librarySearchHint": "Search...",
   "libraryNoCollections": "You don't have any collections yet",
