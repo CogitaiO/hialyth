@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../core/app_features.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
+import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
 import 'library/phone_library_header.dart';
 import 'library/scan_status_banner.dart';
@@ -48,7 +49,8 @@ class LibraryScreen extends ConsumerWidget {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             revealSearch,
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): revealSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+            revealSearch,
       },
       child: Focus(
         autofocus: true,
@@ -56,50 +58,52 @@ class LibraryScreen extends ConsumerWidget {
           builder: (context, constraints) {
             final compact = constraints.maxWidth < AppBreakpoints.compact;
             final phone = constraints.maxWidth < 600;
-            return Scaffold(
+            return LibraryDrawerHost(
               drawer: compact ? const LibraryDrawer() : null,
               onDrawerChanged: (open) =>
                   ref.read(libraryDrawerOpenProvider.notifier).state = open,
               // Keep the stock Back strip free, but make the pull-out target
               // comfortable instead of a 20 px guessing game.
               // A left-half pull opens the menu, not just a thin edge strip.
-              drawerEdgeDragWidth: compact ? constraints.maxWidth * .5 : null,
-              drawerScrimColor: Colors.black.withValues(alpha: .62),
-              body: SafeArea(
-                child: Column(
-                  children: [
-                    CustomTitleBar(
-                      appName: showcaseMode ? 'Hialyth Showcase' : null,
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (!compact)
-                            LibraryNavigation(
-                              expanded: constraints.maxWidth >= 1200,
-                            ),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                if (!phone)
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxHeight: constraints.maxHeight * .6,
-                                    ),
-                                    child: SingleChildScrollView(
-                                      child: _TopBar(
-                                        showcaseMode: showcaseMode,
+              edgeDragWidth: compact ? constraints.maxWidth * .5 : null,
+              scrimColor: Colors.black.withValues(alpha: .62),
+              child: Scaffold(
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      CustomTitleBar(
+                        appName: showcaseMode ? 'Hialyth Showcase' : null,
+                      ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (!compact)
+                              LibraryNavigation(
+                                expanded: constraints.maxWidth >= 1200,
+                              ),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  if (!phone)
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: constraints.maxHeight * .6,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: _TopBar(
+                                          showcaseMode: showcaseMode,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                Expanded(child: _ContentGrid()),
-                              ],
+                                  Expanded(child: _ContentGrid()),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -125,7 +129,7 @@ class LibraryNavigation extends ConsumerWidget {
     if (onLibrarySelected case final callback?) {
       callback();
     } else {
-      Scaffold.of(context).closeDrawer();
+      LibraryDrawerHost.close(context);
     }
   }
 
@@ -300,7 +304,7 @@ class LibraryNavigation extends ConsumerWidget {
                     onTap:
                         onSettingsSelected ??
                         () {
-                          Scaffold.of(context).closeDrawer();
+                          LibraryDrawerHost.close(context);
                           Navigator.push(
                             context,
                             AppMotion.pageRoute(
@@ -427,7 +431,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                   IconButton(
                     tooltip: context.l10n.libraryNavigation,
                     icon: const Icon(AppIcons.all),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
+                    onPressed: () => LibraryDrawerHost.open(context),
                   ),
                 Expanded(child: _buildSearch()),
                 const SizedBox(width: AppSpacing.sm),
@@ -507,7 +511,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                     IconButton(
                       tooltip: context.l10n.libraryNavigation,
                       icon: const Icon(AppIcons.all),
-                      onPressed: () => Scaffold.of(context).openDrawer(),
+                      onPressed: () => LibraryDrawerHost.open(context),
                     ),
                   Expanded(
                     child: Column(
@@ -858,6 +862,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           final emptyLibrary = allAnimes.isEmpty;
           final noFiles =
               emptyLibrary && ref.watch(savedFoldersProvider).isNotEmpty;
+          final activeQuery = ref.watch(searchQueryProvider).trim();
           slivers.add(
             SliverToBoxAdapter(
               child: Padding(
@@ -893,6 +898,8 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                                 ? (noFiles
                                       ? context.l10n.libraryNoFilesBody
                                       : context.l10n.libraryEmptyBody)
+                                : activeQuery.isNotEmpty
+                                ? '${context.l10n.libraryNoResultsTitle(activeQuery)}\n${context.l10n.libraryNoResultsBody}'
                                 : context.l10n.libraryNoResultsBody,
                             textAlign: TextAlign.center,
                           ),
