@@ -36,6 +36,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get librarySettings => 'Settings';
 
   @override
+  String get readerPreviewTitle => 'Manga reader preview';
+
+  @override
+  String get readerPreviewDescription =>
+      'Try reading modes and gestures on test pages.';
+
+  @override
+  String get readerReadingMode => 'Reading mode';
+
+  @override
+  String get readerModeRtl => 'Right to left (manga)';
+
+  @override
+  String get readerModeLtr => 'Left to right';
+
+  @override
+  String get readerModeVertical => 'Vertical pages';
+
+  @override
+  String get readerModeStrip => 'Webtoon';
+
+  @override
+  String get readerModeStripGaps => 'Webtoon with gaps';
+
+  @override
+  String get readerGoToPage => 'Go to page';
+
+  @override
+  String get readerNextPage => 'Next page';
+
+  @override
+  String get readerPreviousPage => 'Previous page';
+
+  @override
+  String readerSamplePage(int page) {
+    return 'Test page $page';
+  }
+
+  @override
+  String readerPageOf(int page, int total) {
+    return '$page / $total';
+  }
+
+  @override
   String get libraryModeTooltip => 'Mode: Anime\n(Click to switch)';
 
   @override
