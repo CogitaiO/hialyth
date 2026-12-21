@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +5,7 @@ import 'package:nekaido_pre/providers/library_provider.dart';
 
 import '../../../../domain/anime.dart';
 import '../../../../providers/repositories_provider.dart';
+import '../../../../utils/os_utils.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
@@ -13,84 +13,96 @@ import '../../../core/localization/l10n.dart';
 import 'collection_dialog.dart';
 
 class AnimeDialogs {
-  static void openFolderInOs(String? path) {
-    if (path == null) return;
-    if (Platform.isWindows) {
-      Process.run('explorer', [path]);
-    } else if (Platform.isMacOS) {
-      Process.run('open', [path]);
-    } else if (Platform.isLinux) {
-      Process.run('xdg-open', [path]);
-    }
-  }
+  static Future<void> openFolderInOs(
+    String? path, {
+    TargetPlatform? platform,
+  }) => OSUtils.openFolder(path, platform: platform);
 
   static void showAnimeStatsDialog(
-      BuildContext context, Anime anime, Color accentColor) {
-    int watchedCount = anime.episodePaths.toSet().intersection(anime.watchedEpisodes.toSet()).length;
+    BuildContext context,
+    Anime anime,
+    Color accentColor,
+  ) {
+    int watchedCount = anime.episodePaths
+        .toSet()
+        .intersection(anime.watchedEpisodes.toSet())
+        .length;
     double totalHours = (watchedCount * 24) / 60;
     String dateAdded =
         "${anime.dateAdded.day.toString().padLeft(2, '0')}.${anime.dateAdded.month.toString().padLeft(2, '0')}.${anime.dateAdded.year}";
 
     showDialog(
-        context: context,
-        builder: (context) {
-          final tokens = context.appTheme;
-          return AlertDialog(
-            backgroundColor: tokens.cardSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.xl),
-            ),
-            title: Row(
-              children: [
-                Icon(AppIcons.stats, color: accentColor),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  context.l10n.detailsInformation,
-                  style: TextStyle(color: tokens.textPrimary),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildStatRow(context, context.l10n.detailsAdded, dateAdded),
-                const SizedBox(height: AppSpacing.sm),
-                _buildStatRow(
-                  context,
-                  context.l10n.detailsWatchedLabel,
-                  context.l10n.detailsWatched(
-                      anime.sortedEpisodes.length, watchedCount),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _buildStatRow(
-                  context,
-                  context.l10n.detailsWatchTime,
-                  context.l10n.detailsHours(totalHours.toStringAsFixed(1)),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _buildStatRow(
-                  context,
-                  context.l10n.detailsFolderLabel,
-                  anime.folderPath ?? context.l10n.commonUnknown,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(context.l10n.dialogClose,
-                      style: TextStyle(color: accentColor)))
+      context: context,
+      builder: (context) {
+        final tokens = context.appTheme;
+        return AlertDialog(
+          backgroundColor: tokens.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+          ),
+          title: Row(
+            children: [
+              Icon(AppIcons.stats, color: accentColor),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                context.l10n.detailsInformation,
+                style: TextStyle(color: tokens.textPrimary),
+              ),
             ],
-          );
-        });
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildStatRow(context, context.l10n.detailsAdded, dateAdded),
+              const SizedBox(height: AppSpacing.sm),
+              _buildStatRow(
+                context,
+                context.l10n.detailsWatchedLabel,
+                context.l10n.detailsWatched(
+                  anime.sortedEpisodes.length,
+                  watchedCount,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _buildStatRow(
+                context,
+                context.l10n.detailsWatchTime,
+                context.l10n.detailsHours(totalHours.toStringAsFixed(1)),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _buildStatRow(
+                context,
+                context.l10n.detailsFolderLabel,
+                anime.folderPath ?? context.l10n.commonUnknown,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                context.l10n.dialogClose,
+                style: TextStyle(color: accentColor),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   static void showEditDialog(
-      BuildContext context, WidgetRef ref, Anime anime, Color accentColor) {
-    TextEditingController titleController =
-        TextEditingController(text: anime.title);
-    TextEditingController coverController =
-        TextEditingController(text: anime.coverUrl ?? '');
+    BuildContext context,
+    WidgetRef ref,
+    Anime anime,
+    Color accentColor,
+  ) {
+    TextEditingController titleController = TextEditingController(
+      text: anime.title,
+    );
+    TextEditingController coverController = TextEditingController(
+      text: anime.coverUrl ?? '',
+    );
 
     showDialog(
       context: context,
@@ -128,23 +140,26 @@ class AnimeDialogs {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextField(
-                    controller: coverController,
-                    style: TextStyle(color: tokens.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: ctx.l10n.detailsPosterUrl,
-                      focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(color: accentColor)),
-                      suffixIcon: IconButton(
-                        icon: Icon(AppIcons.imageSearch, color: accentColor),
-                        onPressed: () async {
-                          final result =
-                              await FilePicker.pickFile(type: FileType.image);
-                          if (result?.path != null) {
-                            coverController.text = result!.path!;
-                          }
-                        },
-                      ),
-                    )),
+                  controller: coverController,
+                  style: TextStyle(color: tokens.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: ctx.l10n.detailsPosterUrl,
+                    focusedBorder: UnderlineInputBorder(
+                      borderSide: BorderSide(color: accentColor),
+                    ),
+                    suffixIcon: IconButton(
+                      icon: Icon(AppIcons.imageSearch, color: accentColor),
+                      onPressed: () async {
+                        final result = await FilePicker.pickFile(
+                          type: FileType.image,
+                        );
+                        if (result?.path != null) {
+                          coverController.text = result!.path!;
+                        }
+                      },
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -160,7 +175,9 @@ class AnimeDialogs {
               style: ElevatedButton.styleFrom(backgroundColor: accentColor),
               onPressed: () async {
                 try {
-                  await ref.read(animeRepoProvider).editAnimeDetails(
+                  await ref
+                      .read(animeRepoProvider)
+                      .editAnimeDetails(
                         anime,
                         titleController.text.trim(),
                         coverController.text.trim(),
@@ -169,7 +186,8 @@ class AnimeDialogs {
                 } catch (_) {
                   if (ctx.mounted) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(content: Text(ctx.l10n.commonSaveFailed)));
+                      SnackBar(content: Text(ctx.l10n.commonSaveFailed)),
+                    );
                   }
                 }
               },
@@ -185,7 +203,11 @@ class AnimeDialogs {
   }
 
   static void showCollectionDialog(
-      BuildContext context, WidgetRef ref, Anime anime, Color accentColor) {
+    BuildContext context,
+    WidgetRef ref,
+    Anime anime,
+    Color accentColor,
+  ) {
     final allCollections = ref.read(allCollectionsProvider);
     final availableCollections = allCollections
         .where((c) => !anime.customCollections.contains(c))

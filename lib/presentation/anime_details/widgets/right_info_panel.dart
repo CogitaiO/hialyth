@@ -1,4 +1,3 @@
-import 'dart:io';
 import '../../../../data/services/android_documents.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/animated_state_icon.dart';
@@ -100,6 +99,11 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     final paths = anime.sortedEpisodes;
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
+    final platform = Theme.of(context).platform;
+    final canOpenFolder = OSUtils.canOpenFolder(
+      anime.folderPath,
+      platform: platform,
+    );
     return CustomScrollView(
       slivers: [
         if (widget.header != null) SliverToBoxAdapter(child: widget.header),
@@ -129,7 +133,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                     icon: AppIcons.checkCircle,
                     label: Text(anime.progressPercentage),
                   ),
-                  if (anime.folderPath != null)
+                  if (canOpenFolder)
                     ActionChip(
                       avatar: Icon(
                         AppIcons.folder,
@@ -142,7 +146,10 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                         strength: .12,
                       ),
                       label: Text(context.l10n.detailsOpenFolder),
-                      onPressed: () => OSUtils.openFolder(anime.folderPath),
+                      onPressed: () => OSUtils.openFolder(
+                        anime.folderPath,
+                        platform: platform,
+                      ),
                     ),
                 ],
               ),
@@ -309,6 +316,11 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
           0;
       final time = '${saved ~/ 60}:${(saved % 60).toString().padLeft(2, '0')}';
       final hasResume = saved > 0 && !missing && !watched;
+      final platform = Theme.of(context).platform;
+      final locationPath = OSUtils.fileLocationPath(
+        widget.path,
+        platform: platform,
+      );
       return DecoratedBox(
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
@@ -374,10 +386,14 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               icon: const Icon(AppIcons.more),
               tooltip: context.l10n.detailsMoreOptions,
               onSelected: (value) {
-                final repo = ref.read(animeRepoProvider);
                 if (value == 'folder') {
-                  OSUtils.openFolder(File(widget.path).parent.path);
-                } else if (watched) {
+                  if (locationPath != null) {
+                    OSUtils.openFolder(locationPath, platform: platform);
+                  }
+                  return;
+                }
+                final repo = ref.read(animeRepoProvider);
+                if (watched) {
                   repo.markEpisodeUnwatched(widget.anime.id, widget.path);
                 } else {
                   repo.markEpisodeAsWatched(widget.anime.id, widget.path);
@@ -392,7 +408,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                         : context.l10n.detailsMarkWatched,
                   ),
                 ),
-                if (!AndroidDocuments.isDocumentUri(widget.path))
+                if (locationPath != null)
                   PopupMenuItem(
                     value: 'folder',
                     child: Text(context.l10n.detailsOpenFileLocation),
