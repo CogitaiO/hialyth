@@ -16,6 +16,7 @@ import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
 import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
+import '../manga_reader/manga_reader_preview.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
 import 'package:talker_flutter/talker_flutter.dart';
@@ -784,6 +785,21 @@ class _LibrarySettings extends ConsumerWidget {
               : () => ref.read(scanProvider.notifier).scan(folders),
           icon: const Icon(AppIcons.rescan),
           label: Text(context.l10n.settingsRescanLibrary),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SettingsCard(
+          child: ListTile(
+            leading: const Icon(AppIcons.notes),
+            title: Text(context.l10n.readerPreviewTitle),
+            subtitle: Text(context.l10n.readerPreviewDescription),
+            onTap: () => Navigator.push(
+              context,
+              AppMotion.pageRoute(
+                context,
+                builder: (_) => const MangaReaderPreview(),
+              ),
+            ),
+          ),
         ),
       ],
     );
