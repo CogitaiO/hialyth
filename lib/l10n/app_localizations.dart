@@ -148,84 +148,6 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get librarySettings;
 
-  /// No description provided for @readerPreviewTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Manga reader preview'**
-  String get readerPreviewTitle;
-
-  /// No description provided for @readerPreviewDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Try reading modes and gestures on test pages.'**
-  String get readerPreviewDescription;
-
-  /// No description provided for @readerReadingMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Reading mode'**
-  String get readerReadingMode;
-
-  /// No description provided for @readerModeRtl.
-  ///
-  /// In en, this message translates to:
-  /// **'Right to left (manga)'**
-  String get readerModeRtl;
-
-  /// No description provided for @readerModeLtr.
-  ///
-  /// In en, this message translates to:
-  /// **'Left to right'**
-  String get readerModeLtr;
-
-  /// No description provided for @readerModeVertical.
-  ///
-  /// In en, this message translates to:
-  /// **'Vertical pages'**
-  String get readerModeVertical;
-
-  /// No description provided for @readerModeStrip.
-  ///
-  /// In en, this message translates to:
-  /// **'Webtoon'**
-  String get readerModeStrip;
-
-  /// No description provided for @readerModeStripGaps.
-  ///
-  /// In en, this message translates to:
-  /// **'Webtoon with gaps'**
-  String get readerModeStripGaps;
-
-  /// No description provided for @readerGoToPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to page'**
-  String get readerGoToPage;
-
-  /// No description provided for @readerNextPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Next page'**
-  String get readerNextPage;
-
-  /// No description provided for @readerPreviousPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Previous page'**
-  String get readerPreviousPage;
-
-  /// No description provided for @readerSamplePage.
-  ///
-  /// In en, this message translates to:
-  /// **'Test page {page}'**
-  String readerSamplePage(int page);
-
-  /// No description provided for @readerPageOf.
-  ///
-  /// In en, this message translates to:
-  /// **'{page} / {total}'**
-  String readerPageOf(int page, int total);
-
   /// No description provided for @libraryModeTooltip.
   ///
   /// In en, this message translates to:
@@ -1707,6 +1629,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scan cancelled. Already imported files are kept.'**
   String get libraryScanCancelled;
+
+  /// No description provided for @readerPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga reader preview'**
+  String get readerPreviewTitle;
+
+  /// No description provided for @readerPreviewDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Try reading modes and gestures on test pages.'**
+  String get readerPreviewDescription;
+
+  /// No description provided for @readerReadingMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading mode'**
+  String get readerReadingMode;
+
+  /// No description provided for @readerModeRtl.
+  ///
+  /// In en, this message translates to:
+  /// **'Right to left (manga)'**
+  String get readerModeRtl;
+
+  /// No description provided for @readerModeLtr.
+  ///
+  /// In en, this message translates to:
+  /// **'Left to right'**
+  String get readerModeLtr;
+
+  /// No description provided for @readerModeVertical.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical pages'**
+  String get readerModeVertical;
+
+  /// No description provided for @readerModeStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Webtoon'**
+  String get readerModeStrip;
+
+  /// No description provided for @readerModeStripGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'Webtoon with gaps'**
+  String get readerModeStripGaps;
+
+  /// No description provided for @readerGoToPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to page'**
+  String get readerGoToPage;
+
+  /// No description provided for @readerNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get readerNextPage;
+
+  /// No description provided for @readerPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get readerPreviousPage;
+
+  /// No description provided for @readerSamplePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Test page {page}'**
+  String readerSamplePage(int page);
+
+  /// No description provided for @readerPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{page} / {total}'**
+  String readerPageOf(int page, int total);
 
   /// No description provided for @libraryMediaSwitchLabel.
   ///
