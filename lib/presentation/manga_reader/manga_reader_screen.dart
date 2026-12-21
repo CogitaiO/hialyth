@@ -16,11 +16,24 @@ import 'reader_page.dart';
 import 'reader_strip.dart';
 
 class MangaReaderScreen extends StatefulWidget {
-  const MangaReaderScreen({super.key, required this.title, required this.pages})
-    : assert(pages.length > 0);
+  const MangaReaderScreen({
+    super.key,
+    required this.title,
+    required this.pages,
+    this.initialPage = 0,
+    this.initialMode = ReadingMode.pagedRtl,
+    this.onPageChanged,
+    this.onModeChanged,
+    this.onChooseChapter,
+  }) : assert(pages.length > 0);
 
   final String title;
   final List<ReaderPage> pages;
+  final int initialPage;
+  final ReadingMode initialMode;
+  final ValueChanged<int>? onPageChanged;
+  final ValueChanged<ReadingMode>? onModeChanged;
+  final VoidCallback? onChooseChapter;
 
   @override
   State<MangaReaderScreen> createState() => _MangaReaderScreenState();
@@ -29,14 +42,15 @@ class MangaReaderScreen extends StatefulWidget {
 class _MangaReaderScreenState extends State<MangaReaderScreen> {
   final _stripKey = GlobalKey<ReaderStripState>();
   GlobalKey<ReaderPagerState> _pagerKey = GlobalKey();
-  ReadingMode _mode = ReadingMode.pagedRtl;
-  int _page = 0;
+  late ReadingMode _mode = widget.initialMode;
+  late int _page = widget.initialPage.clamp(0, widget.pages.length - 1);
   bool _controlsVisible = true;
   Offset _doubleTapPosition = Offset.zero;
 
   void _reportPage(int page) {
     if (page == _page) return;
     setState(() => _page = page);
+    widget.onPageChanged?.call(page);
   }
 
   void _goTo(int page) {
@@ -58,6 +72,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
       _pagerKey = GlobalKey();
       _mode = mode;
     });
+    widget.onModeChanged?.call(mode);
   }
 
   String _modeLabel(BuildContext context, ReadingMode mode) => switch (mode) {
@@ -151,6 +166,12 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
+                            if (widget.onChooseChapter != null)
+                              IconButton(
+                                tooltip: l10n.mangaChooseChapter,
+                                icon: const Icon(AppIcons.playlist),
+                                onPressed: widget.onChooseChapter,
+                              ),
                             PopupMenuButton<ReadingMode>(
                               tooltip: l10n.readerReadingMode,
                               icon: const Icon(AppIcons.settings),
