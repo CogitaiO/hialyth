@@ -1707,6 +1707,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scan cancelled. Already imported files are kept.'**
   String get libraryScanCancelled;
+
+  /// No description provided for @libraryMediaSwitchLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch library media'**
+  String get libraryMediaSwitchLabel;
+
+  /// No description provided for @libraryMediaAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime'**
+  String get libraryMediaAnime;
+
+  /// No description provided for @libraryMediaManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga'**
+  String get libraryMediaManga;
+
+  /// No description provided for @mangaLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga library'**
+  String get mangaLibraryTitle;
+
+  /// No description provided for @mangaEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your manga library is empty'**
+  String get mangaEmptyTitle;
+
+  /// No description provided for @mangaEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.'**
+  String get mangaEmptyBody;
+
+  /// No description provided for @mangaAddFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manga folder'**
+  String get mangaAddFolder;
+
+  /// No description provided for @mangaFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga folders'**
+  String get mangaFolders;
+
+  /// No description provided for @mangaRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan manga'**
+  String get mangaRescan;
+
+  /// No description provided for @mangaRemoveFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove folder'**
+  String get mangaRemoveFolder;
+
+  /// No description provided for @mangaRemoveFolderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga folder?'**
+  String get mangaRemoveFolderTitle;
+
+  /// No description provided for @mangaRemoveFolderBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned manga from this folder will be removed from Hialyth. Files on disk are not deleted.'**
+  String get mangaRemoveFolderBody;
+
+  /// No description provided for @mangaScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning manga...'**
+  String get mangaScanning;
+
+  /// No description provided for @mangaScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to scan the manga folder. Check access and try again.'**
+  String get mangaScanFailed;
+
+  /// No description provided for @mangaFolderAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga folder added'**
+  String get mangaFolderAdded;
+
+  /// No description provided for @mangaNoMangaFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No manga found in this folder'**
+  String get mangaNoMangaFound;
+
+  /// No description provided for @mangaScanWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 warning during scan} other{{count} warnings during scan}}'**
+  String mangaScanWarnings(int count);
+
+  /// No description provided for @mangaContinueProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue: Ch. {chapter} · p. {page}'**
+  String mangaContinueProgress(int chapter, int page);
+
+  /// No description provided for @mangaNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get mangaNotStarted;
+
+  /// No description provided for @mangaChooseChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose chapter'**
+  String get mangaChooseChapter;
+
+  /// No description provided for @mangaChapterSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get mangaChapterSheetTitle;
+
+  /// No description provided for @mangaChapterPageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String mangaChapterPageCount(int count);
+
+  /// No description provided for @mangaCoverSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover for {title}'**
+  String mangaCoverSemantics(String title);
+
+  /// No description provided for @mangaReaderImageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Page failed to load'**
+  String get mangaReaderImageError;
+
+  /// No description provided for @mangaReaderLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading page...'**
+  String get mangaReaderLoading;
+
+  /// No description provided for @mangaReaderRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get mangaReaderRetry;
+
+  /// No description provided for @mangaReaderPageSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page}'**
+  String mangaReaderPageSemantics(int page);
 }
 
 class _AppLocalizationsDelegate

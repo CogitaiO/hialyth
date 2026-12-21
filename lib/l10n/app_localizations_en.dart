@@ -924,4 +924,110 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryScanCancelled =>
       'Scan cancelled. Already imported files are kept.';
+
+  @override
+  String get libraryMediaSwitchLabel => 'Switch library media';
+
+  @override
+  String get libraryMediaAnime => 'Anime';
+
+  @override
+  String get libraryMediaManga => 'Manga';
+
+  @override
+  String get mangaLibraryTitle => 'Manga library';
+
+  @override
+  String get mangaEmptyTitle => 'Your manga library is empty';
+
+  @override
+  String get mangaEmptyBody =>
+      'Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.';
+
+  @override
+  String get mangaAddFolder => 'Add manga folder';
+
+  @override
+  String get mangaFolders => 'Manga folders';
+
+  @override
+  String get mangaRescan => 'Rescan manga';
+
+  @override
+  String get mangaRemoveFolder => 'Remove folder';
+
+  @override
+  String get mangaRemoveFolderTitle => 'Remove manga folder?';
+
+  @override
+  String get mangaRemoveFolderBody =>
+      'Scanned manga from this folder will be removed from Hialyth. Files on disk are not deleted.';
+
+  @override
+  String get mangaScanning => 'Scanning manga...';
+
+  @override
+  String get mangaScanFailed =>
+      'Unable to scan the manga folder. Check access and try again.';
+
+  @override
+  String get mangaFolderAdded => 'Manga folder added';
+
+  @override
+  String get mangaNoMangaFound => 'No manga found in this folder';
+
+  @override
+  String mangaScanWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count warnings during scan',
+      one: '1 warning during scan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String mangaContinueProgress(int chapter, int page) {
+    return 'Continue: Ch. $chapter · p. $page';
+  }
+
+  @override
+  String get mangaNotStarted => 'Not started';
+
+  @override
+  String get mangaChooseChapter => 'Choose chapter';
+
+  @override
+  String get mangaChapterSheetTitle => 'Chapters';
+
+  @override
+  String mangaChapterPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String mangaCoverSemantics(String title) {
+    return 'Cover for $title';
+  }
+
+  @override
+  String get mangaReaderImageError => 'Page failed to load';
+
+  @override
+  String get mangaReaderLoading => 'Loading page...';
+
+  @override
+  String get mangaReaderRetry => 'Retry';
+
+  @override
+  String mangaReaderPageSemantics(int page) {
+    return 'Page $page';
+  }
 }
