@@ -12,6 +12,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/animated_state_icon.dart';
+import 'library_drawer_host.dart';
 import 'library_folder_actions.dart';
 
 /// Height of the header with the large title, search field and filters.
@@ -256,16 +257,16 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
             ),
           ),
           Positioned(
-            left: 16,
-            right: 10,
-            top: 6,
-            height: 44,
+            left: 13,
+            right: 7,
+            top: 3,
+            height: 48,
             child: Row(
               children: [
                 _HeaderAction(
                   icon: AppIcons.menu,
                   tooltip: context.l10n.libraryNavigation,
-                  onTap: () => Scaffold.of(context).openDrawer(),
+                  onTap: () => LibraryDrawerHost.open(context),
                 ),
                 const Spacer(),
                 ValueListenableBuilder<double>(
@@ -310,45 +311,48 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
                       left: titleLeft,
                       right: 76,
                       top: titleTop,
-                      height: 42,
-                      child: Transform.scale(
-                        scale: titleScale,
-                        alignment: Alignment.topLeft,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .displayMedium!
-                                    .copyWith(height: 1.2),
+                      height: 44,
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.15,
+                        child: Transform.scale(
+                          scale: titleScale,
+                          alignment: Alignment.topLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .displayMedium!
+                                      .copyWith(height: 1.2),
+                                ),
                               ),
-                            ),
-                            if (countOpacity > 0) ...[
-                              const SizedBox(width: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 3),
-                                child: Opacity(
-                                  opacity: countOpacity,
-                                  child: Text(
-                                    '· $count',
-                                    style: TextStyle(
-                                      color: tokens.textMuted,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                              if (countOpacity > 0) ...[
+                                const SizedBox(width: 8),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 3),
+                                  child: Opacity(
+                                    opacity: countOpacity,
+                                    child: Text(
+                                      '· $count',
+                                      style: TextStyle(
+                                        color: tokens.textMuted,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -389,6 +393,7 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
       child: Stack(
         children: [
           ListView.separated(
+            key: const ValueKey('library-filter-strip'),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.only(right: 16),
             itemCount: destinations.length,
@@ -491,25 +496,36 @@ class _HeaderAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
+    final bgColor = onTap == null
+        ? (filled ? tokens.container : Colors.transparent)
+        : accent
+        ? Color.alphaBlend(
+            scheme.primary.withValues(alpha: .28),
+            tokens.container,
+          )
+        : (filled ? tokens.container : Colors.transparent);
+    final fgColor = onTap == null
+        ? tokens.textDisabled
+        : accent
+        ? AppSurfaces.accentInk(scheme.primary)
+        : tokens.textSecondary;
     return IconButton(
       key: iconKey,
       tooltip: tooltip,
       onPressed: onTap,
-      icon: Icon(icon, size: 20),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       style: IconButton.styleFrom(
-        fixedSize: const Size(42, 42),
-        backgroundColor: accent
-            ? Color.alphaBlend(
-                scheme.primary.withValues(alpha: .28),
-                tokens.container,
-              )
-            : (filled ? tokens.container : Colors.transparent),
-        foregroundColor: accent
-            ? AppSurfaces.accentInk(scheme.primary)
-            : tokens.textSecondary,
-        disabledBackgroundColor: filled ? tokens.container : Colors.transparent,
-        disabledForegroundColor: tokens.textDisabled,
+        fixedSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
         shape: const CircleBorder(),
+      ),
+      icon: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: Icon(icon, size: 20, color: fgColor),
       ),
     );
   }
