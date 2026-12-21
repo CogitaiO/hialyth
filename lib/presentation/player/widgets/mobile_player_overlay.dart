@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/l10n.dart';
 import '../../../providers/player/player_provider.dart';
+import '../../../theme/app_theme.dart';
 import '../../../theme/app_theme_extension.dart';
+import '../../../theme/app_typography.dart';
 import '../../../theme/app_motion.dart';
 import '../../../widgets/animated_state_icon.dart';
 import '../../../widgets/play_pause_button.dart';
@@ -25,7 +27,10 @@ class MobilePlayerOverlay extends ConsumerWidget {
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) => TrackSelectorDialog(initialIndex: index),
+        builder: (_) => Theme(
+          data: AppTheme.dark(accent: Colors.white),
+          child: TrackSelectorDialog(initialIndex: index),
+        ),
       );
     } finally {
       notifier.endUiInteraction();
@@ -35,38 +40,44 @@ class MobilePlayerOverlay extends ConsumerWidget {
 
   Future<void> _settings(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(playerProvider.notifier);
+    final neutralTheme = AppTheme.dark(accent: Colors.white);
     notifier.beginUiInteraction();
     try {
       final action = await showModalBottomSheet<_PlayerSetting>(
         context: context,
         useSafeArea: true,
         backgroundColor: context.appTheme.cardSurface,
-        builder: (sheetContext) => SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.audiotrack_outlined),
-                  title: Text(context.l10n.playerAudioTracks),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, _PlayerSetting.audio),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.speed),
-                  title: Text(context.l10n.playerSpeed),
-                  trailing: Text('${ref.read(playerProvider).playbackSpeed}x'),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, _PlayerSetting.speed),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.playlist_play),
-                  title: Text(context.l10n.playerEpisodesNotes),
-                  onTap: () =>
-                      Navigator.pop(sheetContext, _PlayerSetting.episodes),
-                ),
-              ],
+        builder: (sheetContext) => Theme(
+          data: neutralTheme,
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.audiotrack_outlined),
+                    title: Text(context.l10n.playerAudioTracks),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, _PlayerSetting.audio),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.speed),
+                    title: Text(context.l10n.playerSpeed),
+                    trailing: Text(
+                      '${ref.read(playerProvider).playbackSpeed}x',
+                    ),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, _PlayerSetting.speed),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.playlist_play),
+                    title: Text(context.l10n.playerEpisodesNotes),
+                    onTap: () =>
+                        Navigator.pop(sheetContext, _PlayerSetting.episodes),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -80,22 +91,25 @@ class MobilePlayerOverlay extends ConsumerWidget {
             context: context,
             useSafeArea: true,
             backgroundColor: context.appTheme.cardSurface,
-            builder: (sheetContext) => SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final speed in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
-                      ListTile(
-                        title: Text('${speed}x'),
-                        trailing:
-                            speed == ref.read(playerProvider).playbackSpeed
-                            ? const Icon(Icons.check)
-                            : null,
-                        onTap: () => Navigator.pop(sheetContext, speed),
-                      ),
-                  ],
+            builder: (sheetContext) => Theme(
+              data: neutralTheme,
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final speed in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+                        ListTile(
+                          title: Text('${speed}x'),
+                          trailing:
+                              speed == ref.read(playerProvider).playbackSpeed
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () => Navigator.pop(sheetContext, speed),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -141,7 +155,10 @@ class MobilePlayerOverlay extends ConsumerWidget {
       ),
       child: IconButtonTheme(
         data: IconButtonThemeData(
-          style: IconButton.styleFrom(foregroundColor: Colors.white),
+          style: IconButton.styleFrom(
+            foregroundColor: Colors.white,
+            minimumSize: const Size.square(48),
+          ),
         ),
         child: Stack(
           children: [
@@ -312,8 +329,8 @@ class MobilePlayerOverlay extends ConsumerWidget {
                                 color: Colors.black38,
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: const PlayerTimeLabel(
-                                style: TextStyle(
+                              child: PlayerTimeLabel(
+                                style: AppTypography.mono.copyWith(
                                   color: Colors.white,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,

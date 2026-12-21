@@ -393,6 +393,7 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
         clearError: true,
         isVideoCompleted: false,
       ),
+      ui: state.ui.copyWith(clearScrubPosition: true),
     );
     final operation = _loadQueue.then(
       (_) => _loadVideo(generation, animeId, path, previous),
@@ -640,8 +641,21 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
   }
 
   void seek(Duration position) {
+    if (state.ui.scrubPosition != null) {
+      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
+    }
     _engine.seek(position);
     showUi();
+  }
+
+  void setScrubPosition(Duration? position) {
+    if (!mounted) return;
+    if (position == null) {
+      if (state.ui.scrubPosition == null) return;
+      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
+      return;
+    }
+    state = state.copyWith(ui: state.ui.copyWith(scrubPosition: position));
   }
 
   void toggleUi() {

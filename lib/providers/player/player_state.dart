@@ -79,24 +79,31 @@ class PlayerUiState {
     this.isUiVisible = true,
     this.isPiP = false,
     this.isSidebarOpen = false,
+    this.scrubPosition,
   });
 
   final bool isFullscreen;
   final bool isUiVisible;
   final bool isPiP;
   final bool isSidebarOpen;
+  final Duration? scrubPosition;
 
   PlayerUiState copyWith({
     bool? isFullscreen,
     bool? isUiVisible,
     bool? isPiP,
     bool? isSidebarOpen,
+    Duration? scrubPosition,
+    bool clearScrubPosition = false,
   }) {
     return PlayerUiState(
       isFullscreen: isFullscreen ?? this.isFullscreen,
       isUiVisible: isUiVisible ?? this.isUiVisible,
       isPiP: isPiP ?? this.isPiP,
       isSidebarOpen: isSidebarOpen ?? this.isSidebarOpen,
+      scrubPosition: clearScrubPosition
+          ? null
+          : (scrubPosition ?? this.scrubPosition),
     );
   }
 }

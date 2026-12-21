@@ -65,14 +65,17 @@ class _PlayerControlFadeState extends State<PlayerControlFade>
     child: widget.child,
     builder: (context, child) {
       final hidden = !widget.visible || _opacity.value == 0;
-      return IgnorePointer(
-        ignoring: hidden,
-        child: ExcludeSemantics(
-          excluding: hidden,
-          child: FadeTransition(
-            key: const ValueKey('player-control-fade'),
-            opacity: _opacity,
-            child: child,
+      return ExcludeFocus(
+        excluding: hidden,
+        child: IgnorePointer(
+          ignoring: hidden,
+          child: ExcludeSemantics(
+            excluding: hidden,
+            child: FadeTransition(
+              key: const ValueKey('player-control-fade'),
+              opacity: _opacity,
+              child: child,
+            ),
           ),
         ),
       );
