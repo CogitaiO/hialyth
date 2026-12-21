@@ -6,6 +6,7 @@ import '../../../../domain/anime.dart';
 import 'playback_timeline.dart';
 import '../../../theme/app_typography.dart';
 import '../../../theme/app_icons.dart';
+import '../../../theme/app_theme.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
@@ -42,7 +43,10 @@ class _TransportControls extends ConsumerWidget {
     try {
       await showDialog<void>(
         context: context,
-        builder: (context) => const TrackSelectorDialog(),
+        builder: (context) => Theme(
+          data: AppTheme.dark(accent: Colors.white),
+          child: const TrackSelectorDialog(),
+        ),
       );
     } finally {
       notifier.endUiInteraction();
@@ -274,6 +278,7 @@ class _PlayerTimeline extends ConsumerWidget {
         position: snapshot.data ?? Duration.zero,
         duration: duration,
         playing: playing && visible,
+        onScrubChanged: notifier.setScrubPosition,
         onInteractionStart: notifier.beginUiInteraction,
         onInteractionEnd: notifier.endUiInteraction,
         intervals: intervals
@@ -296,7 +301,9 @@ class PlayerTimeLabel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seconds = ref.watch(
-      playerProvider.select((s) => s.position.inSeconds),
+      playerProvider.select(
+        (s) => (s.ui.scrubPosition ?? s.position).inSeconds,
+      ),
     );
     final duration = ref.watch(playerProvider.select((s) => s.duration));
     return Text(

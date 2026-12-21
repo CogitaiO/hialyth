@@ -346,8 +346,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       ),
     );
     return PopScope(
+      canPop: !playerState.isSidebarOpen,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) notifier.cancelPendingLoad();
+        if (didPop) {
+          notifier.cancelPendingLoad();
+          return;
+        }
+        if (playerState.isSidebarOpen) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          notifier.toggleSideBar();
+          _playerFocusNode.requestFocus();
+        }
       },
       child: Theme(data: _neutralTheme, child: player),
     );
@@ -359,90 +368,96 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       key: const ValueKey('NextEpisodeScreen'),
       color: tokens.scrim(0.85),
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              context.l10n.playerNextEpisodePrompt,
-              style: TextStyle(
-                color: tokens.textPrimary,
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                context.l10n.playerNextEpisodePrompt,
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.s40),
-            SizedBox(
-              width: 120,
-              height: 120,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 1.0, end: 0.0),
-                duration: const Duration(seconds: 5),
-                curve: Curves.linear,
-                builder: (context, value, child) {
-                  int secondsLeft = (value * 5).ceil();
+              const SizedBox(height: AppSpacing.s40),
+              SizedBox(
+                width: 120,
+                height: 120,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 1.0, end: 0.0),
+                  duration: const Duration(seconds: 5),
+                  curve: Curves.linear,
+                  builder: (context, value, child) {
+                    int secondsLeft = (value * 5).ceil();
 
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: value,
-                        color: Colors.white,
-                        backgroundColor: tokens.borderSubtle,
-                        strokeWidth: 8,
-                      ),
-                      Center(
-                        child: Text(
-                          "$secondsLeft",
-                          style: TextStyle(
-                            color: tokens.textPrimary,
-                            fontSize: 48,
-                            fontWeight: FontWeight.bold,
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CircularProgressIndicator(
+                          value: value,
+                          color: Colors.white,
+                          backgroundColor: tokens.borderSubtle,
+                          strokeWidth: 8,
+                        ),
+                        Center(
+                          child: Text(
+                            "$secondsLeft",
+                            style: TextStyle(
+                              color: tokens.textPrimary,
+                              fontSize: 48,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.s50),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                OutlinedButton(
-                  onPressed: () => notifier.cancelAutoPlay(),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: tokens.textPrimary,
-                    side: BorderSide(color: tokens.textMuted),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: AppSpacing.md,
+              const SizedBox(height: AppSpacing.s50),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => notifier.cancelAutoPlay(),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(88, 48),
+                      foregroundColor: tokens.textPrimary,
+                      side: BorderSide(color: tokens.textMuted),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.md,
+                      ),
+                    ),
+                    child: Text(
+                      context.l10n.playerCancel,
+                      style: const TextStyle(fontSize: 16),
                     ),
                   ),
-                  child: Text(
-                    context.l10n.playerCancel,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                ElevatedButton(
-                  onPressed: () => notifier.playNext(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: AppSpacing.md,
+                  ElevatedButton(
+                    onPressed: () => notifier.playNext(),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(88, 48),
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.md,
+                      ),
+                    ),
+                    child: Text(
+                      context.l10n.playerWatchNow,
+                      style: const TextStyle(fontSize: 16),
                     ),
                   ),
-                  child: Text(
-                    context.l10n.playerWatchNow,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
