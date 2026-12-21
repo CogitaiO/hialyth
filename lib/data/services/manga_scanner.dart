@@ -1,0 +1,577 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../../domain/manga.dart';
+import '../repositories/manga_repository.dart';
+import 'manga_archive_reader.dart';
+import 'manga_cover_cache.dart';
+import 'manga_documents.dart';
+import 'manga_source.dart';
+
+class MangaScanException implements Exception {
+  const MangaScanException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class MangaScanResult {
+  const MangaScanResult({required this.mangas, this.warnings = const []});
+
+  final List<Manga> mangas;
+  final List<String> warnings;
+}
+
+class MangaScanner {
+  MangaScanner({
+    required MangaCoverCache coverCache,
+    MangaSourceAccess Function(String root)? sourceAccessFactory,
+  }) : _coverCache = coverCache,
+       _sourceAccessFactory = sourceAccessFactory;
+
+  final MangaCoverCache _coverCache;
+  final MangaSourceAccess Function(String root)? _sourceAccessFactory;
+
+  static String sourceKeyFor(String rootPath, String relativePath) =>
+      '$rootPath::${relativePath.isEmpty ? '.' : relativePath}';
+
+  Future<MangaScanResult> scan(String root) async {
+    final normalizedRoot = MangaRepository.normalizeRoot(root);
+    final source =
+        _sourceAccessFactory?.call(normalizedRoot) ??
+        (MangaDocuments.isDocumentUri(normalizedRoot)
+            ? AndroidMangaSourceAccess()
+            : const LocalMangaSourceAccess());
+    final warnings = <String>[];
+    try {
+      final rootNode = await _loadTree(normalizedRoot, source, warnings);
+      final archives = MangaArchiveRegistry(source);
+      final mangas = <Manga>[];
+
+      var hasSubfolderManga = false;
+      final subfolders = _sorted(
+        rootNode.children
+            .where((node) => node.isDirectory && !isIgnoredMangaPath(node.name))
+            .toList(),
+      );
+      for (final folder in subfolders) {
+        final manga = await _buildManga(
+          node: folder,
+          rootPath: normalizedRoot,
+          relativePath: folder.relativePath,
+          includeSubfolders: true,
+          source: source,
+          archives: archives,
+          warnings: warnings,
+        );
+        if (manga != null) {
+          mangas.add(manga);
+          hasSubfolderManga = true;
+        }
+      }
+
+      final hasRootLooseContent = _hasLooseRootContent(rootNode);
+      if (!hasSubfolderManga || hasRootLooseContent) {
+        final rootManga = await _buildManga(
+          node: rootNode,
+          rootPath: normalizedRoot,
+          relativePath: '',
+          includeSubfolders: !hasSubfolderManga,
+          source: source,
+          archives: archives,
+          warnings: warnings,
+        );
+        if (rootManga != null) mangas.add(rootManga);
+      }
+
+      mangas.sort((a, b) {
+        final byTitle = compareMangaNames(a.title, b.title);
+        return byTitle != 0
+            ? byTitle
+            : compareMangaNames(a.sourceKey, b.sourceKey);
+      });
+      return MangaScanResult(mangas: mangas, warnings: warnings);
+    } on MangaScanException {
+      rethrow;
+    } on MangaSourceException catch (error) {
+      throw MangaScanException(error.message);
+    } catch (error) {
+      throw MangaScanException('Unable to scan manga folder "$root": $error');
+    }
+  }
+
+  Future<_Node> _loadTree(
+    String root,
+    MangaSourceAccess source,
+    List<String> warnings,
+  ) async {
+    if (!source.isLocalLocation(root)) {
+      final tree = await source.scanTree(root);
+      if (tree == null) {
+        throw MangaScanException('Manga folder is unavailable: $root');
+      }
+      return _treeFromDocuments(root, tree);
+    }
+    final directory = Directory(root);
+    if (!await directory.exists()) {
+      throw MangaScanException('Manga folder is unavailable: $root');
+    }
+    final rootNode = _Node(
+      name: _rootName(root),
+      relativePath: '',
+      isDirectory: true,
+      location: root,
+    );
+    try {
+      directory.listSync(followLinks: false);
+    } on FileSystemException catch (error) {
+      throw MangaScanException(
+        'Unable to read manga folder "$root": ${error.message}',
+      );
+    }
+    _listLocal(directory, rootNode, warnings);
+    return rootNode;
+  }
+
+  void _listLocal(Directory directory, _Node parent, List<String> warnings) {
+    List<FileSystemEntity> entities;
+    try {
+      entities = directory.listSync(followLinks: false);
+    } on FileSystemException catch (error) {
+      warnings.add(
+        'Skipped unreadable folder "${parent.relativePath.isEmpty ? parent.name : parent.relativePath}": '
+        '${error.message}',
+      );
+      return;
+    }
+    for (final entity in entities) {
+      final name = _leafName(entity.path);
+      if (isIgnoredMangaPath(name)) continue;
+      final relative = parent.relativePath.isEmpty
+          ? name
+          : '${parent.relativePath}/$name';
+      if (entity is Directory) {
+        final child = _Node(
+          name: name,
+          relativePath: relative,
+          isDirectory: true,
+          location: entity.path,
+        );
+        parent.children.add(child);
+        _listLocal(entity, child, warnings);
+      } else if (entity is File) {
+        if (!isMangaImageName(name) && !isMangaArchiveName(name)) continue;
+        int? size;
+        try {
+          size = entity.statSync().size;
+        } catch (_) {
+          size = null;
+        }
+        parent.children.add(
+          _Node(
+            name: name,
+            relativePath: relative,
+            isDirectory: false,
+            location: entity.path,
+            size: size,
+          ),
+        );
+      }
+    }
+  }
+
+  _Node _treeFromDocuments(String root, MangaDocumentTree tree) {
+    final rootName = tree.name.trim().isEmpty
+        ? _rootName(root)
+        : tree.name.trim();
+    final rootNode = _Node(
+      name: rootName,
+      relativePath: '',
+      isDirectory: true,
+      location: root,
+    );
+    final nodes = <String, _Node>{'': rootNode};
+
+    _Node ensureDirectory(String relativePath) {
+      if (relativePath.isEmpty) return rootNode;
+      final existing = nodes[relativePath];
+      if (existing != null) return existing;
+      final slash = relativePath.lastIndexOf('/');
+      final parentPath = slash < 0 ? '' : relativePath.substring(0, slash);
+      final leaf = slash < 0 ? relativePath : relativePath.substring(slash + 1);
+      final parent = ensureDirectory(parentPath);
+      final node = _Node(
+        name: leaf,
+        relativePath: relativePath,
+        isDirectory: true,
+      );
+      parent.children.add(node);
+      nodes[relativePath] = node;
+      return node;
+    }
+
+    for (final entry in tree.entries) {
+      final relative = normalizeArchivePath(entry.relativePath);
+      if (relative.isEmpty || isIgnoredMangaPath(relative)) continue;
+      final leaf = entry.name.trim().isEmpty
+          ? relative.split('/').last
+          : entry.name.trim();
+      if (entry.isDirectory) {
+        final existing = nodes[relative];
+        if (existing != null) {
+          existing
+            ..name = leaf
+            ..location = entry.uri;
+          continue;
+        }
+        final slash = relative.lastIndexOf('/');
+        final parent = ensureDirectory(
+          slash < 0 ? '' : relative.substring(0, slash),
+        );
+        final node = _Node(
+          name: leaf,
+          relativePath: relative,
+          isDirectory: true,
+          location: entry.uri,
+        );
+        parent.children.add(node);
+        nodes[relative] = node;
+      } else {
+        if (!isMangaImageName(leaf) && !isMangaArchiveName(leaf)) continue;
+        final slash = relative.lastIndexOf('/');
+        final parent = ensureDirectory(
+          slash < 0 ? '' : relative.substring(0, slash),
+        );
+        final node = _Node(
+          name: leaf,
+          relativePath: relative,
+          isDirectory: false,
+          location: entry.uri,
+          size: entry.size,
+        );
+        parent.children.add(node);
+        nodes[relative] = node;
+      }
+    }
+    return rootNode;
+  }
+
+  bool _hasLooseRootContent(_Node root) {
+    for (final child in root.children) {
+      if (child.isDirectory) continue;
+      if (isMangaArchiveName(child.name)) return true;
+      if (isMangaImageName(child.name) && !_isCoverName(child.name)) return true;
+    }
+    return false;
+  }
+
+  Future<Manga?> _buildManga({
+    required _Node node,
+    required String rootPath,
+    required String relativePath,
+    required bool includeSubfolders,
+    required MangaSourceAccess source,
+    required MangaArchiveRegistry archives,
+    required List<String> warnings,
+  }) async {
+    final candidates = <_ChapterCandidate>[];
+
+    final rootImages = _sorted(
+      node.children
+          .where(
+            (child) =>
+                !child.isDirectory &&
+                isMangaImageName(child.name) &&
+                !_isCoverName(child.name) &&
+                !isIgnoredMangaPath(child.relativePath),
+          )
+          .toList(),
+    );
+    if (rootImages.isNotEmpty) {
+      candidates.add(
+        _ChapterCandidate(
+          title: 'Chapter',
+          source: node.location ?? rootPath,
+          isArchive: false,
+          pages: [
+            for (final image in rootImages)
+              MangaPage.image(source: image.location!),
+          ],
+        ),
+      );
+    }
+
+    final archiveNodes = _sorted(
+      node.children
+          .where(
+            (child) =>
+                !child.isDirectory &&
+                isMangaArchiveName(child.name) &&
+                !isIgnoredMangaPath(child.relativePath),
+          )
+          .toList(),
+    );
+    for (final archive in archiveNodes) {
+      final location = archive.location;
+      if (location == null) continue;
+      final title = _stripExtension(archive.name);
+      try {
+        final entries = await archives.listPages(
+          location,
+          cacheKey: mangaStableHash('archive:$location'),
+        );
+        if (entries.isEmpty) {
+          warnings.add('No images found in archive "${archive.name}"');
+          continue;
+        }
+        candidates.add(
+          _ChapterCandidate(
+            title: title,
+            source: location,
+            isArchive: true,
+            pages: [
+              for (final entry in entries)
+                MangaPage.archive(source: location, entry: entry),
+            ],
+          ),
+        );
+      } on MangaArchiveException catch (error) {
+        warnings.add('Skipped archive "${archive.name}": ${error.message}');
+      } catch (error) {
+        warnings.add('Skipped archive "${archive.name}": $error');
+      }
+    }
+
+    if (includeSubfolders) {
+      final subfolders = _sorted(
+        node.children
+            .where(
+              (child) =>
+                  child.isDirectory &&
+                  !isIgnoredMangaPath(child.relativePath),
+            )
+            .toList(),
+      );
+      for (final folder in subfolders) {
+        final images = _collectImages(folder);
+        if (images.isEmpty) continue;
+        candidates.add(
+          _ChapterCandidate(
+            title: folder.name,
+            source: folder.location ?? folder.relativePath,
+            isArchive: false,
+            pages: [for (final image in images) MangaPage.image(source: image.location!)],
+          ),
+        );
+      }
+    }
+
+    if (candidates.isEmpty) return null;
+    candidates.sort((a, b) {
+      final byTitle = compareMangaNames(a.title, b.title);
+      return byTitle != 0 ? byTitle : compareMangaNames(a.source, b.source);
+    });
+
+    final title = node.name;
+    final sourceKey = sourceKeyFor(rootPath, relativePath);
+    final manga = Manga()
+      ..sourceKey = sourceKey
+      ..title = title
+      ..rootPath = rootPath
+      ..relativePath = relativePath
+      ..folderPath = node.location
+      ..chapters = [
+        for (final candidate in candidates)
+          MangaChapter.from(
+            title: candidate.title,
+            source: candidate.source,
+            isArchive: candidate.isArchive,
+            pages: candidate.pages,
+          ),
+      ];
+
+    await _cacheCover(
+      manga,
+      node: node,
+      source: source,
+      archives: archives,
+      warnings: warnings,
+    );
+    return manga;
+  }
+
+  Future<void> _cacheCover(
+    Manga manga, {
+    required _Node node,
+    required MangaSourceAccess source,
+    required MangaArchiveRegistry archives,
+    required List<String> warnings,
+  }) async {
+    final coverNodes = _sorted(
+      node.children
+          .where(
+            (child) =>
+                !child.isDirectory &&
+                isMangaImageName(child.name) &&
+                _isCoverName(child.name) &&
+                !isIgnoredMangaPath(child.relativePath),
+          )
+          .toList(),
+    );
+    _CoverSource? cover;
+    if (coverNodes.isNotEmpty && coverNodes.first.location != null) {
+      cover = _CoverSource.image(coverNodes.first.location!);
+    } else if (manga.chapters.isNotEmpty &&
+        manga.chapters.first.pages.isNotEmpty) {
+      final first = manga.chapters.first.pages.first;
+      if (first.isArchiveEntry) {
+        cover = _CoverSource.archive(first.source, first.archiveEntry!);
+      } else {
+        cover = _CoverSource.image(first.source);
+      }
+    }
+    if (cover == null) return;
+
+    final coverSourceKey =
+        '${cover.kind}:${cover.location}${cover.entry == null ? '' : '#${cover.entry}'}';
+    final cacheKey = 'cover|${manga.sourceKey}|$coverSourceKey';
+    if (_coverCache.has(cacheKey)) {
+      manga
+        ..coverCachePath = _coverCache.pathFor(cacheKey)
+        ..coverSourceKey = coverSourceKey;
+      return;
+    }
+    try {
+      final Uint8List bytes;
+      if (cover.isArchive) {
+        bytes = await archives.readEntry(
+          cover.location,
+          cover.entry!,
+          cacheKey: mangaStableHash('archive:${cover.location}'),
+        );
+      } else {
+        bytes = await source.readBytes(
+          cover.location,
+          cacheKey: mangaStableHash('image:${cover.location}'),
+        );
+      }
+      final path = await _coverCache.store(cacheKey, bytes);
+      if (path == null) {
+        warnings.add('Could not cache cover for "${manga.title}"');
+        return;
+      }
+      manga
+        ..coverCachePath = path
+        ..coverSourceKey = coverSourceKey;
+    } on MangaArchiveException catch (error) {
+      warnings.add('Could not read cover for "${manga.title}": ${error.message}');
+    } on MangaSourceException catch (error) {
+      warnings.add('Could not read cover for "${manga.title}": ${error.message}');
+    } catch (error) {
+      warnings.add('Could not read cover for "${manga.title}": $error');
+    }
+  }
+
+  List<_Node> _collectImages(_Node folder) {
+    final images = <_Node>[];
+    void visit(_Node node) {
+      for (final child in _sorted(
+        node.children
+            .where((item) => !isIgnoredMangaPath(item.relativePath))
+            .toList(),
+      )) {
+        if (child.isDirectory) {
+          visit(child);
+        } else if (isMangaImageName(child.name) && child.location != null) {
+          images.add(child);
+        }
+      }
+    }
+
+    visit(folder);
+    images.sort(
+      (a, b) => compareMangaNames(a.relativePath, b.relativePath),
+    );
+    return images;
+  }
+
+  List<_Node> _sorted(List<_Node> nodes) =>
+      List<_Node>.from(nodes)..sort((a, b) {
+        final byName = compareMangaNames(a.name, b.name);
+        return byName != 0
+            ? byName
+            : compareMangaNames(a.relativePath, b.relativePath);
+      });
+
+  static bool _isCoverName(String name) {
+    final lower = name.toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    if (dot <= 0) return false;
+    return lower.substring(0, dot) == 'cover';
+  }
+
+  static String _stripExtension(String name) {
+    final dot = name.lastIndexOf('.');
+    return dot <= 0 ? name : name.substring(0, dot);
+  }
+
+  static String _leafName(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final parts = normalized.split('/');
+    return parts.isEmpty ? normalized : parts.last;
+  }
+
+  static String _rootName(String root) {
+    final leaf = mangaLocationLeafName(root);
+    final colon = leaf.lastIndexOf(':');
+    final name = colon >= 0 && colon < leaf.length - 1
+        ? leaf.substring(colon + 1)
+        : leaf;
+    return name.isEmpty ? root : name;
+  }
+}
+
+class _Node {
+  _Node({
+    required this.name,
+    required this.relativePath,
+    required this.isDirectory,
+    this.location,
+    this.size,
+  });
+
+  String name;
+  final String relativePath;
+  bool isDirectory;
+  String? location;
+  int? size;
+  final List<_Node> children = [];
+}
+
+class _ChapterCandidate {
+  const _ChapterCandidate({
+    required this.title,
+    required this.source,
+    required this.isArchive,
+    required this.pages,
+  });
+
+  final String title;
+  final String source;
+  final bool isArchive;
+  final List<MangaPage> pages;
+}
+
+class _CoverSource {
+  const _CoverSource.image(this.location) : entry = null, kind = 'image';
+  const _CoverSource.archive(this.location, String this.entry)
+    : kind = 'archive';
+
+  final String kind;
+  final String location;
+  final String? entry;
+
+  bool get isArchive => entry != null;
+}
