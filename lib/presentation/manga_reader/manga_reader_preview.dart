@@ -6,6 +6,9 @@ import 'manga_reader_screen.dart';
 import 'reader_page.dart';
 
 /// Calibration pages for trying the reader without a source or image assets.
+///
+/// Test/dev stand only: production reading goes through the local manga
+/// library and [MangaReaderScreen] with real pages.
 class MangaReaderPreview extends StatelessWidget {
   const MangaReaderPreview({super.key});
 
