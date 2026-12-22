@@ -14,6 +14,7 @@ import '../../widgets/escapable.dart';
 import 'reader_behavior.dart';
 import 'reader_page.dart';
 import 'reader_strip.dart';
+import 'reader_zoom_scope.dart';
 
 class MangaReaderScreen extends StatefulWidget {
   const MangaReaderScreen({
@@ -25,6 +26,10 @@ class MangaReaderScreen extends StatefulWidget {
     this.onPageChanged,
     this.onModeChanged,
     this.onChooseChapter,
+    this.onNextChapter,
+    this.onFinishManga,
+    this.isLastChapter = false,
+    this.isCompleted = false,
   }) : assert(pages.length > 0);
 
   final String title;
@@ -34,6 +39,10 @@ class MangaReaderScreen extends StatefulWidget {
   final ValueChanged<int>? onPageChanged;
   final ValueChanged<ReadingMode>? onModeChanged;
   final VoidCallback? onChooseChapter;
+  final VoidCallback? onNextChapter;
+  final VoidCallback? onFinishManga;
+  final bool isLastChapter;
+  final bool isCompleted;
 
   @override
   State<MangaReaderScreen> createState() => _MangaReaderScreenState();
@@ -42,10 +51,17 @@ class MangaReaderScreen extends StatefulWidget {
 class _MangaReaderScreenState extends State<MangaReaderScreen> {
   final _stripKey = GlobalKey<ReaderStripState>();
   GlobalKey<ReaderPagerState> _pagerKey = GlobalKey();
+  final _zoomNotifier = ValueNotifier<double>(1);
   late ReadingMode _mode = widget.initialMode;
   late int _page = widget.initialPage.clamp(0, widget.pages.length - 1);
   bool _controlsVisible = true;
   Offset _doubleTapPosition = Offset.zero;
+
+  @override
+  void dispose() {
+    _zoomNotifier.dispose();
+    super.dispose();
+  }
 
   void _reportPage(int page) {
     if (page == _page) return;
@@ -68,11 +84,44 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
 
   void _selectMode(ReadingMode mode) {
     if (mode == _mode) return;
+    _zoomNotifier.value = 1;
     setState(() {
       _pagerKey = GlobalKey();
       _mode = mode;
     });
     widget.onModeChanged?.call(mode);
+  }
+
+  Widget? _endAction(BuildContext context) {
+    final l10n = context.l10n;
+    final hasNext = widget.onNextChapter != null;
+    final canFinish = widget.onFinishManga != null;
+    if (!hasNext && !canFinish) return null;
+    if (hasNext) {
+      return FilledButton.icon(
+        key: const ValueKey('reader-next-chapter'),
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+        onPressed: widget.onNextChapter,
+        icon: const Icon(AppIcons.next, size: 18),
+        label: Text(l10n.mangaNextChapter),
+      );
+    }
+    if (widget.isCompleted) {
+      return FilledButton.tonalIcon(
+        key: const ValueKey('reader-completed'),
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+        onPressed: null,
+        icon: const Icon(AppIcons.selected, size: 18),
+        label: Text(l10n.libraryCompleted),
+      );
+    }
+    return FilledButton.icon(
+      key: const ValueKey('reader-finish-manga'),
+      style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+      onPressed: widget.onFinishManga,
+      icon: const Icon(AppIcons.check, size: 18),
+      label: Text(l10n.mangaFinishManga),
+    );
   }
 
   String _modeLabel(BuildContext context, ReadingMode mode) => switch (mode) {
@@ -109,47 +158,63 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
               builder: (context, constraints) => Stack(
                 fit: StackFit.expand,
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onDoubleTapDown: _mode.isStrip
-                        ? null
-                        : (details) =>
-                              _doubleTapPosition = details.localPosition,
-                    onDoubleTap: _mode.isStrip
-                        ? null
-                        : () => _pagerKey.currentState?.toggleZoom(
-                            _doubleTapPosition,
-                            constraints.biggest,
-                          ),
-                    onTapUp: (details) {
-                      switch (readerTap(
-                        details.localPosition.dx / constraints.maxWidth,
-                        _mode,
-                      )) {
-                        case ReaderTap.previous:
-                          _goTo(_page - 1);
-                        case ReaderTap.controls:
-                          _toggleControls();
-                        case ReaderTap.next:
-                          _goTo(_page + 1);
-                      }
-                    },
-                    child: _mode.isStrip
-                        ? ReaderStrip(
-                            key: _stripKey,
-                            pages: widget.pages,
-                            page: _page,
-                            gap: _mode.pageGap,
-                            onPageChanged: _reportPage,
-                          )
-                        : ReaderPager(
-                            key: _pagerKey,
-                            pages: widget.pages,
-                            page: _page,
-                            mode: _mode,
-                            onPageChanged: _reportPage,
-                          ),
+                  ReaderZoomScope(
+                    notifier: _zoomNotifier,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTapDown: _mode.isStrip
+                          ? null
+                          : (details) =>
+                                _doubleTapPosition = details.localPosition,
+                      onDoubleTap: _mode.isStrip
+                          ? null
+                          : () => _pagerKey.currentState?.toggleZoom(
+                              _doubleTapPosition,
+                              constraints.biggest,
+                            ),
+                      onTapUp: (details) {
+                        switch (readerTap(
+                          details.localPosition.dx / constraints.maxWidth,
+                          _mode,
+                        )) {
+                          case ReaderTap.previous:
+                            _goTo(_page - 1);
+                          case ReaderTap.controls:
+                            _toggleControls();
+                          case ReaderTap.next:
+                            _goTo(_page + 1);
+                        }
+                      },
+                      child: _mode.isStrip
+                          ? ReaderStrip(
+                              key: _stripKey,
+                              pages: widget.pages,
+                              page: _page,
+                              gap: _mode.pageGap,
+                              onPageChanged: _reportPage,
+                              footer: _endAction(context),
+                            )
+                          : ReaderPager(
+                              key: _pagerKey,
+                              pages: widget.pages,
+                              page: _page,
+                              mode: _mode,
+                              onPageChanged: _reportPage,
+                              zoomNotifier: _zoomNotifier,
+                            ),
+                    ),
                   ),
+                  if (!_controlsVisible &&
+                      !_mode.isStrip &&
+                      _page == widget.pages.length - 1 &&
+                      _endAction(context) != null)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: _endAction(context),
+                      ),
+                    ),
                   if (_controlsVisible) ...[
                     Align(
                       alignment: Alignment.topCenter,
@@ -219,6 +284,15 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (!_mode.isStrip &&
+                                _page == widget.pages.length - 1 &&
+                                _endAction(context) != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.xs,
+                                ),
+                                child: _endAction(context),
+                              ),
                             Semantics(
                               label: l10n.readerGoToPage,
                               child: Directionality(

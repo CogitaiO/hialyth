@@ -24,57 +24,72 @@ const MangaSchema = CollectionSchema(
 
       target: r'MangaChapter',
     ),
-    r'coverCachePath': PropertySchema(
+    r'completed': PropertySchema(
       id: 1,
+      name: r'completed',
+      type: IsarType.bool,
+    ),
+    r'completedAt': PropertySchema(
+      id: 2,
+      name: r'completedAt',
+      type: IsarType.dateTime,
+    ),
+    r'coverCachePath': PropertySchema(
+      id: 3,
       name: r'coverCachePath',
       type: IsarType.string,
     ),
     r'coverSourceKey': PropertySchema(
-      id: 2,
+      id: 4,
       name: r'coverSourceKey',
       type: IsarType.string,
     ),
     r'currentChapter': PropertySchema(
-      id: 3,
+      id: 5,
       name: r'currentChapter',
       type: IsarType.long,
     ),
+    r'currentChapterKey': PropertySchema(
+      id: 6,
+      name: r'currentChapterKey',
+      type: IsarType.string,
+    ),
     r'currentPage': PropertySchema(
-      id: 4,
+      id: 7,
       name: r'currentPage',
       type: IsarType.long,
     ),
     r'dateAdded': PropertySchema(
-      id: 5,
+      id: 8,
       name: r'dateAdded',
       type: IsarType.dateTime,
     ),
     r'folderPath': PropertySchema(
-      id: 6,
+      id: 9,
       name: r'folderPath',
       type: IsarType.string,
     ),
     r'lastReadAt': PropertySchema(
-      id: 7,
+      id: 10,
       name: r'lastReadAt',
       type: IsarType.dateTime,
     ),
     r'relativePath': PropertySchema(
-      id: 8,
+      id: 11,
       name: r'relativePath',
       type: IsarType.string,
     ),
     r'rootPath': PropertySchema(
-      id: 9,
+      id: 12,
       name: r'rootPath',
       type: IsarType.string,
     ),
     r'sourceKey': PropertySchema(
-      id: 10,
+      id: 13,
       name: r'sourceKey',
       type: IsarType.string,
     ),
-    r'title': PropertySchema(id: 11, name: r'title', type: IsarType.string),
+    r'title': PropertySchema(id: 14, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _mangaEstimateSize,
@@ -135,6 +150,7 @@ int _mangaEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.currentChapterKey.length * 3;
   {
     final value = object.folderPath;
     if (value != null) {
@@ -160,17 +176,20 @@ void _mangaSerialize(
     MangaChapterSchema.serialize,
     object.chapters,
   );
-  writer.writeString(offsets[1], object.coverCachePath);
-  writer.writeString(offsets[2], object.coverSourceKey);
-  writer.writeLong(offsets[3], object.currentChapter);
-  writer.writeLong(offsets[4], object.currentPage);
-  writer.writeDateTime(offsets[5], object.dateAdded);
-  writer.writeString(offsets[6], object.folderPath);
-  writer.writeDateTime(offsets[7], object.lastReadAt);
-  writer.writeString(offsets[8], object.relativePath);
-  writer.writeString(offsets[9], object.rootPath);
-  writer.writeString(offsets[10], object.sourceKey);
-  writer.writeString(offsets[11], object.title);
+  writer.writeBool(offsets[1], object.completed);
+  writer.writeDateTime(offsets[2], object.completedAt);
+  writer.writeString(offsets[3], object.coverCachePath);
+  writer.writeString(offsets[4], object.coverSourceKey);
+  writer.writeLong(offsets[5], object.currentChapter);
+  writer.writeString(offsets[6], object.currentChapterKey);
+  writer.writeLong(offsets[7], object.currentPage);
+  writer.writeDateTime(offsets[8], object.dateAdded);
+  writer.writeString(offsets[9], object.folderPath);
+  writer.writeDateTime(offsets[10], object.lastReadAt);
+  writer.writeString(offsets[11], object.relativePath);
+  writer.writeString(offsets[12], object.rootPath);
+  writer.writeString(offsets[13], object.sourceKey);
+  writer.writeString(offsets[14], object.title);
 }
 
 Manga _mangaDeserialize(
@@ -188,18 +207,21 @@ Manga _mangaDeserialize(
         MangaChapter(),
       ) ??
       [];
-  object.coverCachePath = reader.readStringOrNull(offsets[1]);
-  object.coverSourceKey = reader.readStringOrNull(offsets[2]);
-  object.currentChapter = reader.readLong(offsets[3]);
-  object.currentPage = reader.readLong(offsets[4]);
-  object.dateAdded = reader.readDateTime(offsets[5]);
-  object.folderPath = reader.readStringOrNull(offsets[6]);
+  object.completed = reader.readBool(offsets[1]);
+  object.completedAt = reader.readDateTimeOrNull(offsets[2]);
+  object.coverCachePath = reader.readStringOrNull(offsets[3]);
+  object.coverSourceKey = reader.readStringOrNull(offsets[4]);
+  object.currentChapter = reader.readLong(offsets[5]);
+  object.currentChapterKey = reader.readString(offsets[6]);
+  object.currentPage = reader.readLong(offsets[7]);
+  object.dateAdded = reader.readDateTime(offsets[8]);
+  object.folderPath = reader.readStringOrNull(offsets[9]);
   object.id = id;
-  object.lastReadAt = reader.readDateTimeOrNull(offsets[7]);
-  object.relativePath = reader.readString(offsets[8]);
-  object.rootPath = reader.readString(offsets[9]);
-  object.sourceKey = reader.readString(offsets[10]);
-  object.title = reader.readString(offsets[11]);
+  object.lastReadAt = reader.readDateTimeOrNull(offsets[10]);
+  object.relativePath = reader.readString(offsets[11]);
+  object.rootPath = reader.readString(offsets[12]);
+  object.sourceKey = reader.readString(offsets[13]);
+  object.title = reader.readString(offsets[14]);
   return object;
 }
 
@@ -220,26 +242,32 @@ P _mangaDeserializeProp<P>(
               [])
           as P;
     case 1:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 2:
-      return (reader.readStringOrNull(offset)) as P;
-    case 3:
-      return (reader.readLong(offset)) as P;
-    case 4:
-      return (reader.readLong(offset)) as P;
-    case 5:
-      return (reader.readDateTime(offset)) as P;
-    case 6:
-      return (reader.readStringOrNull(offset)) as P;
-    case 7:
       return (reader.readDateTimeOrNull(offset)) as P;
+    case 3:
+      return (reader.readStringOrNull(offset)) as P;
+    case 4:
+      return (reader.readStringOrNull(offset)) as P;
+    case 5:
+      return (reader.readLong(offset)) as P;
+    case 6:
+      return (reader.readString(offset)) as P;
+    case 7:
+      return (reader.readLong(offset)) as P;
     case 8:
-      return (reader.readString(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 9:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 10:
-      return (reader.readString(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 11:
+      return (reader.readString(offset)) as P;
+    case 12:
+      return (reader.readString(offset)) as P;
+    case 13:
+      return (reader.readString(offset)) as P;
+    case 14:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -496,6 +524,91 @@ extension MangaQueryFilter on QueryBuilder<Manga, Manga, QFilterCondition> {
         includeLower,
         upper,
         includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedEqualTo(
+    bool value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'completed', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'completedAt'),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'completedAt'),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtEqualTo(
+    DateTime? value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'completedAt', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtGreaterThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'completedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtLessThan(
+    DateTime? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'completedAt',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> completedAtBetween(
+    DateTime? lower,
+    DateTime? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'completedAt',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
       );
     });
   }
@@ -879,6 +992,154 @@ extension MangaQueryFilter on QueryBuilder<Manga, Manga, QFilterCondition> {
           upper: upper,
           includeUpper: includeUpper,
         ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition>
+  currentChapterKeyGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'currentChapterKey',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'currentChapterKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'currentChapterKey',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition> currentChapterKeyIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'currentChapterKey', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterFilterCondition>
+  currentChapterKeyIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'currentChapterKey', value: ''),
       );
     });
   }
@@ -1893,6 +2154,30 @@ extension MangaQueryObject on QueryBuilder<Manga, Manga, QFilterCondition> {
 extension MangaQueryLinks on QueryBuilder<Manga, Manga, QFilterCondition> {}
 
 extension MangaQuerySortBy on QueryBuilder<Manga, Manga, QSortBy> {
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCompleted() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completed', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCompletedDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completed', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCompletedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCompletedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completedAt', Sort.desc);
+    });
+  }
+
   QueryBuilder<Manga, Manga, QAfterSortBy> sortByCoverCachePath() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'coverCachePath', Sort.asc);
@@ -1926,6 +2211,18 @@ extension MangaQuerySortBy on QueryBuilder<Manga, Manga, QSortBy> {
   QueryBuilder<Manga, Manga, QAfterSortBy> sortByCurrentChapterDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'currentChapter', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCurrentChapterKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'currentChapterKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> sortByCurrentChapterKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'currentChapterKey', Sort.desc);
     });
   }
 
@@ -2027,6 +2324,30 @@ extension MangaQuerySortBy on QueryBuilder<Manga, Manga, QSortBy> {
 }
 
 extension MangaQuerySortThenBy on QueryBuilder<Manga, Manga, QSortThenBy> {
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCompleted() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completed', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCompletedDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completed', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCompletedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completedAt', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCompletedAtDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'completedAt', Sort.desc);
+    });
+  }
+
   QueryBuilder<Manga, Manga, QAfterSortBy> thenByCoverCachePath() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'coverCachePath', Sort.asc);
@@ -2060,6 +2381,18 @@ extension MangaQuerySortThenBy on QueryBuilder<Manga, Manga, QSortThenBy> {
   QueryBuilder<Manga, Manga, QAfterSortBy> thenByCurrentChapterDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'currentChapter', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCurrentChapterKey() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'currentChapterKey', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QAfterSortBy> thenByCurrentChapterKeyDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'currentChapterKey', Sort.desc);
     });
   }
 
@@ -2173,6 +2506,18 @@ extension MangaQuerySortThenBy on QueryBuilder<Manga, Manga, QSortThenBy> {
 }
 
 extension MangaQueryWhereDistinct on QueryBuilder<Manga, Manga, QDistinct> {
+  QueryBuilder<Manga, Manga, QDistinct> distinctByCompleted() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'completed');
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QDistinct> distinctByCompletedAt() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'completedAt');
+    });
+  }
+
   QueryBuilder<Manga, Manga, QDistinct> distinctByCoverCachePath({
     bool caseSensitive = true,
   }) {
@@ -2198,6 +2543,17 @@ extension MangaQueryWhereDistinct on QueryBuilder<Manga, Manga, QDistinct> {
   QueryBuilder<Manga, Manga, QDistinct> distinctByCurrentChapter() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'currentChapter');
+    });
+  }
+
+  QueryBuilder<Manga, Manga, QDistinct> distinctByCurrentChapterKey({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'currentChapterKey',
+        caseSensitive: caseSensitive,
+      );
     });
   }
 
@@ -2273,6 +2629,18 @@ extension MangaQueryProperty on QueryBuilder<Manga, Manga, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Manga, bool, QQueryOperations> completedProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'completed');
+    });
+  }
+
+  QueryBuilder<Manga, DateTime?, QQueryOperations> completedAtProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'completedAt');
+    });
+  }
+
   QueryBuilder<Manga, String?, QQueryOperations> coverCachePathProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'coverCachePath');
@@ -2288,6 +2656,12 @@ extension MangaQueryProperty on QueryBuilder<Manga, Manga, QQueryProperty> {
   QueryBuilder<Manga, int, QQueryOperations> currentChapterProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'currentChapter');
+    });
+  }
+
+  QueryBuilder<Manga, String, QQueryOperations> currentChapterKeyProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'currentChapterKey');
     });
   }
 
@@ -2364,7 +2738,12 @@ const MangaChapterSchema = Schema(
       target: r'MangaPage',
     ),
     r'source': PropertySchema(id: 2, name: r'source', type: IsarType.string),
-    r'title': PropertySchema(id: 3, name: r'title', type: IsarType.string),
+    r'stableKey': PropertySchema(
+      id: 3,
+      name: r'stableKey',
+      type: IsarType.string,
+    ),
+    r'title': PropertySchema(id: 4, name: r'title', type: IsarType.string),
   },
 
   estimateSize: _mangaChapterEstimateSize,
@@ -2388,6 +2767,7 @@ int _mangaChapterEstimateSize(
     }
   }
   bytesCount += 3 + object.source.length * 3;
+  bytesCount += 3 + object.stableKey.length * 3;
   bytesCount += 3 + object.title.length * 3;
   return bytesCount;
 }
@@ -2406,7 +2786,8 @@ void _mangaChapterSerialize(
     object.pages,
   );
   writer.writeString(offsets[2], object.source);
-  writer.writeString(offsets[3], object.title);
+  writer.writeString(offsets[3], object.stableKey);
+  writer.writeString(offsets[4], object.title);
 }
 
 MangaChapter _mangaChapterDeserialize(
@@ -2426,7 +2807,8 @@ MangaChapter _mangaChapterDeserialize(
       ) ??
       [];
   object.source = reader.readString(offsets[2]);
-  object.title = reader.readString(offsets[3]);
+  object.stableKey = reader.readString(offsets[3]);
+  object.title = reader.readString(offsets[4]);
   return object;
 }
 
@@ -2451,6 +2833,8 @@ P _mangaChapterDeserializeProp<P>(
     case 2:
       return (reader.readString(offset)) as P;
     case 3:
+      return (reader.readString(offset)) as P;
+    case 4:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -2661,6 +3045,147 @@ extension MangaChapterQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'source', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyEqualTo(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'stableKey',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'stableKey',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'stableKey',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'stableKey', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<MangaChapter, MangaChapter, QAfterFilterCondition>
+  stableKeyIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'stableKey', value: ''),
       );
     });
   }

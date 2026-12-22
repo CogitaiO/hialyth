@@ -14,6 +14,7 @@ Manga _manga({
   required List<List<String>> chapters,
   int currentChapter = 0,
   int currentPage = 0,
+  bool withKeys = true,
 }) {
   return Manga()
     ..sourceKey = '$root::${relativePath.isEmpty ? '.' : relativePath}'
@@ -26,6 +27,7 @@ Manga _manga({
         MangaChapter.from(
           title: 'Chapter ${i + 1}',
           source: '$root/$relativePath/$i',
+          stableKey: withKeys ? 'chapter-${i + 1}' : '',
           pages: [
             for (final page in chapters[i]) MangaPage.image(source: page),
           ],
@@ -84,98 +86,119 @@ void main() {
     ])).single;
 
     final first = await repository.saveProgress(saved.id, 1, 1);
-    expect(first, const MangaProgress(chapter: 1, page: 1));
+    expect(
+      first,
+      const MangaProgress(chapterKey: 'chapter-2', chapter: 1, page: 1),
+    );
     var stored = await repository.getMangaById(saved.id);
     expect(stored!.currentChapter, 1);
     expect(stored.currentPage, 1);
+    expect(stored.currentChapterKey, 'chapter-2');
     expect(stored.lastReadAt, isNotNull);
     expect(await repository.getProgress(saved.id), first);
 
     final clampedHigh = await repository.saveProgress(saved.id, 99, 99);
-    expect(clampedHigh, const MangaProgress(chapter: 1, page: 1));
+    expect(
+      clampedHigh,
+      const MangaProgress(chapterKey: 'chapter-2', chapter: 1, page: 1),
+    );
     final clampedPage = await repository.saveProgress(saved.id, 0, 99);
-    expect(clampedPage, const MangaProgress(chapter: 0, page: 2));
+    expect(
+      clampedPage,
+      const MangaProgress(chapterKey: 'chapter-1', chapter: 0, page: 2),
+    );
     final clampedLow = await repository.saveProgress(saved.id, -4, -9);
-    expect(clampedLow, const MangaProgress(chapter: 0, page: 0));
+    expect(
+      clampedLow,
+      const MangaProgress(chapterKey: 'chapter-1', chapter: 0, page: 0),
+    );
     expect(await repository.saveProgress(999999, 0, 0), isNull);
   });
 
-  test('rescan preserves ids and progress while clamping to new pages', () async {
-    final root = databaseDirectory.path;
-    final first = (await repository.reconcileScan(root, [
-      _manga(
-        root: root,
-        relativePath: 'Keep',
-        title: 'Keep',
-        chapters: [
-          ['a.jpg', 'b.jpg', 'c.jpg'],
-          ['d.jpg', 'e.jpg'],
-        ],
-      ),
-      _manga(
-        root: root,
-        relativePath: 'Stale',
-        title: 'Stale',
-        chapters: [
-          ['x.jpg'],
-        ],
-      ),
-    ])).firstWhere((manga) => manga.title == 'Keep');
-    final originalAdded = first.dateAdded;
-    await repository.saveProgress(first.id, 1, 1);
-    final lastedBefore = (await repository.getMangaById(first.id))!.lastReadAt!;
+  test(
+    'rescan preserves ids and progress while clamping to new pages',
+    () async {
+      final root = databaseDirectory.path;
+      final first = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Keep',
+          title: 'Keep',
+          chapters: [
+            ['a.jpg', 'b.jpg', 'c.jpg'],
+            ['d.jpg', 'e.jpg'],
+          ],
+        ),
+        _manga(
+          root: root,
+          relativePath: 'Stale',
+          title: 'Stale',
+          chapters: [
+            ['x.jpg'],
+          ],
+        ),
+      ])).firstWhere((manga) => manga.title == 'Keep');
+      final originalAdded = first.dateAdded;
+      await repository.saveProgress(first.id, 1, 1);
+      final lastedBefore = (await repository.getMangaById(
+        first.id,
+      ))!.lastReadAt!;
 
-    final rescanned = (await repository.reconcileScan(root, [
-      _manga(
-        root: root,
-        relativePath: 'Keep',
-        title: 'Keep renamed',
-        chapters: [
-          ['a.jpg'],
-        ],
-      ),
-    ])).single;
+      final rescanned = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Keep',
+          title: 'Keep renamed',
+          chapters: [
+            ['a.jpg'],
+          ],
+        ),
+      ])).single;
 
-    expect(rescanned.id, first.id);
-    expect(rescanned.title, 'Keep renamed');
-    expect(rescanned.currentChapter, 0);
-    expect(rescanned.currentPage, 0);
-    expect(rescanned.dateAdded, originalAdded);
-    expect(rescanned.lastReadAt, lastedBefore);
-    expect(await repository.getMangaBySourceKey('$root::Stale'), isNull);
-    expect((await repository.getAllMangas()).length, 1);
-  });
+      expect(rescanned.id, first.id);
+      expect(rescanned.title, 'Keep renamed');
+      expect(rescanned.currentChapterKey, 'chapter-2');
+      expect(rescanned.currentPage, 1);
+      expect(rescanned.isProgressUnresolved, isTrue);
+      expect(rescanned.dateAdded, originalAdded);
+      expect(rescanned.lastReadAt, lastedBefore);
+      expect(await repository.getMangaBySourceKey('$root::Stale'), isNull);
+      expect((await repository.getAllMangas()).length, 1);
+    },
+  );
 
-  test('rescan preserves other roots and removeRoot only deletes its own',
-      () async {
-    final root = databaseDirectory.path;
-    final other = '${databaseDirectory.path}_other';
-    await repository.reconcileScan(root, [
-      _manga(
-        root: root,
-        relativePath: 'A',
-        title: 'A',
-        chapters: [
-          ['1.jpg'],
-        ],
-      ),
-    ]);
-    await repository.reconcileScan(other, [
-      _manga(
-        root: other,
-        relativePath: 'B',
-        title: 'B',
-        chapters: [
-          ['1.jpg'],
-        ],
-      ),
-    ]);
+  test(
+    'rescan preserves other roots and removeRoot only deletes its own',
+    () async {
+      final root = databaseDirectory.path;
+      final other = '${databaseDirectory.path}_other';
+      await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'A',
+          title: 'A',
+          chapters: [
+            ['1.jpg'],
+          ],
+        ),
+      ]);
+      await repository.reconcileScan(other, [
+        _manga(
+          root: other,
+          relativePath: 'B',
+          title: 'B',
+          chapters: [
+            ['1.jpg'],
+          ],
+        ),
+      ]);
 
-    await repository.removeRoot(root);
-    expect((await repository.getAllMangas()).map((m) => m.title), ['B']);
-    await repository.removeRoot(other);
-    expect(await repository.getAllMangas(), isEmpty);
-  });
+      await repository.removeRoot(root);
+      expect((await repository.getAllMangas()).map((m) => m.title), ['B']);
+      await repository.removeRoot(other);
+      expect(await repository.getAllMangas(), isEmpty);
+    },
+  );
 
   test('watchLibrary emits natural title order', () async {
     final root = databaseDirectory.path;
@@ -201,5 +224,328 @@ void main() {
         .map((manga) => manga.title)
         .toList();
     expect(titles, ['Vol 2', 'Vol 10']);
+  });
+
+  test(
+    'adding a chapter before current keeps the saved stable chapter and page',
+    () async {
+      final root = databaseDirectory.path;
+      final first = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b1.jpg', 'b2.jpg', 'b3.jpg'],
+            ['c.jpg'],
+          ],
+        ),
+      ])).single;
+      await repository.saveProgressByKey(first.id, 'chapter-2', 1);
+
+      final incoming = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 1',
+            source: '$root/Title/0',
+            stableKey: 'chapter-1',
+            pages: [MangaPage.image(source: 'a.jpg')],
+          ),
+          MangaChapter.from(
+            title: 'Inserted',
+            source: '$root/Title/new',
+            stableKey: 'chapter-inserted',
+            pages: [MangaPage.image(source: 'n.jpg')],
+          ),
+          MangaChapter.from(
+            title: 'Chapter 2',
+            source: '$root/Title/1',
+            stableKey: 'chapter-2',
+            pages: [
+              MangaPage.image(source: 'b1.jpg'),
+              MangaPage.image(source: 'b2.jpg'),
+              MangaPage.image(source: 'b3.jpg'),
+            ],
+          ),
+          MangaChapter.from(
+            title: 'Chapter 3',
+            source: '$root/Title/2',
+            stableKey: 'chapter-3',
+            pages: [MangaPage.image(source: 'c.jpg')],
+          ),
+        ];
+      final rescanned = (await repository.reconcileScan(root, [
+        incoming,
+      ])).single;
+
+      expect(rescanned.currentChapterKey, 'chapter-2');
+      expect(rescanned.resolvedChapterIndex, 2);
+      expect(rescanned.currentChapter, 2);
+      expect(rescanned.currentPage, 1);
+      expect(
+        await repository.getProgress(rescanned.id),
+        const MangaProgress(chapterKey: 'chapter-2', chapter: 2, page: 1),
+      );
+    },
+  );
+
+  test(
+    'migrates legacy indexed progress using the saved chapter order',
+    () async {
+      final root = databaseDirectory.path;
+      final old = _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg'],
+          ['b.jpg'],
+          ['c.jpg'],
+        ],
+        currentChapter: 1,
+        currentPage: 2,
+        withKeys: false,
+      )..lastReadAt = DateTime(2026, 1, 1);
+      await isar.writeTxn(() => isar.mangas.put(old));
+
+      final incoming = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 1',
+            source: '$root/Title/0',
+            stableKey: 'folder:Title/Ch1',
+            pages: [MangaPage.image(source: 'a.jpg')],
+          ),
+          MangaChapter.from(
+            title: 'Inserted',
+            source: '$root/Title/new',
+            stableKey: 'folder:Title/Inserted',
+            pages: [MangaPage.image(source: 'n.jpg')],
+          ),
+          MangaChapter.from(
+            title: 'Chapter 2',
+            source: '$root/Title/1',
+            stableKey: 'folder:Title/Ch2',
+            pages: [
+              MangaPage.image(source: 'b.jpg'),
+              MangaPage.image(source: 'b2.jpg'),
+              MangaPage.image(source: 'b3.jpg'),
+            ],
+          ),
+          MangaChapter.from(
+            title: 'Chapter 3',
+            source: '$root/Title/2',
+            stableKey: 'folder:Title/Ch3',
+            pages: [MangaPage.image(source: 'c.jpg')],
+          ),
+        ];
+      final rescanned = (await repository.reconcileScan(root, [
+        incoming,
+      ])).single;
+
+      expect(rescanned.currentChapterKey, 'folder:Title/Ch2');
+      expect(rescanned.resolvedChapterIndex, 2);
+      expect(rescanned.currentPage, 2);
+      expect(rescanned.isProgressUnresolved, isFalse);
+      expect(rescanned.lastReadAt, DateTime(2026, 1, 1));
+    },
+  );
+
+  test(
+    'keeps indexed progress unresolved when saved chapter order is absent',
+    () async {
+      final root = databaseDirectory.path;
+      final old = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = []
+        ..currentChapter = 1
+        ..currentPage = 4
+        ..lastReadAt = DateTime(2026, 1, 1);
+      await isar.writeTxn(() => isar.mangas.put(old));
+
+      final rescanned = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b.jpg'],
+          ],
+        ),
+      ])).single;
+
+      expect(rescanned.currentChapterKey, 'legacy:index:1');
+      expect(rescanned.currentPage, 4);
+      expect(rescanned.isProgressUnresolved, isTrue);
+      final progress = await repository.getProgress(rescanned.id);
+      expect(progress!.unresolved, isTrue);
+      expect(progress.page, 4);
+    },
+  );
+
+  test(
+    'renamed current chapter stays unresolved and restores when it returns',
+    () async {
+      final root = databaseDirectory.path;
+      final first = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b1.jpg', 'b2.jpg'],
+            ['c.jpg'],
+          ],
+        ),
+      ])).single;
+      await repository.saveProgressByKey(first.id, 'chapter-2', 1);
+
+      final renamed = _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg'],
+          ['renamed.jpg'],
+          ['c.jpg'],
+        ],
+      );
+      renamed.chapters[1].stableKey = 'folder:Title/Renamed';
+      final afterRename = (await repository.reconcileScan(root, [
+        renamed,
+      ])).single;
+      expect(afterRename.currentChapterKey, 'chapter-2');
+      expect(afterRename.currentPage, 1);
+      expect(afterRename.isProgressUnresolved, isTrue);
+
+      final restored = _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg'],
+          ['b1.jpg', 'b2.jpg'],
+          ['c.jpg'],
+        ],
+      );
+      final afterRestore = (await repository.reconcileScan(root, [
+        restored,
+      ])).single;
+      expect(afterRestore.currentChapterKey, 'chapter-2');
+      expect(afterRestore.resolvedChapterIndex, 1);
+      expect(afterRestore.currentPage, 1);
+      expect(afterRestore.isProgressUnresolved, isFalse);
+    },
+  );
+
+  test(
+    'failed archive scan keeps the previous chapter, manga and progress',
+    () async {
+      final root = databaseDirectory.path;
+      final first = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b.jpg'],
+          ],
+        ),
+        _manga(
+          root: root,
+          relativePath: 'Only Archive',
+          title: 'Only Archive',
+          chapters: [
+            ['x.jpg'],
+          ],
+        ),
+      ])).firstWhere((manga) => manga.title == 'Title');
+      final onlyArchive = (await repository.getAllMangas()).firstWhere(
+        (manga) => manga.title == 'Only Archive',
+      );
+      await repository.saveProgressByKey(first.id, 'chapter-2', 0);
+      await repository.saveProgressByKey(onlyArchive.id, 'chapter-1', 0);
+      final failedArchive = first.chapters[1].source;
+      final failedOnly = onlyArchive.chapters.single.source;
+
+      final incoming = _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg'],
+        ],
+      );
+      final result = await repository.reconcileScan(
+        root,
+        [incoming],
+        failedLocations: {failedArchive, failedOnly},
+      );
+      final kept = result.firstWhere((manga) => manga.title == 'Title');
+      expect(kept.chapters.map((chapter) => chapter.stableKey), [
+        'chapter-1',
+        'chapter-2',
+      ]);
+      expect(kept.currentChapterKey, 'chapter-2');
+      expect(kept.currentPage, 0);
+      expect(kept.isProgressUnresolved, isFalse);
+      expect(result.any((manga) => manga.title == 'Only Archive'), isTrue);
+      expect((await repository.getAllMangas()).length, 2);
+    },
+  );
+
+  test('completion persists across rescans and chapter reordering', () async {
+    final root = databaseDirectory.path;
+    final first = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg'],
+          ['b.jpg'],
+        ],
+      ),
+    ])).single;
+    await repository.saveProgressByKey(first.id, 'chapter-2', 0);
+    final completed = await repository.completeManga(first.id);
+    expect(completed!.completed, isTrue);
+    final completedAt = (await repository.getMangaById(first.id))!.completedAt;
+    expect(completedAt, isNotNull);
+
+    final rescanned = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['new.jpg'],
+          ['a.jpg'],
+          ['b.jpg'],
+        ],
+      ),
+    ])).single;
+    expect(rescanned.completed, isTrue);
+    expect(rescanned.completedAt, completedAt);
+    expect(rescanned.currentChapterKey, 'chapter-2');
+    expect(rescanned.currentPage, 0);
   });
 }

@@ -17,6 +17,42 @@ final Uint8List testPngBytes = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
 );
 
+/// Builds a minimal valid RGB PNG with explicit pixel dimensions for geometry
+/// and reader tests.
+Uint8List buildPng({required int width, required int height}) {
+  List<int> u32be(int value) => [
+    (value >> 24) & 0xff,
+    (value >> 16) & 0xff,
+    (value >> 8) & 0xff,
+    value & 0xff,
+  ];
+  List<int> chunk(String type, List<int> data) {
+    final body = <int>[...type.codeUnits, ...data];
+    final crc = getCrc32(body) & 0xffffffff;
+    return [...u32be(data.length), ...body, ...u32be(crc)];
+  }
+
+  final row = Uint8List(1 + width * 3);
+  final raw = Uint8List(row.length * height);
+  for (var y = 0; y < height; y++) {
+    raw.setRange(y * row.length, (y + 1) * row.length, row);
+  }
+  final idat = ZLibEncoder().encode(raw);
+  return Uint8List.fromList([
+    0x89,
+    0x50,
+    0x4E,
+    0x47,
+    0x0D,
+    0x0A,
+    0x1A,
+    0x0A,
+    ...chunk('IHDR', [...u32be(width), ...u32be(height), 8, 2, 0, 0, 0]),
+    ...chunk('IDAT', idat),
+    ...chunk('IEND', const []),
+  ]);
+}
+
 Uint8List buildCbz(Map<String, List<int>> files) {
   final archive = Archive();
   for (final entry in files.entries) {
@@ -35,12 +71,7 @@ List<int> _u32(int value) => [
 ];
 
 List<int> _rarHeader(int type, int flags, List<int> body) {
-  final header = <int>[
-    type,
-    ..._u16(flags),
-    ..._u16(body.length + 7),
-    ...body,
-  ];
+  final header = <int>[type, ..._u16(flags), ..._u16(body.length + 7), ...body];
   final crc = getCrc32(header) & 0xffff;
   return [..._u16(crc), ...header];
 }
@@ -81,8 +112,9 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   final _controller = StreamController<List<Manga>>.broadcast(sync: true);
   int _nextId = 1;
 
-  List<Manga> _sorted() => List<Manga>.from(_mangas)
-    ..sort((a, b) => compareMangaNames(a.title, b.title));
+  List<Manga> _sorted() =>
+      List<Manga>.from(_mangas)
+        ..sort((a, b) => compareMangaNames(a.title, b.title));
 
   List<Manga> get mangasForTest => _sorted();
 
@@ -111,34 +143,86 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   Future<MangaProgress?> getProgress(Id id) async {
     final manga = await getMangaById(id);
     if (manga == null) return null;
-    return MangaRepository.clampProgress(
-      manga.chapters,
-      manga.currentChapter,
-      manga.currentPage,
-    );
+    return MangaRepository.progressFor(manga);
   }
 
   @override
-  Future<List<Manga>> reconcileScan(String root, List<Manga> scanned) async {
+  Future<List<Manga>> reconcileScan(
+    String root,
+    List<Manga> scanned, {
+    Set<String> failedLocations = const {},
+  }) async {
     final normalized = MangaRepository.normalizeRoot(root);
     final existingRoot = _mangas
         .where(
-          (manga) => MangaRepository.normalizeRoot(manga.rootPath) == normalized,
+          (manga) =>
+              MangaRepository.normalizeRoot(manga.rootPath) == normalized,
         )
         .toList();
     final seen = <String>{};
     final result = <Manga>[];
     for (final incoming in scanned) {
       if (!seen.add(incoming.sourceKey)) continue;
+      for (var i = 0; i < incoming.chapters.length; i++) {
+        if (incoming.chapters[i].stableKey.isEmpty) {
+          incoming.chapters[i].stableKey =
+              incoming.chapters[i].source.isNotEmpty
+              ? 'legacy:${incoming.chapters[i].source}'
+              : 'legacy:index:$i';
+        }
+      }
       final current = existingRoot
           .where((manga) => manga.sourceKey == incoming.sourceKey)
           .firstOrNull;
       if (current != null) {
-        final progress = MangaRepository.clampProgress(
-          incoming.chapters,
-          current.currentChapter,
-          current.currentPage,
-        );
+        final merged = List<MangaChapter>.from(incoming.chapters);
+        if (failedLocations.isNotEmpty) {
+          for (var i = 0; i < current.chapters.length; i++) {
+            final old = current.chapters[i];
+            if (!failedLocations.contains(old.source)) continue;
+            if (!merged.any(
+              (chapter) =>
+                  chapter.stableKey == old.stableKey ||
+                  chapter.source == old.source,
+            )) {
+              merged.insert(i.clamp(0, merged.length), old);
+            }
+          }
+        }
+        incoming.chapters = merged;
+        final oldKey = current.currentChapterKey;
+        final oldPage = current.currentPage;
+        var newKey = oldKey;
+        var newIndex = current.currentChapter;
+        var newPage = oldPage;
+        if (oldKey.isNotEmpty) {
+          final idx = incoming.chapterIndexByKey(oldKey);
+          if (idx != null) {
+            newIndex = idx;
+            final pages = incoming.chapters[idx].pages;
+            newPage = pages.isEmpty ? 0 : oldPage.clamp(0, pages.length - 1);
+          }
+        } else if (current.chapters.isNotEmpty &&
+            current.chapters.length > current.currentChapter &&
+            current.currentChapter >= 0) {
+          final oldChapter = current.chapters[current.currentChapter];
+          final idx = incoming.chapters.indexWhere(
+            (chapter) =>
+                (oldChapter.stableKey.isNotEmpty &&
+                    chapter.stableKey == oldChapter.stableKey) ||
+                chapter.source == oldChapter.source,
+          );
+          if (idx >= 0) {
+            newKey = incoming.chapters[idx].stableKey;
+            newIndex = idx;
+            final pages = incoming.chapters[idx].pages;
+            newPage = pages.isEmpty ? 0 : oldPage.clamp(0, pages.length - 1);
+          } else {
+            newKey = oldChapter.stableKey.isNotEmpty
+                ? oldChapter.stableKey
+                : 'legacy:${oldChapter.source}';
+          }
+        }
         current
           ..title = incoming.title
           ..rootPath = incoming.rootPath
@@ -147,8 +231,9 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
           ..coverCachePath = incoming.coverCachePath
           ..coverSourceKey = incoming.coverSourceKey
           ..chapters = incoming.chapters
-          ..currentChapter = progress.chapter
-          ..currentPage = progress.page;
+          ..currentChapter = newIndex
+          ..currentPage = newPage
+          ..currentChapterKey = newKey;
         result.add(current);
       } else {
         incoming.id = _nextId++;
@@ -159,7 +244,16 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
     for (final stale in existingRoot.where(
       (manga) => !seen.contains(manga.sourceKey),
     )) {
-      _mangas.remove(stale);
+      final failed =
+          failedLocations.isNotEmpty &&
+          stale.chapters.any(
+            (chapter) => failedLocations.contains(chapter.source),
+          );
+      if (failed) {
+        result.add(stale);
+      } else {
+        _mangas.remove(stale);
+      }
     }
     _notify();
     return result;
@@ -169,17 +263,49 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   Future<MangaProgress?> saveProgress(Id id, int chapter, int page) async {
     final manga = await getMangaById(id);
     if (manga == null) return null;
-    final progress = MangaRepository.clampProgress(
-      manga.chapters,
-      chapter,
-      page,
-    );
+    if (manga.chapters.isEmpty) return MangaRepository.progressFor(manga);
+    final index = chapter.clamp(0, manga.chapters.length - 1);
+    final target = manga.chapters[index];
+    final pages = target.pages;
     manga
-      ..currentChapter = progress.chapter
-      ..currentPage = progress.page
+      ..currentChapter = index
+      ..currentPage = pages.isEmpty ? 0 : page.clamp(0, pages.length - 1)
+      ..currentChapterKey = target.stableKey
       ..lastReadAt = DateTime.now();
     _notify();
-    return progress;
+    return MangaRepository.progressFor(manga);
+  }
+
+  @override
+  Future<MangaProgress?> saveProgressByKey(
+    Id id,
+    String chapterKey,
+    int page,
+  ) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return null;
+    final index = manga.chapterIndexByKey(chapterKey);
+    if (index == null) return null;
+    final pages = manga.chapters[index].pages;
+    manga
+      ..currentChapter = index
+      ..currentPage = pages.isEmpty ? 0 : page.clamp(0, pages.length - 1)
+      ..currentChapterKey = chapterKey
+      ..lastReadAt = DateTime.now();
+    _notify();
+    return MangaRepository.progressFor(manga);
+  }
+
+  @override
+  Future<MangaProgress?> completeManga(Id id) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return null;
+    manga
+      ..completed = true
+      ..completedAt = DateTime.now()
+      ..lastReadAt = DateTime.now();
+    _notify();
+    return MangaRepository.progressFor(manga);
   }
 
   @override

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../../domain/manga.dart';
@@ -17,22 +18,49 @@ class MangaScanException implements Exception {
   String toString() => message;
 }
 
+class MangaScanFailure {
+  const MangaScanFailure({
+    required this.location,
+    required this.relativePath,
+    required this.message,
+  });
+
+  final String location;
+  final String relativePath;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class MangaScanResult {
-  const MangaScanResult({required this.mangas, this.warnings = const []});
+  const MangaScanResult({
+    required this.mangas,
+    this.warnings = const [],
+    this.failures = const [],
+  });
 
   final List<Manga> mangas;
   final List<String> warnings;
+  final List<MangaScanFailure> failures;
+
+  Set<String> get failedLocations => {
+    for (final failure in failures) failure.location,
+  };
 }
 
 class MangaScanner {
   MangaScanner({
     required MangaCoverCache coverCache,
     MangaSourceAccess Function(String root)? sourceAccessFactory,
+    bool background = true,
   }) : _coverCache = coverCache,
-       _sourceAccessFactory = sourceAccessFactory;
+       _sourceAccessFactory = sourceAccessFactory,
+       _background = background;
 
   final MangaCoverCache _coverCache;
   final MangaSourceAccess Function(String root)? _sourceAccessFactory;
+  final bool _background;
 
   static String sourceKeyFor(String rootPath, String relativePath) =>
       '$rootPath::${relativePath.isEmpty ? '.' : relativePath}';
@@ -44,9 +72,30 @@ class MangaScanner {
         (MangaDocuments.isDocumentUri(normalizedRoot)
             ? AndroidMangaSourceAccess()
             : const LocalMangaSourceAccess());
+    if (_background &&
+        _sourceAccessFactory == null &&
+        source.isLocalLocation(normalizedRoot)) {
+      final coverDirectory = _coverCache.directory.path;
+      return Isolate.run(
+        () => _scanLocalRootInIsolate((normalizedRoot, coverDirectory)),
+      );
+    }
+    return _scanInternal(normalizedRoot, source);
+  }
+
+  Future<MangaScanResult> _scanInternal(
+    String normalizedRoot,
+    MangaSourceAccess source,
+  ) async {
     final warnings = <String>[];
+    final failures = <MangaScanFailure>[];
     try {
-      final rootNode = await _loadTree(normalizedRoot, source, warnings);
+      final rootNode = await _loadTree(
+        normalizedRoot,
+        source,
+        warnings,
+        failures,
+      );
       final archives = MangaArchiveRegistry(source);
       final mangas = <Manga>[];
 
@@ -65,6 +114,7 @@ class MangaScanner {
           source: source,
           archives: archives,
           warnings: warnings,
+          failures: failures,
         );
         if (manga != null) {
           mangas.add(manga);
@@ -82,6 +132,7 @@ class MangaScanner {
           source: source,
           archives: archives,
           warnings: warnings,
+          failures: failures,
         );
         if (rootManga != null) mangas.add(rootManga);
       }
@@ -92,13 +143,19 @@ class MangaScanner {
             ? byTitle
             : compareMangaNames(a.sourceKey, b.sourceKey);
       });
-      return MangaScanResult(mangas: mangas, warnings: warnings);
+      return MangaScanResult(
+        mangas: mangas,
+        warnings: warnings,
+        failures: failures,
+      );
     } on MangaScanException {
       rethrow;
     } on MangaSourceException catch (error) {
       throw MangaScanException(error.message);
     } catch (error) {
-      throw MangaScanException('Unable to scan manga folder "$root": $error');
+      throw MangaScanException(
+        'Unable to scan manga folder "$normalizedRoot": $error',
+      );
     }
   }
 
@@ -106,6 +163,7 @@ class MangaScanner {
     String root,
     MangaSourceAccess source,
     List<String> warnings,
+    List<MangaScanFailure> failures,
   ) async {
     if (!source.isLocalLocation(root)) {
       final tree = await source.scanTree(root);
@@ -131,18 +189,30 @@ class MangaScanner {
         'Unable to read manga folder "$root": ${error.message}',
       );
     }
-    _listLocal(directory, rootNode, warnings);
+    _listLocal(directory, rootNode, warnings, failures);
     return rootNode;
   }
 
-  void _listLocal(Directory directory, _Node parent, List<String> warnings) {
+  void _listLocal(
+    Directory directory,
+    _Node parent,
+    List<String> warnings,
+    List<MangaScanFailure> failures,
+  ) {
     List<FileSystemEntity> entities;
     try {
       entities = directory.listSync(followLinks: false);
     } on FileSystemException catch (error) {
-      warnings.add(
-        'Skipped unreadable folder "${parent.relativePath.isEmpty ? parent.name : parent.relativePath}": '
-        '${error.message}',
+      final message =
+          'Skipped unreadable folder "${parent.relativePath.isEmpty ? parent.name : parent.relativePath}": '
+          '${error.message}';
+      warnings.add(message);
+      failures.add(
+        MangaScanFailure(
+          location: directory.path,
+          relativePath: parent.relativePath,
+          message: message,
+        ),
       );
       return;
     }
@@ -160,7 +230,7 @@ class MangaScanner {
           location: entity.path,
         );
         parent.children.add(child);
-        _listLocal(entity, child, warnings);
+        _listLocal(entity, child, warnings, failures);
       } else if (entity is File) {
         if (!isMangaImageName(name) && !isMangaArchiveName(name)) continue;
         int? size;
@@ -262,7 +332,9 @@ class MangaScanner {
     for (final child in root.children) {
       if (child.isDirectory) continue;
       if (isMangaArchiveName(child.name)) return true;
-      if (isMangaImageName(child.name) && !_isCoverName(child.name)) return true;
+      if (isMangaImageName(child.name) && !_isCoverName(child.name)) {
+        return true;
+      }
     }
     return false;
   }
@@ -275,6 +347,7 @@ class MangaScanner {
     required MangaSourceAccess source,
     required MangaArchiveRegistry archives,
     required List<String> warnings,
+    required List<MangaScanFailure> failures,
   }) async {
     final candidates = <_ChapterCandidate>[];
 
@@ -295,6 +368,8 @@ class MangaScanner {
           title: 'Chapter',
           source: node.location ?? rootPath,
           isArchive: false,
+          stableKey:
+              'root-images:${node.relativePath.isEmpty ? '.' : node.relativePath}',
           pages: [
             for (final image in rootImages)
               MangaPage.image(source: image.location!),
@@ -331,6 +406,7 @@ class MangaScanner {
             title: title,
             source: location,
             isArchive: true,
+            stableKey: 'archive:${archive.relativePath}',
             pages: [
               for (final entry in entries)
                 MangaPage.archive(source: location, entry: entry),
@@ -338,9 +414,25 @@ class MangaScanner {
           ),
         );
       } on MangaArchiveException catch (error) {
-        warnings.add('Skipped archive "${archive.name}": ${error.message}');
+        final message = 'Skipped archive "${archive.name}": ${error.message}';
+        warnings.add(message);
+        failures.add(
+          MangaScanFailure(
+            location: location,
+            relativePath: archive.relativePath,
+            message: message,
+          ),
+        );
       } catch (error) {
-        warnings.add('Skipped archive "${archive.name}": $error');
+        final message = 'Skipped archive "${archive.name}": $error';
+        warnings.add(message);
+        failures.add(
+          MangaScanFailure(
+            location: location,
+            relativePath: archive.relativePath,
+            message: message,
+          ),
+        );
       }
     }
 
@@ -349,8 +441,7 @@ class MangaScanner {
         node.children
             .where(
               (child) =>
-                  child.isDirectory &&
-                  !isIgnoredMangaPath(child.relativePath),
+                  child.isDirectory && !isIgnoredMangaPath(child.relativePath),
             )
             .toList(),
       );
@@ -362,7 +453,11 @@ class MangaScanner {
             title: folder.name,
             source: folder.location ?? folder.relativePath,
             isArchive: false,
-            pages: [for (final image in images) MangaPage.image(source: image.location!)],
+            stableKey: 'folder:${folder.relativePath}',
+            pages: [
+              for (final image in images)
+                MangaPage.image(source: image.location!),
+            ],
           ),
         );
       }
@@ -388,6 +483,7 @@ class MangaScanner {
             title: candidate.title,
             source: candidate.source,
             isArchive: candidate.isArchive,
+            stableKey: candidate.stableKey,
             pages: candidate.pages,
           ),
       ];
@@ -466,9 +562,13 @@ class MangaScanner {
         ..coverCachePath = path
         ..coverSourceKey = coverSourceKey;
     } on MangaArchiveException catch (error) {
-      warnings.add('Could not read cover for "${manga.title}": ${error.message}');
+      warnings.add(
+        'Could not read cover for "${manga.title}": ${error.message}',
+      );
     } on MangaSourceException catch (error) {
-      warnings.add('Could not read cover for "${manga.title}": ${error.message}');
+      warnings.add(
+        'Could not read cover for "${manga.title}": ${error.message}',
+      );
     } catch (error) {
       warnings.add('Could not read cover for "${manga.title}": $error');
     }
@@ -491,9 +591,7 @@ class MangaScanner {
     }
 
     visit(folder);
-    images.sort(
-      (a, b) => compareMangaNames(a.relativePath, b.relativePath),
-    );
+    images.sort((a, b) => compareMangaNames(a.relativePath, b.relativePath));
     return images;
   }
 
@@ -550,17 +648,29 @@ class _Node {
   final List<_Node> children = [];
 }
 
+Future<MangaScanResult> _scanLocalRootInIsolate(
+  (String root, String coverDirectory) request,
+) async {
+  final scanner = MangaScanner(
+    coverCache: MangaCoverCache(Directory(request.$2)),
+    background: false,
+  );
+  return scanner._scanInternal(request.$1, const LocalMangaSourceAccess());
+}
+
 class _ChapterCandidate {
   const _ChapterCandidate({
     required this.title,
     required this.source,
     required this.isArchive,
+    required this.stableKey,
     required this.pages,
   });
 
   final String title;
   final String source;
   final bool isArchive;
+  final String stableKey;
   final List<MangaPage> pages;
 }
 
