@@ -15,8 +15,10 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
   final MangaRarNative native;
 
   @override
-  bool supports(String archiveLocation) =>
-      mangaFileExtension(archiveLocation) == 'cbr';
+  bool supports(String archiveLocation) {
+    final extension = mangaFileExtension(archiveLocation);
+    return extension == 'cbr' || extension == 'rar';
+  }
 
   Future<String> _localPath(String archiveLocation, String cacheKey) async {
     try {

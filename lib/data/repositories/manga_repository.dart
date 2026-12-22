@@ -204,6 +204,50 @@ class MangaRepository {
     return bySource.length == 1 ? bySource.single : null;
   }
 
+  static ({int chapter, int page})? _findPageByIdentity(
+    List<MangaChapter> chapters,
+    MangaChapter oldChapter,
+    int oldPage,
+  ) {
+    if (oldPage < 0 || oldPage >= oldChapter.pages.length) return null;
+    final target = oldChapter.pages[oldPage];
+    final matches = <({int chapter, int page})>[];
+    for (var chapterIndex = 0; chapterIndex < chapters.length; chapterIndex++) {
+      final pages = chapters[chapterIndex].pages;
+      for (var pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+        final candidate = pages[pageIndex];
+        final bool same;
+        if (target.isArchiveEntry) {
+          same =
+              candidate.isArchiveEntry &&
+              _sameLocation(candidate.source, target.source) &&
+              normalizeArchivePath(candidate.archiveEntry!) ==
+                  normalizeArchivePath(target.archiveEntry!);
+        } else {
+          same =
+              !candidate.isArchiveEntry &&
+              _sameLocation(candidate.source, target.source);
+        }
+        if (same) matches.add((chapter: chapterIndex, page: pageIndex));
+      }
+    }
+    return matches.length == 1 ? matches.single : null;
+  }
+
+  static MangaChapter? _chapterForOldProgress(Manga previous) {
+    if (previous.chapters.isEmpty) return null;
+    final key = previous.currentChapterKey;
+    if (key.isNotEmpty) {
+      final byKey = previous.chapterIndexByKey(key);
+      if (byKey != null) return previous.chapters[byKey];
+    }
+    if (previous.currentChapter >= 0 &&
+        previous.currentChapter < previous.chapters.length) {
+      return previous.chapters[previous.currentChapter];
+    }
+    return null;
+  }
+
   static void _applyProgress(Manga updated, Manga previous) {
     updated
       ..dateAdded = previous.dateAdded
@@ -223,18 +267,30 @@ class MangaRepository {
     int? resolvedIndex;
     var resolvedKey = '';
     var unresolved = false;
+    final oldChapter = _chapterForOldProgress(previous);
+
+    void migrateByPageIdentity() {
+      if (oldChapter == null) return;
+      final mapped = _findPageByIdentity(
+        updated.chapters,
+        oldChapter,
+        previous.currentPage,
+      );
+      if (mapped == null) return;
+      resolvedIndex = mapped.chapter;
+      resolvedKey = updated.chapters[mapped.chapter].stableKey;
+      page = mapped.page;
+      unresolved = false;
+    }
 
     if (previous.currentChapterKey.isNotEmpty) {
       resolvedKey = previous.currentChapterKey;
       resolvedIndex = updated.chapterIndexByKey(resolvedKey);
       unresolved = resolvedIndex == null;
+      if (unresolved) migrateByPageIdentity();
     } else {
-      final oldChapters = previous.chapters;
       final oldIndex = previous.currentChapter;
-      if (oldChapters.isNotEmpty &&
-          oldIndex >= 0 &&
-          oldIndex < oldChapters.length) {
-        final oldChapter = oldChapters[oldIndex];
+      if (oldChapter != null) {
         final match = _matchLegacyChapter(oldChapter, updated.chapters);
         if (match != null) {
           resolvedIndex = updated.chapters.indexOf(match);
@@ -244,6 +300,7 @@ class MangaRepository {
               ? oldChapter.stableKey
               : 'legacy:${oldChapter.source.isNotEmpty ? oldChapter.source : oldChapter.title}';
           unresolved = true;
+          migrateByPageIdentity();
         }
       } else {
         resolvedKey = 'legacy:index:$oldIndex';
@@ -251,10 +308,11 @@ class MangaRepository {
       }
     }
 
-    if (resolvedIndex != null) {
-      final pages = updated.chapters[resolvedIndex].pages;
+    final chapterIndex = resolvedIndex;
+    if (chapterIndex != null) {
+      final pages = updated.chapters[chapterIndex].pages;
       updated
-        ..currentChapter = resolvedIndex
+        ..currentChapter = chapterIndex
         ..currentPage = pages.isEmpty ? 0 : page.clamp(0, pages.length - 1)
         ..currentChapterKey = resolvedKey;
     } else if (unresolved) {

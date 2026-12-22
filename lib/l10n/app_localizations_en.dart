@@ -942,7 +942,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaEmptyBody =>
-      'Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.';
+      'Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.';
 
   @override
   String get mangaAddFolder => 'Add manga folder';

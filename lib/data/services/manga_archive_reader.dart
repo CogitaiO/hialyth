@@ -33,7 +33,7 @@ class MangaArchiveRegistry {
       throw MangaArchiveException(
         'Unsupported archive format "${mangaFileExtension(archiveLocation)}" '
         'for "${mangaLocationLeafName(archiveLocation)}". '
-        'Supported formats: .cbz, .cbr.',
+        'Supported formats: .cbz, .cbr, .rar.',
       );
     }
     return reader;

@@ -1741,7 +1741,7 @@ abstract class AppLocalizations {
   /// No description provided for @mangaEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.'**
+  /// **'Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.'**
   String get mangaEmptyBody;
 
   /// No description provided for @mangaAddFolder.
