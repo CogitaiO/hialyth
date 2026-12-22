@@ -95,6 +95,8 @@ At width 412, side margins 4 and gutter 8 yield two columns of 198. For wider la
 
 ## 05 · Player and motion
 
+See the [gesture analysis](namida-gestures.md) for recognizer priority, sensitivity thresholds, cancellation and Hialyth integration tests.
+
 **Frame.** At 00:16, scaling the 1080×2400 recording to 360 wide places the video at approximately x=11…349 and y=191…381. The waveform is centered at y≈589 and Play/Pause at y≈673. Sparse dots move, time changes and playback advances across the waveform while the layout stays stable. Treat the opening and closing fades as recording effects when assessing page transitions.
 
 **Mini-player.** [The panel](https://github.com/namidaco/namida/blob/15ec3666193b9a3a713f3fab8036e9cfeb6f9bb5/lib/packages/miniplayer_base.dart#L1646-L1704) starts at height 82. Inset it 6 horizontally and place it 8 above navigation. Keep a leading slot for a square or a centered 16:9 video. Follow with two text lines, Previous, Play/Pause and Next. Draw a 2-unit progress line along the bottom with a 16-unit inset. On narrow screens move Previous into the full view first. Calculate list padding from visible pinned layers and the safe area, accounting for space already consumed. The last item must scroll fully into view.

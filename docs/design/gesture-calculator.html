@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gesture calculator · Hialyth and Namida</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14141b;color:#f5f4ff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:890px;margin:auto;padding:36px 20px}h1{font-size:clamp(28px,6vw,48px);letter-spacing:-.04em;margin:8px 0}
+a,small,output{color:#c3baff}p,footer{color:#c1c0cf}form,section{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+input{display:block;width:100%;accent-color:#ad9fff;margin:12px 0}output{float:right;font-weight:bold}
+article,form{padding:18px;border-radius:16px;background:#23232f}article{background:#29283c}
+strong{font-size:26px;display:block;font-variant-numeric:tabular-nums}section{margin:20px 0}
+label,article{font-size:14px}footer{font-size:14px}h2{font-size:20px}
+</style>
+<main>
+<a href="namida-gestures.md">Hialyth / Gesture analysis</a>
+<h1>How far does a swipe go?</h1>
+<p>Compare the same horizontal movement on the video and the timeline. These calculations start after recognition. They exclude slop, snapping and playback boundaries.</p>
+<form id="inputs">
+<label>Surface width <output for="width"></output><input type="range" id="width" min="280" max="1400" value="390"></label>
+<label>Usable timeline width <output for="track"></output><input type="range" id="track" min="160" max="390" value="360"></label>
+<label>Episode length <output for="minutes"></output><input type="range" id="minutes" min="1" max="180" value="24"></label>
+<label>Accepted horizontal drag <output for="dx"></output><input type="range" id="dx" min="-160" max="160" value="60"></label>
+<label>Trial video gain <output for="gain"></output><input type="range" id="gain" min="50" max="350" step="5" value="150"></label>
+<label>Absolute release speed <output for="speed"></output><input type="range" id="speed" min="0" max="1400" value="0"></label>
+</form>
+<section aria-live="polite">
+<article>Namida video · 200 ms/dp<strong id="namida"></strong>Relative seek</article>
+<article>Hialyth trial · adjustable<strong id="trial"></strong>Proposed relative seek</article>
+<article>Timeline · absolute scale<strong id="absolute"></strong>Equivalent time span</article>
+</section>
+<h2>Namida release thresholds</h2>
+<p>Each example assumes a different gesture owner. For the drawer, assume a closed start and a rightward drag. For the row and player, assume an allowed direction and a matching release velocity. The row fills the surface.</p>
+<section aria-live="polite">
+<article>Drawer · 40% of travel<strong id="drawer"></strong><span id="drawerRule"></span></article>
+<article>Row · 12% of width<strong id="row"></strong><span id="rowRule"></span></article>
+<article>Local player · bottom navigation on<strong id="player"></strong>Over 150 dp or 1000 dp/s</article>
+</section>
+<footer>These are independent arithmetic examples. Flutter recognition, direction reversals, device settings and the active route determine actual behavior. Changing these sliders leaves the app unchanged.</footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+function model(w,t,m,x,g,v){
+  const d=194*Math.min(1,Math.max(.7,w/400))*.4;
+  return {namida:x*.2,trial:x*g/1000,absolute:x/t*m*60,d,
+    drawer:v>300||Math.abs(x)>d,row:v>800||Math.abs(x)/w>.12,player:v>1000||Math.abs(x)>150};
+}
+function render(){
+  const controls=[...document.querySelectorAll('input')];
+  byId('track').max=byId('width').value;
+  const values=controls.map(el=>Number(el.value));
+  const units=[' dp',' dp',' min',' dp',' ms/dp',' dp/s'];
+  controls.forEach((el,i)=>el.previousElementSibling.value=values[i]+units[i]);
+  const r=model(...values);
+  for(const key of ['namida','trial','absolute']) byId(key).textContent=r[key].toFixed(2)+' s';
+  for(const key of ['drawer','row','player']) byId(key).textContent=r[key]?'Triggered':'Below threshold';
+  byId('drawerRule').textContent='Over '+r.d.toFixed(2)+' dp or 300 dp/s';
+  byId('rowRule').textContent='Over '+(.12*values[0]).toFixed(2)+' dp or 800 dp/s';
+}
+byId('inputs').addEventListener('input',render);
+render();
+</script>
+</html>
