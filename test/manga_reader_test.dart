@@ -228,10 +228,7 @@ void main() {
 
     await _selectMode(tester, 'Right to left (manga)');
     expect(find.text('4 / 6'), findsOneWidget);
-    expect(
-      tester.widget<PageView>(find.byType(PageView)).controller!.page,
-      3,
-    );
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 3);
   });
 
   testWidgets('image load errors show Retry and recover', (tester) async {
@@ -246,10 +243,8 @@ void main() {
     final pages = [
       ReaderPage(
         aspectRatio: 1,
-        builder: (context) => MangaImagePage(
-          loadBytes: load,
-          semanticLabel: 'Page 1',
-        ),
+        builder: (context) =>
+            MangaImagePage(loadBytes: load, semanticLabel: 'Page 1'),
       ),
     ];
     await tester.pumpWidget(
@@ -370,5 +365,153 @@ void main() {
     expect(find.text('2 / 6'), findsNothing);
     await _tapReader(tester, const Offset(195, 350));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('strip reflow keeps the visible page and intra-page offset', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(390, 800));
+    var aspects = List<double>.filled(4, .72);
+    final reported = <int>[];
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return ReaderStrip(
+              pages: [
+                for (var i = 0; i < aspects.length; i++)
+                  ReaderPage(
+                    aspectRatio: aspects[i],
+                    builder: (context) => Center(child: Text('Page ${i + 1}')),
+                  ),
+              ],
+              page: 0,
+              gap: 0,
+              onPageChanged: reported.add,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scrollable = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    const oldHeight = 390 / .72;
+    scrollable.position.jumpTo(oldHeight * 2 + 120);
+    await tester.pump();
+    expect(reported.last, 2);
+    final fraction = 120 / oldHeight;
+
+    rebuild(() {
+      aspects = List<double>.filled(4, .5);
+    });
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    const newHeight = 390 / .5;
+    final expected = newHeight * 2 + fraction * newHeight;
+    expect(scrollable.position.pixels, closeTo(expected, 2));
+    expect(reported.last, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('double tap zoom uses the page intrinsic geometry', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(390, 800));
+    final pages = [
+      ReaderPage(
+        aspectRatio: 0.3,
+        builder: (context) => const ColoredBox(color: Color(0xff333333)),
+      ),
+    ];
+    await tester.pumpWidget(
+      _app(
+        MangaReaderScreen(
+          title: 'Tall',
+          pages: pages,
+          initialMode: ReadingMode.pagedLtr,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(195, 350));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(const Offset(195, 350));
+    await tester.pumpAndSettle();
+    final scale = tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+    expect(
+      scale,
+      closeTo(
+        readerDoubleTapScale(viewportAspect: 390 / 800, pageAspect: 0.3),
+        0.001,
+      ),
+    );
+  });
+
+  testWidgets('end of chapter shows next chapter and finish actions', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(390, 800));
+    var nextTaps = 0;
+    var finishTaps = 0;
+    Widget screen({bool last = false, bool completed = false}) =>
+        MangaReaderScreen(
+          title: 'End',
+          pages: _pages(count: 2),
+          initialPage: 1,
+          initialMode: ReadingMode.pagedLtr,
+          onNextChapter: last ? null : () => nextTaps++,
+          onFinishManga: last ? () => finishTaps++ : null,
+          isLastChapter: last,
+          isCompleted: completed,
+        );
+
+    await tester.pumpWidget(_app(screen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Next chapter'), findsOneWidget);
+    await tester.tap(find.text('Next chapter'));
+    await tester.pumpAndSettle();
+    expect(nextTaps, 1);
+    expect(find.text('Finish'), findsNothing);
+
+    await tester.pumpWidget(_app(screen(last: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Finish'), findsOneWidget);
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    expect(finishTaps, 1);
+
+    await tester.pumpWidget(_app(screen(last: true, completed: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Finish'), findsNothing);
+  });
+
+  testWidgets('strip mode exposes the end action after the last page', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(390, 800));
+    await tester.pumpWidget(
+      _app(
+        MangaReaderScreen(
+          title: 'Strip end',
+          pages: _pages(count: 2),
+          initialMode: ReadingMode.longStrip,
+          onNextChapter: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.text('Next chapter'), findsOneWidget);
   });
 }

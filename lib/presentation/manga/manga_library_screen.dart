@@ -51,16 +51,12 @@ class MangaLibraryScreen extends ConsumerWidget {
           content: Text(l10n.mangaRemoveFolderBody),
           actions: [
             TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(64, 48),
-              ),
+              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(l10n.dialogCancel),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(64, 48),
-              ),
+              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.dialogRemove),
             ),
@@ -202,10 +198,31 @@ class MangaLibraryScreen extends ConsumerWidget {
     final selected = await showMangaChapterSheet(
       context,
       manga,
-      currentChapter: manga.clampedChapter,
+      currentChapter: manga.resolvedChapterIndex ?? manga.clampedChapter,
+      notice: manga.isProgressUnresolved
+          ? context.l10n.mangaProgressUnavailableBody
+          : null,
     );
     if (selected == null || !context.mounted) return;
     await openMangaReader(context, manga, chapterIndex: selected);
+  }
+
+  Future<void> _openManga(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+  ) async {
+    if (manga.isProgressUnresolved) {
+      final selected = await showMangaChapterSheet(
+        context,
+        manga,
+        notice: context.l10n.mangaProgressUnavailableBody,
+      );
+      if (selected == null || !context.mounted) return;
+      await openMangaReader(context, manga, chapterIndex: selected);
+      return;
+    }
+    await openMangaReader(context, manga);
   }
 
   @override
@@ -263,7 +280,8 @@ class MangaLibraryScreen extends ConsumerWidget {
                     padding: EdgeInsets.zero,
                     onPressed: folders.isEmpty || scan.running
                         ? null
-                        : () => ref.read(mangaScanProvider.notifier).rescanAll(),
+                        : () =>
+                              ref.read(mangaScanProvider.notifier).rescanAll(),
                   ),
                   IconButton(
                     key: const ValueKey('manga-view-toggle'),
@@ -359,13 +377,13 @@ class MangaLibraryScreen extends ConsumerWidget {
                   return list
                       ? _MangaList(
                           mangas: mangas,
-                          onOpen: (manga) => openMangaReader(context, manga),
+                          onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
                         )
                       : _MangaGrid(
                           mangas: mangas,
-                          onOpen: (manga) => openMangaReader(context, manga),
+                          onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
                         );
@@ -380,10 +398,7 @@ class MangaLibraryScreen extends ConsumerWidget {
 }
 
 class _EmptyMangaState extends StatelessWidget {
-  const _EmptyMangaState({
-    required this.hasFolders,
-    required this.onAddFolder,
-  });
+  const _EmptyMangaState({required this.hasFolders, required this.onAddFolder});
 
   final bool hasFolders;
   final VoidCallback? onAddFolder;
@@ -428,9 +443,7 @@ class _EmptyMangaState extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
                 key: const ValueKey('manga-empty-add-folder'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(64, 48),
-                ),
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
                 onPressed: onAddFolder,
                 icon: const Icon(AppIcons.addFolder),
                 label: Text(l10n.mangaAddFolder),
@@ -518,15 +531,22 @@ class _StatusBanner extends StatelessWidget {
   }
 }
 
-String _mangaProgressText(BuildContext context, Manga manga) =>
-    manga.hasReadingProgress
-    ? context.l10n.mangaContinueProgress(
-        manga.clampedChapter + 1,
-        manga.clampedPage + 1,
-      )
-    : context.l10n.mangaNotStarted;
+String _mangaProgressText(BuildContext context, Manga manga) {
+  if (manga.completed) return context.l10n.libraryCompleted;
+  if (manga.isProgressUnresolved) {
+    return context.l10n.mangaProgressUnavailable;
+  }
+  if (!manga.hasReadingProgress) return context.l10n.mangaNotStarted;
+  final chapter = manga.resolvedChapterIndex ?? manga.clampedChapter;
+  return context.l10n.mangaContinueProgress(chapter + 1, manga.clampedPage + 1);
+}
 
-Widget _mangaCover(BuildContext context, Manga manga, {double? width, double? height}) {
+Widget _mangaCover(
+  BuildContext context,
+  Manga manga, {
+  double? width,
+  double? height,
+}) {
   final tokens = context.appTheme;
   final placeholder = ColoredBox(
     color: tokens.container,
@@ -586,10 +606,17 @@ class _MangaGrid extends StatelessWidget {
         final cardWidth =
             (width - inset * 2 - spacing * (columns - 1)) / columns;
         final coverHeight = cardWidth * 1.5;
-        final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+        final textScale = MediaQuery.textScalerOf(
+          context,
+        ).scale(1).clamp(1.0, 2.0);
         final textBlockHeight = 20 + 84 * textScale;
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(inset, AppSpacing.xs, inset, AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            inset,
+            AppSpacing.xs,
+            inset,
+            AppSpacing.lg,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: spacing,
@@ -642,10 +669,7 @@ class _MangaGridCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: coverHeight,
-              child: _mangaCover(context, manga),
-            ),
+            SizedBox(height: coverHeight, child: _mangaCover(context, manga)),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -736,7 +760,8 @@ class _MangaList extends StatelessWidget {
         AppSpacing.lg,
       ),
       itemCount: mangas.length,
-      separatorBuilder: (context, index) => const SizedBox(height: AppSpacing.xs),
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: AppSpacing.xs),
       itemBuilder: (context, index) {
         final manga = mangas[index];
         return _MangaListTile(
@@ -808,9 +833,8 @@ class _MangaListTile extends StatelessWidget {
                           progressText,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: tokens.textSecondary,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: tokens.textSecondary),
                         ),
                       ],
                     ),

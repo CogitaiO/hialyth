@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../data/services/manga_image_dimensions.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import 'reader_zoom_scope.dart';
 
 /// Loads one manga page asynchronously and shows a Retry action on any loader,
 /// archive or image-decoding error.
@@ -13,10 +16,12 @@ class MangaImagePage extends StatefulWidget {
     super.key,
     required this.loadBytes,
     required this.semanticLabel,
+    this.onAspectRatio,
   });
 
   final Future<Uint8List> Function() loadBytes;
   final String semanticLabel;
+  final ValueChanged<double>? onAspectRatio;
 
   @override
   State<MangaImagePage> createState() => _MangaImagePageState();
@@ -36,6 +41,10 @@ class _MangaImagePageState extends State<MangaImagePage> {
     final bytes = await widget.loadBytes();
     if (bytes.isEmpty) {
       throw const FormatException('Empty image');
+    }
+    final dimensions = MangaImageDimensions.parse(bytes);
+    if (dimensions != null && mounted) {
+      widget.onAspectRatio?.call(dimensions.aspectRatio);
     }
     return bytes;
   }
@@ -106,18 +115,98 @@ class _MangaImagePageState extends State<MangaImagePage> {
           return _errorView(context);
         }
         final bytes = snapshot.data!;
+        final zoom = ReaderZoomScope.of(context);
         return Semantics(
           image: true,
           label: widget.semanticLabel,
-          child: Image.memory(
-            bytes,
-            key: ValueKey(_attempt),
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-            errorBuilder: (context, error, stackTrace) => _errorView(context),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final dpr = MediaQuery.devicePixelRatioOf(context);
+              final viewportWidth = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : 1024.0;
+              final viewportHeight = constraints.maxHeight.isFinite
+                  ? constraints.maxHeight
+                  : 1024.0;
+              final targetWidth = (viewportWidth * dpr * zoom).ceil().clamp(
+                1,
+                8192,
+              );
+              final targetHeight = (viewportHeight * dpr * zoom).ceil().clamp(
+                1,
+                8192,
+              );
+              return _MangaPageBitmap(
+                key: ValueKey(_attempt),
+                bytes: bytes,
+                targetWidth: targetWidth,
+                targetHeight: targetHeight,
+                errorBuilder: _errorView,
+              );
+            },
           ),
         );
       },
+    );
+  }
+}
+
+class _MangaPageBitmap extends StatefulWidget {
+  const _MangaPageBitmap({
+    super.key,
+    required this.bytes,
+    required this.targetWidth,
+    required this.targetHeight,
+    required this.errorBuilder,
+  });
+
+  final Uint8List bytes;
+  final int targetWidth;
+  final int targetHeight;
+  final WidgetBuilder errorBuilder;
+
+  @override
+  State<_MangaPageBitmap> createState() => _MangaPageBitmapState();
+}
+
+class _MangaPageBitmapState extends State<_MangaPageBitmap> {
+  late ImageProvider _provider = _createProvider();
+
+  ImageProvider _createProvider() => ResizeImage(
+    MemoryImage(widget.bytes),
+    width: widget.targetWidth,
+    height: widget.targetHeight,
+    policy: ResizeImagePolicy.fit,
+  );
+
+  @override
+  void didUpdateWidget(_MangaPageBitmap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bytes != widget.bytes ||
+        oldWidget.targetWidth != widget.targetWidth ||
+        oldWidget.targetHeight != widget.targetHeight) {
+      final oldProvider = _provider;
+      _provider = _createProvider();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(oldProvider.evict());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_provider.evict());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: _provider,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      errorBuilder: (context, error, stackTrace) =>
+          widget.errorBuilder(context),
     );
   }
 }

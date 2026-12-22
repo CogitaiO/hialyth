@@ -24,12 +24,14 @@ class ReaderPager extends StatefulWidget {
     required this.page,
     required this.mode,
     required this.onPageChanged,
+    this.zoomNotifier,
   });
 
   final List<ReaderPage> pages;
   final int page;
   final ReadingMode mode;
   final ValueChanged<int> onPageChanged;
+  final ValueNotifier<double>? zoomNotifier;
 
   @override
   State<ReaderPager> createState() => ReaderPagerState();
@@ -42,8 +44,12 @@ class ReaderPagerState extends State<ReaderPager> {
   );
   final _transform = TransformationController();
   bool _zoomed = false;
+  double _zoomBucket = 1;
 
   void jumpTo(int page) => _controller.jumpToPage(page);
+
+  static double _bucketForScale(double scale) =>
+      scale <= 1.05 ? 1.0 : (scale * 2).ceil() / 2.0;
 
   @override
   void initState() {
@@ -52,7 +58,13 @@ class ReaderPagerState extends State<ReaderPager> {
   }
 
   void _onTransform() {
-    final zoomed = _transform.value.getMaxScaleOnAxis() > 1.001;
+    final scale = _transform.value.getMaxScaleOnAxis();
+    final bucket = _bucketForScale(scale);
+    if (bucket != _zoomBucket) {
+      _zoomBucket = bucket;
+      widget.zoomNotifier?.value = bucket;
+    }
+    final zoomed = scale > 1.001;
     if (_zoomed == zoomed) return;
     setState(() => _zoomed = zoomed);
   }
@@ -72,6 +84,15 @@ class ReaderPagerState extends State<ReaderPager> {
       ..setTranslationRaw(anchor.dx, anchor.dy, 0);
   }
 
+  void _resetZoom() {
+    if (_transform.value != Matrix4.identity()) {
+      _transform.value = Matrix4.identity();
+    } else if (_zoomBucket != 1) {
+      _zoomBucket = 1;
+      widget.zoomNotifier?.value = 1;
+    }
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -89,7 +110,7 @@ class ReaderPagerState extends State<ReaderPager> {
       physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
       itemCount: widget.pages.length,
       onPageChanged: (page) {
-        if (_zoomed) _transform.value = Matrix4.identity();
+        _resetZoom();
         widget.onPageChanged(page);
       },
       itemBuilder: (context, index) {

@@ -39,9 +39,10 @@ class MangaDocuments {
 
   Future<MangaDocumentTree> scanTree(String uri) async {
     try {
-      final result = await channel.invokeMapMethod<String, dynamic>('scanTree', {
-        'uri': uri,
-      });
+      final result = await channel.invokeMapMethod<String, dynamic>(
+        'scanTree',
+        {'uri': uri},
+      );
       if (result == null) {
         throw const MangaDocumentsException(
           'Could not read the selected manga folder',
@@ -114,6 +115,39 @@ class MangaDocuments {
       );
     }
   }
+
+  /// Reads a document directly into memory without leaving a persistent file
+  /// in `manga_cache` (used for loose page/cover images).
+  Future<Uint8List> readBytes(String uri) async {
+    try {
+      final bytes = await channel.invokeMethod<Uint8List>('readBytes', {
+        'uri': uri,
+      });
+      if (bytes == null) {
+        throw const MangaDocumentsException(
+          'Could not read the selected document',
+        );
+      }
+      return bytes;
+    } on PlatformException catch (error) {
+      throw MangaDocumentsException(
+        error.message ?? 'Could not read the selected document',
+      );
+    } on MissingPluginException {
+      throw const MangaDocumentsException(
+        'Manga document access is unavailable on this device',
+      );
+    }
+  }
+
+  /// Replaces the set of archive cache keys pinned by the active chapter.
+  Future<void> setCachePins(List<String> cacheKeys) async {
+    await channel.invokeMethod<void>('setCachePins', {'keys': cacheKeys});
+  }
+
+  Future<void> trimCache() async {
+    await channel.invokeMethod<void>('trimCache');
+  }
 }
 
 /// [MangaSourceAccess] for Android SAF tree/document URIs. Local paths are
@@ -126,7 +160,8 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
   static const _local = LocalMangaSourceAccess();
 
   @override
-  bool isLocalLocation(String location) => !MangaDocuments.isDocumentUri(location);
+  bool isLocalLocation(String location) =>
+      !MangaDocuments.isDocumentUri(location);
 
   @override
   Future<MangaDocumentTree?> scanTree(String root) async {
@@ -146,21 +181,15 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
     if (!MangaDocuments.isDocumentUri(location)) {
       return _local.readBytes(location, cacheKey: cacheKey);
     }
-    final path = await localPath(location, cacheKey: cacheKey);
     try {
-      return await File(path).readAsBytes();
-    } on FileSystemException catch (error) {
-      throw MangaSourceException(
-        'Unable to read cached document "$location": ${error.message}',
-      );
+      return await _documents.readBytes(location);
+    } on MangaDocumentsException catch (error) {
+      throw MangaSourceException(error.message);
     }
   }
 
   @override
-  Future<String> localPath(
-    String location, {
-    required String cacheKey,
-  }) async {
+  Future<String> localPath(String location, {required String cacheKey}) async {
     if (!MangaDocuments.isDocumentUri(location)) {
       return _local.localPath(location, cacheKey: cacheKey);
     }
@@ -175,5 +204,5 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
 /// Convenience for choosing the right [MangaSourceAccess] for a location.
 MangaSourceAccess mangaSourceFor(String location) =>
     MangaDocuments.isDocumentUri(location)
-        ? AndroidMangaSourceAccess()
-        : const LocalMangaSourceAccess();
+    ? AndroidMangaSourceAccess()
+    : const LocalMangaSourceAccess();

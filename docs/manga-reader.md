@@ -50,14 +50,20 @@ All archive access goes through
 [`MangaArchiveReader`](../lib/data/services/manga_archive_types.dart) and
 [`MangaArchiveRegistry`](../lib/data/services/manga_archive_reader.dart):
 
-- **`.cbz`** is decoded in Dart with `package:archive`. Invalid ZIP data raises
-  a readable `MangaArchiveException` instead of crashing.
+- **`.cbz`** uses a file-backed ZIP index
+  ([`MangaZipArchive`](../lib/data/services/manga_zip_archive.dart)): only the
+  end-of-central-directory record, central directory and requested entry are
+  read; the full archive is never loaded into memory for every page. Stored and
+  deflate entries and ZIP64 are supported. Invalid ZIP data raises a readable
+  `MangaArchiveException` instead of crashing. Listing and extraction run in a
+  worker isolate for local files.
 - **`.cbr`** is decoded natively through FFI in
   [`LibArchive`](../lib/data/services/manga_libarchive.dart), using libarchive
   **3.8.9** (`archive_read_support_format_rar` and
   `archive_read_support_format_rar5`). RAR4 and RAR5 entries are supported.
   Damaged, encrypted, unsupported, or missing-library cases return a readable
-  `MangaArchiveException`; reading never crashes the reader.
+  `MangaArchiveException`; reading never crashes the reader. Listing and
+  extraction run in a worker isolate so native decoding does not block the UI.
 - **Android arm64-v8a:** a stripped minimal `libarchive.so` (about 773 KB,
   all optional compression/XML/crypto libraries disabled) is shipped in
   `android/app/src/main/jniLibs/arm64-v8a/libarchive.so`. Rebuild it with
@@ -69,8 +75,13 @@ All archive access goes through
   distribution. The upstream license text is in
   [`third_party/libarchive/COPYING`](../third_party/libarchive/COPYING); see
   [`third_party/libarchive/README.md`](../third_party/libarchive/README.md).
-- The reader extracts pages through a per-chapter `MangaPageLoader` cache;
-  failed page loads are evicted so **Retry** works without leaving the screen.
+- The reader extracts pages through a bounded per-chapter `MangaPageLoader`
+  LRU cache (32 MiB of source bytes by default). Failed and stale in-flight
+  loads are dropped so **Retry** works without leaving the screen. Page images
+  are decoded at viewport resolution adjusted for device pixel ratio and the
+  current paged-reader zoom; decoded providers are evicted when a page leaves
+  the tree. Chapter changes clear old byte/in-flight entries and switch active
+  SAF archive cache pins.
 
 ## Reader
 
@@ -92,10 +103,25 @@ Supported behavior:
   [`MangaProgressSaver`](../lib/data/services/manga_progress_saver.dart),
   flushed on reader exit and app lifecycle pause/inactive/hidden/detached.
   Writes are serialized; a newer session for the same manga invalidates stale
-  writes. Progress is clamped against the current chapter/page structure by
-  `MangaRepository.saveProgress`.
+  writes. Progress is keyed by a stable chapter identity (`folder:`, `archive:`,
+  `root-images:` or legacy key), not only by chapter index. Legacy index
+  progress is migrated through the saved chapter order; if the chapter cannot
+  be identified, the key/page record is preserved and the library shows
+  “Position unavailable” with chapter selection instead of silently opening the
+  wrong chapter. Adding or reordering chapters keeps the saved chapter; a
+  removed/renamed chapter restores if it returns with the same key.
+- Actual page dimensions are parsed from PNG/JPEG/GIF/BMP/WebP headers and
+  reported by loaded pages. Strip layout uses them and preserves the visible
+  page plus intra-page offset when geometry updates; paged double-tap zoom uses
+  the current page geometry.
+- At the last page the reader offers **Next chapter** (the next chapter opens
+  at page 1 and becomes the saved continuation only after its first page loads
+  successfully) or **Finish** on the last chapter, which persists a completed
+  status.
 - Safe layouts for `320×640`, `390×800`, and `800×360`, text scale `1.3` and
-  `2.0`, and reduced motion.
+  `2.0`, and reduced motion. Local scanning runs in a background isolate;
+  archive read failures keep the previous chapter/manga/progress and surface a
+  retryable error while successful rescans publish the new index atomically.
 
 ## Android SAF channel
 
@@ -107,9 +133,14 @@ channel is untouched):
 - `scanTree(uri)` returns the selected tree's display name and a flat list of
   relative paths, names, directory flags, document URIs, sizes, and modified
   times.
-- `materialize(uri, cacheKey, overwrite)` copies a page image or archive
-  document into `cacheDir/manga_cache/` and returns the local file path used by
-  Flutter's image loader and libarchive. Partial copies are deleted on failure.
+- `materialize(uri, cacheKey, overwrite)` copies archive documents into
+  `cacheDir/manga_cache/` and returns the local file path used by libarchive.
+  Partial copies are deleted on failure; `.tmp` files are swept on startup.
+  The unpinned cache is LRU-trimmed to 512 MiB; active chapter archives are
+  pinned via `setCachePins` and are never evicted while reading.
+- `readBytes(uri)` streams loose page/cover images directly into memory so they
+  do not accumulate in `manga_cache`; `trimCache` is called on chapter changes
+  and reader disposal.
 
 ## Follow-up TODOs
 
@@ -126,11 +157,19 @@ channel is untouched):
 
 - Unit tests: `test/manga_repository_test.dart`, `test/manga_scanner_test.dart`,
   `test/manga_archive_test.dart`, `test/reader_behavior_test.dart`,
-  `test/manga_progress_saver_test.dart`.
+  `test/manga_progress_saver_test.dart`, `test/manga_image_dimensions_test.dart`,
+  `test/manga_preferences_test.dart`, `test/manga_page_loader_test.dart`.
 - Widget tests: `test/manga_reader_test.dart`, `test/manga_library_test.dart`,
   `test/media_library_shell_test.dart`, plus the preserved preview stand test
   `test/manga_reader_preview_test.dart`.
-- Static checks: `flutter analyze --no-pub`, `dart analyze`.
+- Static checks: `flutter analyze --no-pub`, `dart analyze` — clean.
+- Full suite: `flutter test --no-pub --reporter compact` — 279 passed (including
+  existing anime/player/design suites; no golden updates).
+- Profile build after Review 1: `flutter build apk --profile
+  --dart-define=profileFrames=true --target-platform android-arm64 --no-pub`
+  succeeded (128.8 MB APK). No Android device was attached during this review,
+  so on-device heavy-volume memory/disk measurements, SAF re-grant and rotation
+  checks remain unverified here and are required before final acceptance.
 - Android profile check: `flutter build apk --profile --dart-define=profileFrames=true --target-platform android-arm64`
   built a 128.8 MB profile APK (includes the 791,168-byte stored
   `lib/archive.so`, about +0.8 MB). Installed with `adb install -r` preserving

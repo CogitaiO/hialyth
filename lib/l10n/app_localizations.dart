@@ -1869,6 +1869,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Page {page}'**
   String mangaReaderPageSemantics(int page);
+
+  /// No description provided for @mangaNextChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Next chapter'**
+  String get mangaNextChapter;
+
+  /// No description provided for @mangaFinishManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get mangaFinishManga;
+
+  /// No description provided for @mangaProgressUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Position unavailable'**
+  String get mangaProgressUnavailable;
+
+  /// No description provided for @mangaProgressUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.'**
+  String get mangaProgressUnavailableBody;
+
+  /// No description provided for @mangaChapterNoticeClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get mangaChapterNoticeClose;
 }
 
 class _AppLocalizationsDelegate

@@ -1030,4 +1030,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String mangaReaderPageSemantics(int page) {
     return 'Page $page';
   }
+
+  @override
+  String get mangaNextChapter => 'Next chapter';
+
+  @override
+  String get mangaFinishManga => 'Finish';
+
+  @override
+  String get mangaProgressUnavailable => 'Position unavailable';
+
+  @override
+  String get mangaProgressUnavailableBody =>
+      'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.';
+
+  @override
+  String get mangaChapterNoticeClose => 'Got it';
 }

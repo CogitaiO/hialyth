@@ -46,17 +46,9 @@ Directory _makeSeriesLibrary() {
   _write('${root.path}/Series/Ch 1/02.png');
   _write(
     '${root.path}/Series/Ch 2.cbz',
-    buildCbz({
-      '02.png': testPngBytes,
-      '01.png': testPngBytes,
-    }),
+    buildCbz({'02.png': testPngBytes, '01.png': testPngBytes}),
   );
-  _write(
-    '${root.path}/Series/Ch 3.cbr',
-    buildRar4({
-      '01.png': testPngBytes,
-    }),
-  );
+  _write('${root.path}/Series/Ch 3.cbr', buildRar4({'01.png': testPngBytes}));
   return root;
 }
 
@@ -195,18 +187,12 @@ void main() {
         picker: () async => root.path,
       );
 
-      await tester.tap(
-        find.byKey(const ValueKey('manga-empty-add-folder')),
-      );
-      await _pumpUntil(
-        tester,
-        () => find.text('Series').evaluate().isNotEmpty,
-      );
+      await tester.tap(find.byKey(const ValueKey('manga-empty-add-folder')));
+      await _pumpUntil(tester, () => find.text('Series').evaluate().isNotEmpty);
       expect(find.text('Not started'), findsOneWidget);
-      expect(
-        mounted.prefs.getStringList('manga_folders'),
-        [MangaRepository.normalizeRoot(root.path)],
-      );
+      expect(mounted.prefs.getStringList('manga_folders'), [
+        MangaRepository.normalizeRoot(root.path),
+      ]);
       expect(repository.getAllMangas(), completion(hasLength(1)));
 
       final semantics = tester.ensureSemantics();
@@ -238,11 +224,18 @@ void main() {
         () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
       );
       final manga = repository.mangasForTest.single;
-      expect(mounted.prefs.getString('manga_progress_${manga.id}'), '0:1');
-      expect(await repository.getProgress(manga.id), const MangaProgress(
-        chapter: 0,
-        page: 1,
-      ));
+      expect(
+        mounted.prefs.getString('manga_progress_${manga.id}'),
+        contains('"chapterKey":"folder:Series/Ch 1"'),
+      );
+      expect(
+        await repository.getProgress(manga.id),
+        const MangaProgress(
+          chapterKey: 'folder:Series/Ch 1',
+          chapter: 0,
+          page: 1,
+        ),
+      );
 
       // Reopen on the saved page, change the reading mode and return.
       await tester.tap(find.text('Series'));
@@ -290,9 +283,7 @@ void main() {
       picker: () async => missing,
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('manga-empty-add-folder')),
-    );
+    await tester.tap(find.byKey(const ValueKey('manga-empty-add-folder')));
     await _pumpUntil(
       tester,
       () => find
@@ -301,7 +292,10 @@ void main() {
           .isNotEmpty,
     );
     expect(find.textContaining('unavailable'), findsOneWidget);
-    expect(mounted.prefs.getStringList('manga_folders'), anyOf(isNull, isEmpty));
+    expect(
+      mounted.prefs.getStringList('manga_folders'),
+      anyOf(isNull, isEmpty),
+    );
     expect(await repository.getAllMangas(), isEmpty);
   });
 
@@ -321,17 +315,14 @@ void main() {
       coverDir,
       picker: () async => emptyFolder.path,
     );
-    await tester.tap(
-      find.byKey(const ValueKey('manga-empty-add-folder')),
-    );
+    await tester.tap(find.byKey(const ValueKey('manga-empty-add-folder')));
     await _pumpUntil(
       tester,
       () => find.text('No manga found in this folder').evaluate().isNotEmpty,
     );
-    expect(
-      mounted.prefs.getStringList('manga_folders'),
-      [MangaRepository.normalizeRoot(emptyFolder.path)],
-    );
+    expect(mounted.prefs.getStringList('manga_folders'), [
+      MangaRepository.normalizeRoot(emptyFolder.path),
+    ]);
   });
 
   testWidgets('chapter sheet opens image, CBZ and CBR chapters', (
@@ -524,7 +515,9 @@ void main() {
     expect(find.text('Series'), findsOneWidget);
     final manga = repository.mangasForTest.single;
     expect(
-      tester.getSize(find.byKey(ValueKey('manga-list-chapters-${manga.id}'))).height,
+      tester
+          .getSize(find.byKey(ValueKey('manga-list-chapters-${manga.id}')))
+          .height,
       greaterThanOrEqualTo(48),
     );
     expect(tester.takeException(), isNull);
@@ -555,6 +548,508 @@ void main() {
     expect(find.text('Series'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'reader uses intrinsic proportions for wide, portrait and long pages',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_geometry_');
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      _write(
+        '${root.path}/Series/Ch 1/01_wide.png',
+        buildPng(width: 120, height: 40),
+      );
+      _write(
+        '${root.path}/Series/Ch 1/02_portrait.png',
+        buildPng(width: 40, height: 120),
+      );
+      _write(
+        '${root.path}/Series/Ch 1/03_long.png',
+        buildPng(width: 10, height: 100),
+      );
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+        },
+      );
+
+      await tester.tap(find.text('Series'));
+      await _pumpUntil(
+        tester,
+        () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
+      );
+      MangaReaderScreen reader() =>
+          tester.widget<MangaReaderScreen>(find.byType(MangaReaderScreen));
+
+      await _pumpUntil(tester, () {
+        final pages = reader().pages;
+        return pages.length == 3 && (pages[0].aspectRatio - 3).abs() < .001;
+      });
+      expect(reader().pages[0].aspectRatio, closeTo(3, .001));
+
+      await tester.tap(find.byTooltip('Next page'));
+      await _pumpUntil(tester, () {
+        final pages = reader().pages;
+        return (pages[1].aspectRatio - (40 / 120)).abs() < .001;
+      });
+      expect(reader().pages[1].aspectRatio, closeTo(40 / 120, .001));
+
+      await tester.tap(find.byTooltip('Next page'));
+      await _pumpUntil(tester, () {
+        final pages = reader().pages;
+        return (pages[2].aspectRatio - .1).abs() < .001;
+      });
+      expect(reader().pages[2].aspectRatio, closeTo(.1, .001));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('next chapter from chapter end becomes the saved continuation', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('hialyth_next_');
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() async {
+      await root.delete(recursive: true);
+      await coverDir.delete(recursive: true);
+    });
+    _write('${root.path}/Series/Ch 1/01.png');
+    _write('${root.path}/Series/Ch 1/02.png');
+    _write('${root.path}/Series/Ch 2/01.png');
+    _write('${root.path}/Series/Ch 2/02.png');
+    _write('${root.path}/Series/Ch 2/03.png');
+    _write('${root.path}/Series/Ch 3/01.png');
+    final repository = MemoryMangaRepository();
+    await _seedFolder(tester, repository, coverDir, root);
+    final folders = [MangaRepository.normalizeRoot(root.path)];
+    final mounted = await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {'manga_folders': folders},
+    );
+    final manga = repository.mangasForTest.single;
+
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(
+      tester,
+      () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('Next chapter'), findsOneWidget);
+    await tester.tap(find.text('Next chapter'));
+    await _pumpUntil(tester, () => find.text('1 / 3').evaluate().isNotEmpty);
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.byType(MangaReaderScreen), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Continue: Ch. 2 · p. 1').evaluate().isNotEmpty,
+    );
+    final progress = await repository.getProgress(manga.id);
+    expect(progress!.chapterKey, 'folder:Series/Ch 2');
+    expect(progress.chapter, 1);
+    expect(progress.page, 0);
+    final progressRaw = mounted.prefs.getString('manga_progress_${manga.id}');
+
+    // Simulate a restart with the same repository and persisted preferences.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {
+        'manga_folders': folders,
+        'manga_progress_${manga.id}': progressRaw!,
+      },
+    );
+    await _pumpUntil(
+      tester,
+      () => find.text('Continue: Ch. 2 · p. 1').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+          find.text('1 / 3').evaluate().isNotEmpty,
+    );
+    expect(find.text('1 / 3'), findsOneWidget);
+  });
+
+  testWidgets('failed next chapter does not overwrite the saved position', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('hialyth_next_fail_');
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() async {
+      await root.delete(recursive: true);
+      await coverDir.delete(recursive: true);
+    });
+    _write('${root.path}/Series/Ch 1/01.png');
+    _write('${root.path}/Series/Ch 1/02.png');
+    final nextPage = _write('${root.path}/Series/Ch 2/01.png');
+    final repository = MemoryMangaRepository();
+    await _seedFolder(tester, repository, coverDir, root);
+    final folders = [MangaRepository.normalizeRoot(root.path)];
+    await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {'manga_folders': folders},
+    );
+    final manga = repository.mangasForTest.single;
+
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+          find.text('1 / 2').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.runAsync(() async => nextPage.deleteSync());
+    await tester.tap(find.text('Next chapter'));
+    await _pumpUntil(
+      tester,
+      () => find.text('Page failed to load').evaluate().isNotEmpty,
+    );
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+    );
+    final progress = await repository.getProgress(manga.id);
+    expect(progress!.chapterKey, 'folder:Series/Ch 1');
+    expect(progress.page, 1);
+  });
+
+  testWidgets('finishing the last chapter persists the completed status', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('hialyth_finish_');
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() async {
+      await root.delete(recursive: true);
+      await coverDir.delete(recursive: true);
+    });
+    _write('${root.path}/Series/Ch 1/01.png');
+    final repository = MemoryMangaRepository();
+    await _seedFolder(tester, repository, coverDir, root);
+    final folders = [MangaRepository.normalizeRoot(root.path)];
+    final mounted = await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {'manga_folders': folders},
+    );
+    final manga = repository.mangasForTest.single;
+
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+          find.text('1 / 1').evaluate().isNotEmpty,
+    );
+    expect(find.text('Finish'), findsOneWidget);
+    await tester.tap(find.text('Finish'));
+    await _pumpUntil(tester, () => manga.completed);
+    expect(manga.completed, isTrue);
+    expect(manga.completedAt, isNotNull);
+    final raw = mounted.prefs.getString('manga_progress_${manga.id}');
+    expect(raw, contains('"completed":true'));
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Completed').evaluate().isNotEmpty,
+    );
+    expect(find.text('Completed'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {
+        'manga_folders': folders,
+        'manga_progress_${manga.id}': raw!,
+      },
+    );
+    await _pumpUntil(
+      tester,
+      () => find.text('Completed').evaluate().isNotEmpty,
+    );
+    expect(find.text('Completed'), findsOneWidget);
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+          find.byKey(const ValueKey('reader-completed')).evaluate().isNotEmpty,
+    );
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('reader-completed')),
+    );
+    expect(button.onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'unresolved progress explains the problem and allows choosing a chapter',
+    (tester) async {
+      final root = _makeSeriesLibrary();
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      manga
+        ..currentChapterKey = 'folder:Series/Missing'
+        ..currentPage = 3
+        ..lastReadAt = DateTime(2026, 1, 1);
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+        },
+      );
+
+      expect(find.text('Position unavailable'), findsOneWidget);
+      await tester.tap(find.text('Series'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('saved chapter is no longer available'),
+        findsOneWidget,
+      );
+      expect(find.text('Ch 1'), findsOneWidget);
+      expect(find.text('Ch 2'), findsOneWidget);
+      await tester.tap(find.text('Ch 1'));
+      await _pumpUntil(
+        tester,
+        () =>
+            find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+            find.text('1 / 2').evaluate().isNotEmpty,
+      );
+      expect(find.text('1 / 2'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await _pumpUntil(
+        tester,
+        () => find.text('Continue: Ch. 1 · p. 1').evaluate().isNotEmpty,
+      );
+      expect(manga.currentChapterKey, 'folder:Series/Ch 1');
+    },
+  );
+
+  testWidgets(
+    'legacy indexed prefs progress migrates to a stable chapter key',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_legacy_prefs_');
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      _write('${root.path}/Series/Ch 1/01.png');
+      _write('${root.path}/Series/Ch 1/02.png');
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      final mounted = await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+          'manga_progress_${manga.id}': '0:1',
+        },
+      );
+
+      await tester.tap(find.text('Series'));
+      await _pumpUntil(
+        tester,
+        () =>
+            find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+            find.text('2 / 2').evaluate().isNotEmpty,
+      );
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await _pumpUntil(
+        tester,
+        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+      );
+      expect(
+        mounted.prefs.getString('manga_progress_${manga.id}'),
+        contains('"chapterKey":"folder:Series/Ch 1"'),
+      );
+      expect((await repository.getProgress(manga.id))!.page, 1);
+    },
+  );
+
+  testWidgets(
+    'damaged archive keeps library/progress and retries after repair',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_bad_archive_');
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      final archive = File('${root.path}/Series/Ch 1.cbz')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(
+          buildCbz({'01.png': testPngBytes, '02.png': testPngBytes}),
+        );
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      final folders = [MangaRepository.normalizeRoot(root.path)];
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {'manga_folders': folders},
+      );
+      await repository.saveProgressByKey(
+        manga.id,
+        'archive:Series/Ch 1.cbz',
+        1,
+      );
+      await tester.tap(find.text('Series'));
+      await _pumpUntil(
+        tester,
+        () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await _pumpUntil(
+        tester,
+        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+      );
+
+      await tester.runAsync(() async {
+        archive.writeAsStringSync('definitely not a zip archive');
+      });
+      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('Skipped archive').evaluate().isNotEmpty,
+      );
+      expect(find.textContaining('Skipped archive'), findsWidgets);
+      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      final kept = await repository.getProgress(manga.id);
+      expect(kept!.chapterKey, 'archive:Series/Ch 1.cbz');
+      expect(kept.page, 1);
+
+      await tester.runAsync(() async {
+        archive.writeAsBytesSync(
+          buildCbz({'01.png': testPngBytes, '02.png': testPngBytes}),
+        );
+      });
+      await tester.tap(find.text('Try again'));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('Skipped archive').evaluate().isEmpty,
+      );
+      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect((await repository.getProgress(manga.id))!.page, 1);
+    },
+  );
+
+  testWidgets(
+    'missing folder keeps library and progress, retry rescans after restore',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_missing_');
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        if (await root.exists()) await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      _write('${root.path}/Series/Ch 1/01.png');
+      _write('${root.path}/Series/Ch 1/02.png');
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final folders = [MangaRepository.normalizeRoot(root.path)];
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {'manga_folders': folders},
+      );
+      final manga = repository.mangasForTest.single;
+      await repository.saveProgressByKey(manga.id, 'folder:Series/Ch 1', 1);
+
+      await tester.tap(find.text('Series'));
+      await _pumpUntil(
+        tester,
+        () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await _pumpUntil(
+        tester,
+        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+      );
+
+      await tester.runAsync(() => root.delete(recursive: true));
+      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('unavailable').evaluate().isNotEmpty,
+      );
+      expect(find.textContaining('unavailable'), findsOneWidget);
+      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      final kept = await repository.getProgress(manga.id);
+      expect(kept!.chapterKey, 'folder:Series/Ch 1');
+      expect(kept.page, 1);
+
+      await tester.runAsync(() async {
+        await root.create(recursive: true);
+        _write('${root.path}/Series/Ch 1/01.png');
+        _write('${root.path}/Series/Ch 1/02.png');
+      });
+      await tester.tap(find.text('Try again'));
+      await _pumpUntil(
+        tester,
+        () => find.textContaining('unavailable').evaluate().isEmpty,
+      );
+      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      final after = await repository.getProgress(manga.id);
+      expect(after!.chapterKey, 'folder:Series/Ch 1');
+      expect(after.page, 1);
+    },
+  );
 }
-
-

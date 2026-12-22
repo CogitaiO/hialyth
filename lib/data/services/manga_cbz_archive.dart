@@ -1,11 +1,13 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
-
-import 'package:archive/archive.dart';
 
 import 'manga_archive_types.dart';
 import 'manga_source.dart';
+import 'manga_zip_archive.dart';
 
-/// CBZ (ZIP) archive reader backed by package:archive.
+/// CBZ (ZIP) archive reader backed by a file-backed ZIP index so large volumes
+/// never load the whole archive into memory for every page.
 class CbzMangaArchiveReader implements MangaArchiveReader {
   CbzMangaArchiveReader(this.source);
 
@@ -15,33 +17,22 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
   bool supports(String archiveLocation) =>
       mangaFileExtension(archiveLocation) == 'cbz';
 
-  Future<Archive> _decode(String archiveLocation, String cacheKey) async {
-    final Uint8List bytes;
+  Future<String?> _filePath(String archiveLocation, String cacheKey) async {
     try {
-      bytes = await source.readBytes(archiveLocation, cacheKey: cacheKey);
+      return await source.localPath(archiveLocation, cacheKey: cacheKey);
+    } on UnsupportedError {
+      // In-memory test sources may not support local files; fall back to bytes.
+      return null;
     } on MangaSourceException catch (error) {
       throw MangaArchiveException(error.message);
     }
-    final looksLikeZip =
-        bytes.length >= 4 &&
-        bytes[0] == 0x50 &&
-        bytes[1] == 0x4B &&
-        ((bytes[2] == 0x03 && bytes[3] == 0x04) ||
-            (bytes[2] == 0x05 && bytes[3] == 0x06) ||
-            (bytes[2] == 0x07 && bytes[3] == 0x08));
-    if (!looksLikeZip) {
-      throw MangaArchiveException(
-        'Unable to open CBZ archive "${mangaLocationLeafName(archiveLocation)}": '
-        'not a ZIP archive.',
-      );
-    }
+  }
+
+  Future<Uint8List> _bytes(String archiveLocation, String cacheKey) async {
     try {
-      return ZipDecoder().decodeBytes(bytes);
-    } catch (error) {
-      throw MangaArchiveException(
-        'Unable to open CBZ archive "${mangaLocationLeafName(archiveLocation)}": '
-        '$error',
-      );
+      return await source.readBytes(archiveLocation, cacheKey: cacheKey);
+    } on MangaSourceException catch (error) {
+      throw MangaArchiveException(error.message);
     }
   }
 
@@ -50,18 +41,27 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
     String archiveLocation, {
     required String cacheKey,
   }) async {
-    final archive = await _decode(archiveLocation, cacheKey);
-    final pages = <String>[];
-    for (final file in archive.files) {
-      if (!file.isFile) continue;
-      if (!isMangaImageName(file.name) || isIgnoredMangaPath(file.name)) {
-        continue;
+    final path = await _filePath(archiveLocation, cacheKey);
+    try {
+      if (path != null) {
+        return await Isolate.run(() => _listCbzFileInIsolate(path));
       }
-      final normalized = normalizeArchivePath(file.name);
-      if (!pages.contains(normalized)) pages.add(normalized);
+      final bytes = await _bytes(archiveLocation, cacheKey);
+      final archive = await MangaZipArchive.openBytes(bytes);
+      return archive.listImagePages();
+    } on MangaArchiveException {
+      rethrow;
+    } on MangaZipException catch (error) {
+      throw MangaArchiveException(
+        'Unable to open CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": ${error.message}',
+      );
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to open CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
     }
-    pages.sort(compareMangaNames);
-    return pages;
   }
 
   @override
@@ -70,38 +70,53 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
     String entryName, {
     required String cacheKey,
   }) async {
-    final archive = await _decode(archiveLocation, cacheKey);
-    final target = normalizeArchivePath(entryName);
-    ArchiveFile? found;
-    for (final file in archive.files) {
-      if (!file.isFile) continue;
-      if (normalizeArchivePath(file.name) == target) {
-        found = file;
-        break;
-      }
-    }
-    if (found == null) {
-      throw MangaArchiveException(
-        'Page "$entryName" was not found in CBZ archive '
-        '"${mangaLocationLeafName(archiveLocation)}".',
-      );
-    }
+    final path = await _filePath(archiveLocation, cacheKey);
     try {
-      final bytes = found.readBytes();
-      if (bytes == null) {
-        throw MangaArchiveException(
-          'Unable to extract "$entryName" from CBZ archive '
-          '"${mangaLocationLeafName(archiveLocation)}".',
+      final Uint8List bytes;
+      if (path != null) {
+        bytes = await Isolate.run(
+          () => _readCbzEntryInIsolate((path, entryName)),
         );
+      } else {
+        final archiveBytes = await _bytes(archiveLocation, cacheKey);
+        final archive = await MangaZipArchive.openBytes(archiveBytes);
+        try {
+          bytes = await archive.readEntry(entryName);
+        } finally {
+          await archive.close();
+        }
       }
-      return Uint8List.fromList(bytes);
+      return bytes;
     } on MangaArchiveException {
       rethrow;
+    } on MangaZipException catch (error) {
+      throw MangaArchiveException(
+        'Unable to read "$entryName" from CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": ${error.message}',
+      );
     } catch (error) {
       throw MangaArchiveException(
-        'Unable to extract "$entryName" from CBZ archive '
+        'Unable to read "$entryName" from CBZ archive '
         '"${mangaLocationLeafName(archiveLocation)}": $error',
       );
     }
+  }
+}
+
+Future<List<String>> _listCbzFileInIsolate(String path) async {
+  final archive = await MangaZipArchive.openFile(path);
+  try {
+    return archive.listImagePages();
+  } finally {
+    await archive.close();
+  }
+}
+
+Future<Uint8List> _readCbzEntryInIsolate((String, String) request) async {
+  final archive = await MangaZipArchive.openFile(request.$1);
+  try {
+    return await archive.readEntry(request.$2);
+  } finally {
+    await archive.close();
   }
 }

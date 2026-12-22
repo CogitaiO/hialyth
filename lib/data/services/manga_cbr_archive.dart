@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'manga_archive_types.dart';
@@ -5,6 +6,7 @@ import 'manga_libarchive.dart';
 import 'manga_source.dart';
 
 /// CBR (RAR4/RAR5) archive reader backed by native libarchive through FFI.
+/// Native calls run in a worker isolate so a large archive never blocks the UI.
 class CbrMangaArchiveReader implements MangaArchiveReader {
   CbrMangaArchiveReader(this.source, {MangaRarNative? native})
     : native = native ?? LibArchive();
@@ -31,9 +33,7 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
   }) async {
     final path = await _localPath(archiveLocation, cacheKey);
     try {
-      final entries = native.listEntries(path);
-      final pages = sortedMangaImagePages(entries.map((entry) => entry.name));
-      return pages;
+      return await Isolate.run(() => _listCbrPagesInIsolate(path));
     } on MangaArchiveException {
       rethrow;
     } catch (error) {
@@ -52,7 +52,7 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
   }) async {
     final path = await _localPath(archiveLocation, cacheKey);
     try {
-      return native.readEntry(path, entryName);
+      return await Isolate.run(() => _readCbrEntryInIsolate((path, entryName)));
     } on MangaArchiveException {
       rethrow;
     } catch (error) {
@@ -63,3 +63,11 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
     }
   }
 }
+
+List<String> _listCbrPagesInIsolate(String path) {
+  final entries = LibArchive().listEntries(path);
+  return sortedMangaImagePages(entries.map((entry) => entry.name));
+}
+
+Uint8List _readCbrEntryInIsolate((String, String) request) =>
+    LibArchive().readEntry(request.$1, request.$2);

@@ -17,26 +17,53 @@ import java.util.concurrent.Executors
  */
 class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHandler {
     private val executor = Executors.newSingleThreadExecutor()
+    private val activeCacheKeys = mutableSetOf<String>()
+
+    companion object {
+        private const val MAX_CACHE_BYTES = 512L * 1024 * 1024
+    }
+
+    init {
+        executor.execute {
+            cleanupTempFiles()
+            trimCacheUnpinned(null)
+        }
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "scanTree" && call.method != "materialize") {
+        val method = call.method
+        if (method !in setOf("scanTree", "materialize", "readBytes", "setCachePins", "trimCache")) {
             result.notImplemented()
             return
         }
         val raw = call.argument<String>("uri")
-        if (raw == null) {
+        if (method != "setCachePins" && method != "trimCache" && raw == null) {
             result.error("invalid_uri", "Missing document URI", null)
             return
         }
-        val method = call.method
         val cacheKey = call.argument<String>("cacheKey")
         val overwrite = call.argument<Boolean>("overwrite") ?: false
+        val keys = call.argument<List<String>>("keys") ?: emptyList()
         executor.execute {
             try {
-                val uri = Uri.parse(raw)
-                val value: Any = when (method) {
-                    "scanTree" -> scanTree(uri)
-                    else -> materialize(uri, cacheKey ?: sha256(raw), overwrite)
+                val value: Any? = when (method) {
+                    "scanTree" -> scanTree(Uri.parse(raw!!))
+                    "materialize" -> materialize(
+                        Uri.parse(raw!!),
+                        cacheKey ?: sha256(raw!!),
+                        overwrite,
+                    )
+                    "readBytes" -> readBytes(Uri.parse(raw!!))
+                    "setCachePins" -> {
+                        activeCacheKeys.clear()
+                        activeCacheKeys.addAll(keys.map { safeCacheKey(it) })
+                        null
+                    }
+                    "trimCache" -> {
+                        trimCacheUnpinned(null)
+                        null
+                    }
+                    else -> null
                 }
                 Handler(Looper.getMainLooper()).post { result.success(value) }
             } catch (e: Exception) {
@@ -45,6 +72,61 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
                 }
             }
         }
+    }
+
+    private fun cacheDirectory(): File =
+        File(context.cacheDir, "manga_cache").apply { mkdirs() }
+
+    private fun safeCacheKey(cacheKey: String): String =
+        if (Regex("[A-Za-z0-9._-]{1,160}").matches(cacheKey)) cacheKey else sha256(cacheKey)
+
+    private fun cleanupTempFiles() {
+        val directory = File(context.cacheDir, "manga_cache")
+        if (!directory.exists()) return
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".tmp")) {
+                file.delete()
+            }
+        }
+    }
+
+    private fun trimCacheUnpinned(protectedKey: String?) {
+        val directory = File(context.cacheDir, "manga_cache")
+        if (!directory.exists()) return
+        val files = directory.listFiles()?.filter { it.isFile } ?: return
+        var total = 0L
+        for (file in files) {
+            when {
+                file.name.endsWith(".tmp") -> file.delete()
+                !file.name.endsWith(".stamp") -> total += file.length()
+            }
+        }
+        val candidates = files
+            .filter {
+                !it.name.endsWith(".tmp") &&
+                    !it.name.endsWith(".stamp") &&
+                    it.name != protectedKey &&
+                    it.name !in activeCacheKeys
+            }
+            .sortedBy { it.lastModified() }
+        for (file in candidates) {
+            if (total <= MAX_CACHE_BYTES) break
+            val length = file.length()
+            if (file.delete()) {
+                total -= length
+                File(directory, "${file.name}.stamp").delete()
+            }
+        }
+        files.filter { it.name.endsWith(".stamp") }.forEach { stamp ->
+            val target = File(directory, stamp.name.removeSuffix(".stamp"))
+            if (!target.exists()) stamp.delete()
+        }
+    }
+
+    private fun readBytes(uri: Uri): ByteArray {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Unable to open the selected document")
+        input.use { return it.readBytes() }
     }
 
     private fun requireTreeAccess(tree: Uri) {
@@ -116,17 +198,23 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
     }
 
     private fun materialize(uri: Uri, cacheKey: String, overwrite: Boolean): String {
-        val safeKey = if (Regex("[A-Za-z0-9._-]{1,160}").matches(cacheKey)) cacheKey else sha256(cacheKey)
-        val directory = File(context.cacheDir, "manga_cache").apply { mkdirs() }
+        val safeKey = safeCacheKey(cacheKey)
+        val directory = cacheDirectory()
         val target = File(directory, safeKey)
         val stampFile = File(directory, "$safeKey.stamp")
         val stamp = queryStamp(uri)
         if (!overwrite && target.exists() && target.length() > 0) {
-            if (stamp == null) return target.absolutePath
+            if (stamp == null) {
+                target.setLastModified(System.currentTimeMillis())
+                return target.absolutePath
+            }
             val cachedStamp = runCatching {
                 if (stampFile.exists()) stampFile.readText() else null
             }.getOrNull()
-            if (cachedStamp == stamp) return target.absolutePath
+            if (cachedStamp == stamp) {
+                target.setLastModified(System.currentTimeMillis())
+                return target.absolutePath
+            }
         }
         val temp = File(directory, "$safeKey.tmp")
         try {
@@ -145,6 +233,8 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
             } else {
                 runCatching { stampFile.delete() }
             }
+            target.setLastModified(System.currentTimeMillis())
+            trimCacheUnpinned(safeKey)
             return target.absolutePath
         } catch (e: Exception) {
             temp.delete()
