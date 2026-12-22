@@ -283,7 +283,7 @@
   "libraryMediaManga": "Manga",
   "mangaLibraryTitle": "Manga library",
   "mangaEmptyTitle": "Your manga library is empty",
-  "mangaEmptyBody": "Add a folder with chapter images or .cbz/.cbr archives. Files stay on your device.",
+  "mangaEmptyBody": "Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.",
   "mangaAddFolder": "Add manga folder",
   "mangaFolders": "Manga folders",
   "mangaRescan": "Rescan manga",

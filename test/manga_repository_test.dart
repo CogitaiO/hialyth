@@ -512,6 +512,149 @@ void main() {
     },
   );
 
+  test(
+    'migrates flat archive progress to a detected chapter by page path',
+    () async {
+      final root = databaseDirectory.path;
+      final archivePath = '$root/Pack/Volume 03.rar';
+      final oldChapter = MangaChapter.from(
+        title: 'Volume 03',
+        source: archivePath,
+        isArchive: true,
+        stableKey: 'archive:Pack/Volume 03.rar',
+        pages: [
+          for (final entry in [
+            'Volume 03/Chapter 022/01.jpg',
+            'Volume 03/Chapter 022/02.jpg',
+            'Volume 03/Chapter 023/01.jpg',
+            'Volume 03/Chapter 023/02.jpg',
+          ])
+            MangaPage.archive(source: archivePath, entry: entry),
+        ],
+      );
+      final old = Manga()
+        ..sourceKey = '$root::Pack'
+        ..title = 'Pack'
+        ..rootPath = root
+        ..relativePath = 'Pack'
+        ..folderPath = '$root/Pack'
+        ..chapters = [oldChapter]
+        ..currentChapterKey = 'archive:Pack/Volume 03.rar'
+        ..currentChapter = 0
+        ..currentPage = 3
+        ..lastReadAt = DateTime(2026, 1, 1);
+      await isar.writeTxn(() => isar.mangas.put(old));
+
+      final incoming = Manga()
+        ..sourceKey = '$root::Pack'
+        ..title = 'Pack'
+        ..rootPath = root
+        ..relativePath = 'Pack'
+        ..folderPath = '$root/Pack'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 022',
+            source: archivePath,
+            isArchive: true,
+            stableKey: 'archive:Pack/Volume 03.rar#Volume 03/Chapter 022',
+            pages: [
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/Chapter 022/01.jpg',
+              ),
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/Chapter 022/02.jpg',
+              ),
+            ],
+          ),
+          MangaChapter.from(
+            title: 'Chapter 023',
+            source: archivePath,
+            isArchive: true,
+            stableKey: 'archive:Pack/Volume 03.rar#Volume 03/Chapter 023',
+            pages: [
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/Chapter 023/01.jpg',
+              ),
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/Chapter 023/02.jpg',
+              ),
+            ],
+          ),
+        ];
+      final migrated = (await repository.reconcileScan(root, [
+        incoming,
+      ])).single;
+      expect(
+        migrated.currentChapterKey,
+        'archive:Pack/Volume 03.rar#Volume 03/Chapter 023',
+      );
+      expect(migrated.resolvedChapterIndex, 1);
+      expect(migrated.currentPage, 1);
+      expect(migrated.isProgressUnresolved, isFalse);
+    },
+  );
+
+  test(
+    'keeps unresolved flat archive progress when saved page disappears',
+    () async {
+      final root = databaseDirectory.path;
+      final archivePath = '$root/Pack/Volume 03.rar';
+      final old = Manga()
+        ..sourceKey = '$root::Pack'
+        ..title = 'Pack'
+        ..rootPath = root
+        ..relativePath = 'Pack'
+        ..folderPath = '$root/Pack'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Volume 03',
+            source: archivePath,
+            isArchive: true,
+            stableKey: 'archive:Pack/Volume 03.rar',
+            pages: [
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/removed/07.jpg',
+              ),
+            ],
+          ),
+        ]
+        ..currentChapterKey = 'archive:Pack/Volume 03.rar'
+        ..currentPage = 0
+        ..lastReadAt = DateTime(2026, 1, 1);
+      await isar.writeTxn(() => isar.mangas.put(old));
+
+      final incoming = Manga()
+        ..sourceKey = '$root::Pack'
+        ..title = 'Pack'
+        ..rootPath = root
+        ..relativePath = 'Pack'
+        ..folderPath = '$root/Pack'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 023',
+            source: archivePath,
+            isArchive: true,
+            stableKey: 'archive:Pack/Volume 03.rar#Volume 03/Chapter 023',
+            pages: [
+              MangaPage.archive(
+                source: archivePath,
+                entry: 'Volume 03/Chapter 023/01.jpg',
+              ),
+            ],
+          ),
+        ];
+      final kept = (await repository.reconcileScan(root, [incoming])).single;
+      expect(kept.currentChapterKey, 'archive:Pack/Volume 03.rar');
+      expect(kept.currentPage, 0);
+      expect(kept.isProgressUnresolved, isTrue);
+    },
+  );
+
   test('completion persists across rescans and chapter reordering', () async {
     final root = databaseDirectory.path;
     final first = (await repository.reconcileScan(root, [

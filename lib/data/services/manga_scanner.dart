@@ -99,42 +99,61 @@ class MangaScanner {
       final archives = MangaArchiveRegistry(source);
       final mangas = <Manga>[];
 
-      var hasSubfolderManga = false;
       final subfolders = _sorted(
         rootNode.children
             .where((node) => node.isDirectory && !isIgnoredMangaPath(node.name))
             .toList(),
       );
-      for (final folder in subfolders) {
-        final manga = await _buildManga(
-          node: folder,
+      final volumeCollection =
+          subfolders.isNotEmpty &&
+          subfolders.every((folder) => _isVolumeName(folder.name));
+      if (volumeCollection) {
+        // A folder such as `Vagabond` mixing archive volumes and extracted
+        // volume folders is one series; each volume contributes its chapters.
+        final series = await _buildManga(
+          node: rootNode,
           rootPath: normalizedRoot,
-          relativePath: folder.relativePath,
+          relativePath: '',
           includeSubfolders: true,
           source: source,
           archives: archives,
           warnings: warnings,
           failures: failures,
         );
-        if (manga != null) {
-          mangas.add(manga);
-          hasSubfolderManga = true;
+        if (series != null) mangas.add(series);
+      } else {
+        var hasSubfolderManga = false;
+        for (final folder in subfolders) {
+          final manga = await _buildManga(
+            node: folder,
+            rootPath: normalizedRoot,
+            relativePath: folder.relativePath,
+            includeSubfolders: true,
+            source: source,
+            archives: archives,
+            warnings: warnings,
+            failures: failures,
+          );
+          if (manga != null) {
+            mangas.add(manga);
+            hasSubfolderManga = true;
+          }
         }
-      }
 
-      final hasRootLooseContent = _hasLooseRootContent(rootNode);
-      if (!hasSubfolderManga || hasRootLooseContent) {
-        final rootManga = await _buildManga(
-          node: rootNode,
-          rootPath: normalizedRoot,
-          relativePath: '',
-          includeSubfolders: !hasSubfolderManga,
-          source: source,
-          archives: archives,
-          warnings: warnings,
-          failures: failures,
-        );
-        if (rootManga != null) mangas.add(rootManga);
+        final hasRootLooseContent = _hasLooseRootContent(rootNode);
+        if (!hasSubfolderManga || hasRootLooseContent) {
+          final rootManga = await _buildManga(
+            node: rootNode,
+            rootPath: normalizedRoot,
+            relativePath: '',
+            includeSubfolders: !hasSubfolderManga,
+            source: source,
+            archives: archives,
+            warnings: warnings,
+            failures: failures,
+          );
+          if (rootManga != null) mangas.add(rootManga);
+        }
       }
 
       mangas.sort((a, b) {
@@ -391,7 +410,6 @@ class MangaScanner {
     for (final archive in archiveNodes) {
       final location = archive.location;
       if (location == null) continue;
-      final title = _stripExtension(archive.name);
       try {
         final entries = await archives.listPages(
           location,
@@ -401,17 +419,11 @@ class MangaScanner {
           warnings.add('No images found in archive "${archive.name}"');
           continue;
         }
-        candidates.add(
-          _ChapterCandidate(
-            title: title,
-            source: location,
-            isArchive: true,
-            stableKey: 'archive:${archive.relativePath}',
-            pages: [
-              for (final entry in entries)
-                MangaPage.archive(source: location, entry: entry),
-            ],
-          ),
+        _appendArchiveChapters(
+          archive: archive,
+          location: location,
+          entries: entries,
+          candidates: candidates,
         );
       } on MangaArchiveException catch (error) {
         final message = 'Skipped archive "${archive.name}": ${error.message}';
@@ -446,6 +458,10 @@ class MangaScanner {
             .toList(),
       );
       for (final folder in subfolders) {
+        if (_isVolumeName(folder.name)) {
+          _appendFolderVolumeChapters(folder: folder, candidates: candidates);
+          continue;
+        }
         final images = _collectImages(folder);
         if (images.isEmpty) continue;
         candidates.add(
@@ -465,6 +481,10 @@ class MangaScanner {
 
     if (candidates.isEmpty) return null;
     candidates.sort((a, b) {
+      final byVolume = compareMangaNames(a.orderVolume, b.orderVolume);
+      if (byVolume != 0) return byVolume;
+      final byChapter = compareMangaNames(a.sortChapter, b.sortChapter);
+      if (byChapter != 0) return byChapter;
       final byTitle = compareMangaNames(a.title, b.title);
       return byTitle != 0 ? byTitle : compareMangaNames(a.source, b.source);
     });
@@ -497,6 +517,161 @@ class MangaScanner {
     );
     return manga;
   }
+
+  void _appendArchiveChapters({
+    required _Node archive,
+    required String location,
+    required List<String> entries,
+    required List<_ChapterCandidate> candidates,
+  }) {
+    final archiveTitle = _stripExtension(archive.name);
+    final groups = _groupDetectedItems([
+      for (final entry in entries) _DetectedItem(path: entry, entry: entry),
+    ], archiveTitle);
+    final multipleGroups = groups.length > 1;
+    for (final group in groups) {
+      final suffix = group.isChaptered
+          ? group.folderPath
+          : (multipleGroups ? '__root__' : '');
+      final stableKey = suffix.isEmpty
+          ? 'archive:${archive.relativePath}'
+          : 'archive:${archive.relativePath}#$suffix';
+      final sortChapter = group.isChaptered
+          ? group.folderPath
+          : (multipleGroups ? '\u{10FFFF}' : '');
+      candidates.add(
+        _ChapterCandidate(
+          title: group.isChaptered ? group.label : archiveTitle,
+          source: location,
+          isArchive: true,
+          stableKey: stableKey,
+          sortVolume: archiveTitle,
+          sortChapter: sortChapter,
+          pages: [
+            for (final item in group.items)
+              MangaPage.archive(source: location, entry: item.entry!),
+          ],
+        ),
+      );
+    }
+  }
+
+  void _appendFolderVolumeChapters({
+    required _Node folder,
+    required List<_ChapterCandidate> candidates,
+  }) {
+    final images = _collectImages(folder);
+    if (images.isEmpty) return;
+    final prefix = folder.relativePath.isEmpty ? '' : '${folder.relativePath}/';
+    final groups = _groupDetectedItems([
+      for (final image in images)
+        _DetectedItem(
+          path: prefix.isNotEmpty && image.relativePath.startsWith(prefix)
+              ? image.relativePath.substring(prefix.length)
+              : image.relativePath,
+          node: image,
+        ),
+    ], folder.name);
+    final multipleGroups = groups.length > 1;
+    for (final group in groups) {
+      final suffix = group.isChaptered
+          ? group.folderPath
+          : (multipleGroups ? '__root__' : '');
+      final stableKey = suffix.isEmpty
+          ? 'folder:${folder.relativePath}'
+          : 'folder:${folder.relativePath}/$suffix';
+      final sortChapter = group.isChaptered
+          ? group.folderPath
+          : (multipleGroups ? '\u{10FFFF}' : '');
+      candidates.add(
+        _ChapterCandidate(
+          title: group.isChaptered ? group.label : folder.name,
+          source: folder.location ?? folder.relativePath,
+          isArchive: false,
+          stableKey: stableKey,
+          sortVolume: folder.name,
+          sortChapter: sortChapter,
+          pages: [
+            for (final item in group.items)
+              MangaPage.image(source: item.node!.location!),
+          ],
+        ),
+      );
+    }
+  }
+
+  List<_ChapterGroup> _groupDetectedItems(
+    List<_DetectedItem> items,
+    String fallbackTitle,
+  ) {
+    final grouped = <String, _ChapterGroupBuilder>{};
+    for (final item in items) {
+      final normalized = normalizeArchivePath(item.path);
+      final segments = normalized.split('/');
+      final directories = segments.length > 1
+          ? segments.sublist(0, segments.length - 1)
+          : const <String>[];
+      var chapterIndex = -1;
+      for (var i = 0; i < directories.length; i++) {
+        if (_isChapterDirectoryName(directories[i])) {
+          chapterIndex = i;
+          break;
+        }
+      }
+      if (chapterIndex >= 0) {
+        final folderPath = directories.sublist(0, chapterIndex + 1).join('/');
+        final key = 'chapter:$folderPath';
+        grouped
+            .putIfAbsent(
+              key,
+              () => _ChapterGroupBuilder(
+                label: directories[chapterIndex],
+                folderPath: folderPath,
+                isChaptered: true,
+              ),
+            )
+            .items
+            .add(item);
+      } else {
+        grouped
+            .putIfAbsent(
+              'loose',
+              () => _ChapterGroupBuilder(
+                label: fallbackTitle,
+                folderPath: '',
+                isChaptered: false,
+              ),
+            )
+            .items
+            .add(item);
+      }
+    }
+    final groups = <_ChapterGroup>[
+      for (final builder in grouped.values)
+        _ChapterGroup(
+          label: builder.label,
+          folderPath: builder.folderPath,
+          isChaptered: builder.isChaptered,
+          items: builder.items
+            ..sort((a, b) => compareMangaNames(a.path, b.path)),
+        ),
+    ];
+    groups.sort((a, b) {
+      if (a.isChaptered != b.isChaptered) return a.isChaptered ? -1 : 1;
+      final byPath = compareMangaNames(a.folderPath, b.folderPath);
+      if (byPath != 0) return byPath;
+      return compareMangaNames(a.label, b.label);
+    });
+    return groups;
+  }
+
+  static bool _isVolumeName(String name) => RegExp(
+    r'^(?:volume|vol|том|tome|книга|book)(?:[\s._-]*\d.*)?$',
+  ).hasMatch(name.trim().toLowerCase());
+
+  static bool _isChapterDirectoryName(String name) => RegExp(
+    r'^(?:chapter|ch|глава|гл|episode|ep)(?:[\s._-]*\d.*)?$',
+  ).hasMatch(name.trim().toLowerCase());
 
   Future<void> _cacheCover(
     Manga manga, {
@@ -665,13 +840,54 @@ class _ChapterCandidate {
     required this.isArchive,
     required this.stableKey,
     required this.pages,
+    this.sortVolume,
+    this.sortChapter = '',
   });
 
   final String title;
   final String source;
   final bool isArchive;
   final String stableKey;
+  final String? sortVolume;
+  final String sortChapter;
   final List<MangaPage> pages;
+
+  String get orderVolume => sortVolume ?? title;
+}
+
+class _DetectedItem {
+  const _DetectedItem({required this.path, this.node, this.entry});
+
+  final String path;
+  final _Node? node;
+  final String? entry;
+}
+
+class _ChapterGroup {
+  const _ChapterGroup({
+    required this.label,
+    required this.folderPath,
+    required this.isChaptered,
+    required this.items,
+  });
+
+  final String label;
+  final String folderPath;
+  final bool isChaptered;
+  final List<_DetectedItem> items;
+}
+
+class _ChapterGroupBuilder {
+  _ChapterGroupBuilder({
+    required this.label,
+    required this.folderPath,
+    required this.isChaptered,
+  });
+
+  final String label;
+  final String folderPath;
+  final bool isChaptered;
+  final List<_DetectedItem> items = [];
 }
 
 class _CoverSource {

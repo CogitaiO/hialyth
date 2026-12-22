@@ -11,11 +11,21 @@ are stored locally.
   directory). `AnimeSchema`, `anime.dart`, `anime_repository.dart`, and the
   existing anime database are unchanged.
 - **Scan rules:** immediate subfolders of a selected root are manga titles;
-  inside a title, immediate subfolders and `.cbz`/`.cbr` archives are chapters;
-  images directly in a title folder form one chapter; a folder containing only
-  `.cbz`/`.cbr` is one title whose chapters are those archives. Images are
+  inside a title, immediate subfolders and `.cbz`/`.cbr`/`.rar` archives are
+  chapters; images directly in a title folder form one chapter; a folder
+  containing only archives is one title whose chapters are those archives.
+  A folder whose immediate subfolders are volume names (`Volume 35`, `Vol 2`,
+  `Том 3`, etc.) is one series, mixing archive volumes and extracted volume
+  folders into one card in natural order. Images are
   `jpg/jpeg/png/webp/gif/bmp`; chapter/page/archive sorting uses natural
   ordering; hidden files and `__MACOSX` metadata are ignored.
+- **Automatic archive chapters:** folder segments named like `Chapter 022`,
+  `Ch. 22`, or `Глава 22` inside an archive (or volume folder) split it into
+  chapters keyed by the full chapter path (e.g.
+  `archive:Volume 03.rar#Volume 03/Chapter 022`). Wrapper folders such as
+  `Volume 03` are skipped; flat or ambiguous archives remain one chapter.
+  Images outside chapter folders are kept as a fallback chapter, never dropped.
+  Numbered volumes and chapters sort numerically across the mixed series.
 - **Covers:** `cover.*` in the title folder, or the first page of the first
   chapter. Cover bytes are cached in `<app documents>/manga_covers/` and reused
   by rescan when the cover source key is unchanged.
@@ -57,13 +67,14 @@ All archive access goes through
   deflate entries and ZIP64 are supported. Invalid ZIP data raises a readable
   `MangaArchiveException` instead of crashing. Listing and extraction run in a
   worker isolate for local files.
-- **`.cbr`** is decoded natively through FFI in
+- **`.cbr` and `.rar`** are decoded natively through FFI in
   [`LibArchive`](../lib/data/services/manga_libarchive.dart), using libarchive
   **3.8.9** (`archive_read_support_format_rar` and
-  `archive_read_support_format_rar5`). RAR4 and RAR5 entries are supported.
-  Damaged, encrypted, unsupported, or missing-library cases return a readable
-  `MangaArchiveException`; reading never crashes the reader. Listing and
-  extraction run in a worker isolate so native decoding does not block the UI.
+  `archive_read_support_format_rar5`). RAR4 and RAR5 entries are supported
+  directly without renaming to `.cbr`. Damaged, encrypted, unsupported, or
+  missing-library cases return a readable `MangaArchiveException`; reading
+  never crashes the reader. Listing and extraction run in a worker isolate so
+  native decoding does not block the UI.
 - **Android arm64-v8a:** a stripped minimal `libarchive.so` (about 773 KB,
   all optional compression/XML/crypto libraries disabled) is shipped in
   `android/app/src/main/jniLibs/arm64-v8a/libarchive.so`. Rebuild it with
@@ -105,8 +116,10 @@ Supported behavior:
   Writes are serialized; a newer session for the same manga invalidates stale
   writes. Progress is keyed by a stable chapter identity (`folder:`, `archive:`,
   `root-images:` or legacy key), not only by chapter index. Legacy index
-  progress is migrated through the saved chapter order; if the chapter cannot
-  be identified, the key/page record is preserved and the library shows
+  progress is migrated through the saved chapter order; when a previously flat
+  archive splits into detected chapters, the saved page is matched by exact
+  archive entry path and moved to the containing chapter. If the chapter/page
+  cannot be identified, the key/page record is preserved and the library shows
   “Position unavailable” with chapter selection instead of silently opening the
   wrong chapter. Adding or reordering chapters keeps the saved chapter; a
   removed/renamed chapter restores if it returns with the same key.
@@ -163,22 +176,30 @@ channel is untouched):
   `test/media_library_shell_test.dart`, plus the preserved preview stand test
   `test/manga_reader_preview_test.dart`.
 - Static checks: `flutter analyze --no-pub`, `dart analyze` — clean.
-- Full suite: `flutter test --no-pub --reporter compact` — 279 passed (including
-  existing anime/player/design suites; no golden updates).
+- Full suite: `flutter test --no-pub --reporter compact` — 285 passed
+  (including existing anime/player/design suites; no golden updates).
 - Profile build after Review 1: `flutter build apk --profile
   --dart-define=profileFrames=true --target-platform android-arm64 --no-pub`
-  succeeded (128.8 MB APK). No Android device was attached during this review,
-  so on-device heavy-volume memory/disk measurements, SAF re-grant and rotation
-  checks remain unverified here and are required before final acceptance.
-- Android profile check: `flutter build apk --profile --dart-define=profileFrames=true --target-platform android-arm64`
-  built a 128.8 MB profile APK (includes the 791,168-byte stored
-  `lib/archive.so`, about +0.8 MB). Installed with `adb install -r` preserving
-  data and verified on Xiaomi `2311DRK48G` (Android 16): SAF selection of
-  `/sdcard/Download/HialythMangaAudit` (image chapters, root images, `.cbz`,
-  `.cbr`), 4 library cards/covers, chapter sheets, image/CBZ/CBR reader pages,
-  page-turn progress, portrait↔landscape rotation in the reader, force-stop
-  and relaunch restoring Manga mode and saved chapter/page, the anime library
-  (`Orbit Audit`, `Star Audit`) intact, and `/sdcard/Download/HialythAudit*`
-  contents unchanged. RAR5 parsing was also confirmed on-device with the
-  libarchive fixture (`No images found`, not a decoder error). See `ROADMAP.md`
-  verification log for details.
+  succeeded (128.8 MB APK).
+- Android device check (`2311DRK48G`, Android 16, profile APK installed over
+  the previous build with `adb install -r` preserving data):
+  - `/sdcard/Download/Vagabond` (34 RAR/CBR archives + extracted volume
+    folders, ~2.7 GB) rescanned into one `Vagabond` series card with naturally
+    ordered chapters and stable keys; RAR volumes opened directly.
+  - `Volume 03.rar` (109 MB, 10 chapters `Chapter 022`–`031`, 21 pages in
+    chapter 022) opened from the library; end-of-chapter **Next chapter**
+    opened the following chapter at `1 / 20`; saved progress survived returning
+    to the library and force-stop/relaunch (`Vagabond · Continue: Ch. 24 · p. 1`).
+  - The existing saved progress for a previously flat archive migrated to the
+    detected chapter/page by page path (`Chapter 011`, page 16 / 24).
+  - Resource measurements with `run-as du -sk cache/manga_cache` and
+    `dumpsys meminfo`: cache 201,856 KB before rescan → 518,356 KB after
+    (~506 MiB; 512 MiB limit), 481,716–522,248 KB while reading/after closing;
+    TOTAL PSS 259,935 KB in library → 279,679–297,918 KB while reading the
+    109 MB volume → 308,107 KB after restart.
+  - During a rescan the Anime tab was tapped immediately and the UI switched
+    to the anime library while scanning continued in the background.
+  - Note: the test folder contains both `Volume 03.rar` and an extracted
+    `Volume 03` copy, so duplicate chapter names are indexed from both sources;
+    a previously saved standalone `Vagabond/Volume 03/Volume 03` root still
+    yields its own old cards until removed from saved manga folders.
