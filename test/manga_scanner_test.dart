@@ -241,6 +241,99 @@ void main() {
     expect(emptyResult.warnings, hasLength(1));
   });
 
+  test(
+    'detects chapters inside archives and unifies mixed volume series',
+    () async {
+      final root = Directory('${temp.path}/Vagabond')..createSync();
+      _write(
+        '${root.path}/Volume 01.rar',
+        buildRar4({
+          'Volume 01/001.jpg': [1],
+          'Volume 01/002.jpg': [2],
+        }),
+      );
+      _write(
+        '${root.path}/Volume 03.rar',
+        buildRar4({
+          'Volume 03/Chapter 022/01.jpg': [1],
+          'Volume 03/Chapter 022/02.jpg': [2],
+          'Volume 03/Chapter 023/01.jpg': [3],
+          'Volume 03/Chapter 023/02.jpg': [4],
+        }),
+      );
+      _write('${root.path}/Volume 35/Ch. 1/01.png');
+      _write('${root.path}/Volume 35/Глава 2/01.png');
+
+      final result = await scanner.scan(root.path);
+      expect(result.warnings, isEmpty);
+      expect(result.failures, isEmpty);
+      final manga = result.mangas.single;
+      expect(manga.title, 'Vagabond');
+      expect(manga.chapters.map((chapter) => chapter.title), [
+        'Volume 01',
+        'Chapter 022',
+        'Chapter 023',
+        'Ch. 1',
+        'Глава 2',
+      ]);
+      expect(manga.chapters.map((chapter) => chapter.stableKey), [
+        'archive:Volume 01.rar',
+        'archive:Volume 03.rar#Volume 03/Chapter 022',
+        'archive:Volume 03.rar#Volume 03/Chapter 023',
+        'folder:Volume 35/Ch. 1',
+        'folder:Volume 35/Глава 2',
+      ]);
+      expect(
+        manga.chapters.map((chapter) => chapter.stableKey).toSet(),
+        hasLength(5),
+      );
+      expect(manga.chapters[1].pages.map((page) => page.archiveEntry), [
+        'Volume 03/Chapter 022/01.jpg',
+        'Volume 03/Chapter 022/02.jpg',
+      ]);
+      expect(manga.chapters[2].pages.map((page) => page.archiveEntry), [
+        'Volume 03/Chapter 023/01.jpg',
+        'Volume 03/Chapter 023/02.jpg',
+      ]);
+    },
+  );
+
+  test(
+    'chapter detection splits only clear chapter folders inside archives',
+    () async {
+      final root = Directory('${temp.path}/Series')..createSync();
+      _write(
+        '${root.path}/Series 1.cbz',
+        buildCbz({
+          'Series 1/Chapter 1/01.jpg': [1],
+          'Series 1/Chapter 1/02.jpg': [2],
+          'Series 1/Chapter 2/01.jpg': [3],
+        }),
+      );
+      _write(
+        '${root.path}/Series 2.cbz',
+        buildCbz({
+          'Series 2/part a/01.jpg': [1],
+          'Series 2/part b/02.jpg': [2],
+        }),
+      );
+
+      final result = await scanner.scan(root.path);
+      final manga = result.mangas.single;
+      expect(manga.chapters.map((chapter) => chapter.title), [
+        'Chapter 1',
+        'Chapter 2',
+        'Series 2',
+      ]);
+      expect(
+        manga.chapters[0].stableKey,
+        'archive:Series 1.cbz#Series 1/Chapter 1',
+      );
+      expect(manga.chapters[2].stableKey, 'archive:Series 2.cbz');
+      expect(manga.chapters[2].pages, hasLength(2));
+    },
+  );
+
   test('missing, file and empty roots are handled explicitly', () async {
     await expectLater(
       scanner.scan('${temp.path}/does-not-exist'),

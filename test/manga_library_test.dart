@@ -741,6 +741,80 @@ void main() {
     expect(progress.page, 1);
   });
 
+  testWidgets('RAR volume chapters open and continue to the next chapter', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('hialyth_rar_series_');
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() async {
+      await root.delete(recursive: true);
+      await coverDir.delete(recursive: true);
+    });
+    final series = Directory('${root.path}/Vagabond')..createSync();
+    _write(
+      '${series.path}/Volume 01.rar',
+      buildRar4({
+        'Volume 01/001.png': testPngBytes,
+        'Volume 01/002.png': testPngBytes,
+      }),
+    );
+    _write(
+      '${series.path}/Volume 03.rar',
+      buildRar4({
+        'Volume 03/Chapter 022/01.png': testPngBytes,
+        'Volume 03/Chapter 022/02.png': testPngBytes,
+        'Volume 03/Chapter 023/01.png': testPngBytes,
+        'Volume 03/Chapter 023/02.png': testPngBytes,
+      }),
+    );
+    final repository = MemoryMangaRepository();
+    await _seedFolder(tester, repository, coverDir, series);
+    final folders = [MangaRepository.normalizeRoot(series.path)];
+    await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {'manga_folders': folders},
+    );
+    final manga = repository.mangasForTest.single;
+    expect(manga.title, 'Vagabond');
+    expect(manga.chapters.map((chapter) => chapter.title), [
+      'Volume 01',
+      'Chapter 022',
+      'Chapter 023',
+    ]);
+    expect(find.text('Vagabond'), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Volume 01'), findsOneWidget);
+    expect(find.text('Chapter 022'), findsOneWidget);
+    expect(find.text('Chapter 023'), findsOneWidget);
+    await tester.tap(find.text('Chapter 022'));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+          find.text('1 / 2').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.tap(find.text('Next chapter'));
+    await _pumpUntil(tester, () => find.text('1 / 2').evaluate().isNotEmpty);
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.text('Continue: Ch. 3 · p. 1').evaluate().isNotEmpty,
+    );
+    final progress = await repository.getProgress(manga.id);
+    expect(progress!.chapterKey, 'archive:Volume 03.rar#Volume 03/Chapter 023');
+    expect(progress.chapter, 2);
+    expect(progress.page, 0);
+  });
+
   testWidgets('finishing the last chapter persists the completed status', (
     tester,
   ) async {

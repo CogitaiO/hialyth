@@ -42,20 +42,46 @@ void main() {
     );
   });
 
-  test('CBR RAR4 lists pages and extracts entries through libarchive', () async {
-    final path = '${temp.path}/chapter 1.cbr';
-    final bytes = buildRar4({
-      'page 10.jpg': [10],
-      'page 2.png': [2],
-      'text.txt': [9],
-    });
-    await File(path).writeAsBytes(bytes);
+  test(
+    'CBR RAR4 lists pages and extracts entries through libarchive',
+    () async {
+      final path = '${temp.path}/chapter 1.cbr';
+      final bytes = buildRar4({
+        'page 10.jpg': [10],
+        'page 2.png': [2],
+        'text.txt': [9],
+      });
+      await File(path).writeAsBytes(bytes);
 
-    final pages = await registry.listPages(path, cacheKey: 'cbr');
-    expect(pages, ['page 2.png', 'page 10.jpg']);
+      final pages = await registry.listPages(path, cacheKey: 'cbr');
+      expect(pages, ['page 2.png', 'page 10.jpg']);
+      expect(
+        await registry.readEntry(path, 'page 10.jpg', cacheKey: 'cbr'),
+        Uint8List.fromList([10]),
+      );
+    },
+  );
+
+  test('RAR archives are read directly without renaming to CBR', () async {
+    final path = '${temp.path}/Volume 03.rar';
+    await File(path).writeAsBytes(
+      buildRar4({
+        'Volume 03/Chapter 022/02.png': [22],
+        'Volume 03/Chapter 022/01.jpg': [21],
+      }),
+    );
+
+    expect(await registry.listPages(path, cacheKey: 'rar'), [
+      'Volume 03/Chapter 022/01.jpg',
+      'Volume 03/Chapter 022/02.png',
+    ]);
     expect(
-      await registry.readEntry(path, 'page 10.jpg', cacheKey: 'cbr'),
-      Uint8List.fromList([10]),
+      await registry.readEntry(
+        path,
+        'Volume 03/Chapter 022/02.png',
+        cacheKey: 'rar',
+      ),
+      Uint8List.fromList([22]),
     );
   });
 
@@ -96,7 +122,7 @@ void main() {
       ),
     );
 
-    final unknown = File('${temp.path}/chapter.rar')..writeAsStringSync('x');
+    final unknown = File('${temp.path}/chapter.zip')..writeAsStringSync('x');
     await expectLater(
       registry.listPages(unknown.path, cacheKey: 'bad'),
       throwsA(
@@ -109,7 +135,11 @@ void main() {
     );
 
     final missingEntry = File('${temp.path}/valid.cbz');
-    await missingEntry.writeAsBytes(buildCbz({'1.jpg': [1]}));
+    await missingEntry.writeAsBytes(
+      buildCbz({
+        '1.jpg': [1],
+      }),
+    );
     await expectLater(
       registry.readEntry(missingEntry.path, '2.jpg', cacheKey: 'cbz'),
       throwsA(isA<MangaArchiveException>()),

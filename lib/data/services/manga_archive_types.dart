@@ -36,16 +36,9 @@ abstract interface class MangaArchiveReader {
   });
 }
 
-const mangaImageExtensions = {
-  'jpg',
-  'jpeg',
-  'png',
-  'webp',
-  'gif',
-  'bmp',
-};
+const mangaImageExtensions = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'};
 
-const mangaArchiveExtensions = {'cbz', 'cbr'};
+const mangaArchiveExtensions = {'cbz', 'cbr', 'rar'};
 
 String normalizeArchivePath(String value) =>
     value.replaceAll('\\', '/').replaceAll(RegExp(r'^/+'), '');
