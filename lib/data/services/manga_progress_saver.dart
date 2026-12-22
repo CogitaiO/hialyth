@@ -3,17 +3,24 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 typedef MangaProgressWriter =
-    Future<void> Function(int mangaId, int chapter, int page);
+    Future<void> Function(
+      int mangaId,
+      String chapterKey,
+      int chapter,
+      int page,
+    );
 
 class _PendingProgress {
   const _PendingProgress({
     required this.mangaId,
+    required this.chapterKey,
     required this.chapter,
     required this.page,
     required this.sequence,
   });
 
   final int mangaId;
+  final String chapterKey;
   final int chapter;
   final int page;
   final int sequence;
@@ -67,12 +74,13 @@ class MangaProgressSaver {
   bool get _isCurrentSession =>
       _mangaId != null && _activeSessions[_mangaId] == _sessionToken;
 
-  void schedule(int chapter, int page) {
+  void schedule(String chapterKey, int chapter, int page) {
     final mangaId = _mangaId;
     if (mangaId == null || _disposed || !_isCurrentSession) return;
     _sequence++;
     _pending = _PendingProgress(
       mangaId: mangaId,
+      chapterKey: chapterKey,
       chapter: chapter,
       page: page,
       sequence: _sequence,
@@ -100,16 +108,23 @@ class MangaProgressSaver {
     }
     _pending = null;
     final token = _sessionToken;
-    _chain = _chain.then((_) async {
-      if (_activeSessions[pending.mangaId] != token) return;
-      if (pending.sequence <= _writtenSequence) return;
-      await writer(pending.mangaId, pending.chapter, pending.page);
-      if (pending.sequence > _writtenSequence) {
-        _writtenSequence = pending.sequence;
-      }
-    }).catchError((_) {
-      // Reading must stay resilient; the next change or exit retries saving.
-    });
+    _chain = _chain
+        .then((_) async {
+          if (_activeSessions[pending.mangaId] != token) return;
+          if (pending.sequence <= _writtenSequence) return;
+          await writer(
+            pending.mangaId,
+            pending.chapterKey,
+            pending.chapter,
+            pending.page,
+          );
+          if (pending.sequence > _writtenSequence) {
+            _writtenSequence = pending.sequence;
+          }
+        })
+        .catchError((_) {
+          // Reading must stay resilient; the next change or exit retries saving.
+        });
     return _chain;
   }
 

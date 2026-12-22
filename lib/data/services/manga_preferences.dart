@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../repositories/manga_repository.dart';
@@ -19,7 +21,8 @@ class MangaPreferences {
 
   String? readMediaMode() => prefs.getString(mediaModeKey);
 
-  Future<bool> writeMediaMode(String mode) => prefs.setString(mediaModeKey, mode);
+  Future<bool> writeMediaMode(String mode) =>
+      prefs.setString(mediaModeKey, mode);
 
   String? readReaderMode() => prefs.getString(readerModeKey);
 
@@ -40,6 +43,25 @@ class MangaPreferences {
   MangaProgress? readProgress(int mangaId) {
     final raw = prefs.getString(progressKey(mangaId));
     if (raw == null) return null;
+    if (raw.startsWith('{')) {
+      try {
+        final data = jsonDecode(raw);
+        if (data is! Map) return null;
+        final page = (data['page'] as num?)?.toInt();
+        final chapter = (data['chapter'] as num?)?.toInt() ?? 0;
+        if (page == null || page < 0) return null;
+        return MangaProgress(
+          chapterKey: (data['chapterKey'] as String?) ?? '',
+          chapter: chapter < 0 ? 0 : chapter,
+          page: page,
+          completed: data['completed'] == true,
+          unresolved: data['unresolved'] == true,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+    // Legacy format: "<chapterIndex>:<page>".
     final parts = raw.split(':');
     if (parts.length != 2) return null;
     final chapter = int.tryParse(parts[0]);
@@ -50,6 +72,24 @@ class MangaPreferences {
     return MangaProgress(chapter: chapter, page: page);
   }
 
-  Future<bool> writeProgress(int mangaId, int chapter, int page) => prefs
-      .setString(progressKey(mangaId), '$chapter:$page');
+  Future<bool> writeProgress(int mangaId, MangaProgress progress) {
+    if (progress.chapterKey.isEmpty &&
+        !progress.completed &&
+        !progress.unresolved) {
+      return prefs.setString(
+        progressKey(mangaId),
+        '${progress.chapter}:${progress.page}',
+      );
+    }
+    return prefs.setString(
+      progressKey(mangaId),
+      jsonEncode({
+        'chapterKey': progress.chapterKey,
+        'chapter': progress.chapter,
+        'page': progress.page,
+        'completed': progress.completed,
+        'unresolved': progress.unresolved,
+      }),
+    );
+  }
 }

@@ -11,6 +11,7 @@ Future<int?> showMangaChapterSheet(
   BuildContext context,
   Manga manga, {
   int? currentChapter,
+  String? notice,
 }) {
   return showModalBottomSheet<int>(
     context: context,
@@ -53,6 +54,32 @@ Future<int?> showMangaChapterSheet(
                   ],
                 ),
               ),
+              if (notice != null && notice.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: tokens.container,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        notice,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Flexible(
                 child: ListView.builder(
                   shrinkWrap: true,

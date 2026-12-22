@@ -330,5 +330,10 @@
     "placeholders": {
       "page": { "type": "int" }
     }
-  }
+  },
+  "mangaNextChapter": "Next chapter",
+  "mangaFinishManga": "Finish",
+  "mangaProgressUnavailable": "Position unavailable",
+  "mangaProgressUnavailableBody": "The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.",
+  "mangaChapterNoticeClose": "Got it"
 }
