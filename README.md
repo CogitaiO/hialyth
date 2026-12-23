@@ -107,7 +107,7 @@ Hialyth is in active early development. Android is the primary target; Windows a
 | Windows | Desktop code remains, active development deferred |
 | Linux | Desktop code remains, active development deferred |
 
-See [ROADMAP.md](ROADMAP.md) for current work and [docs/android-releases.md](docs/android-releases.md) for release signing and publishing.
+See [ROADMAP.md](ROADMAP.md) for current work.
 
 ## Build from source
 
@@ -122,7 +122,7 @@ flutter test
 flutter build apk --debug
 ```
 
-The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Release builds require the project's persistent signing key; debug signing is not substituted for release signing. See [docs/android-releases.md](docs/android-releases.md) for the release workflow and secrets.
+The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Release builds require the project's persistent signing key; debug signing is not substituted for release signing.
 
 After changing `lib/domain/anime.dart`, regenerate the Isar model:
 
@@ -142,9 +142,7 @@ dart run build_runner build --delete-conflicting-outputs
 ## Documentation
 
 - [Roadmap](ROADMAP.md)
-- [Android releases and signing](docs/android-releases.md)
 - [Design system](docs/design/design-system.md)
-- [Repository map](docs/repository-map.md)
 - [Showcase mode](docs/showcase.md)
 
 Some documents are maintained in Russian; the code, commit history, and this README are the source of truth for the current implementation.

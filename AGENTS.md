@@ -11,9 +11,7 @@ Flutter media player for managing and watching anime. Android is the current dev
 [`ROADMAP.md`](ROADMAP.md) governs the Android-first work queue. Before implementation, start with its first ready milestone unless the user assigns another. Make routine choices within that milestone; get approval before changing agreed behavior, scope, or order. Record code/plan discrepancies and continue independent work within scope while the affected decision is pending. Mark a milestone complete only after its acceptance checks pass, and record how they were verified.
 
 For UI work, follow the [Hialyth design system](docs/design/design-system.md)
-and the tokens in `lib/theme/`. Use the [Namida design guide](docs/design/namida-spec.md)
-for visual comparisons and the [reference audit](docs/design/reference-audit.md)
-for behavior and verification. The roadmap determines which changes are in scope.
+and the tokens in `lib/theme/`. The roadmap determines which changes are in scope.
 
 ## Git Workflow
 
