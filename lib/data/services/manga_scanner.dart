@@ -5,8 +5,12 @@ import 'dart:typed_data';
 import '../../domain/manga.dart';
 import '../repositories/manga_repository.dart';
 import 'manga_archive_reader.dart';
+import 'manga_content_hash.dart';
 import 'manga_cover_cache.dart';
 import 'manga_documents.dart';
+import 'manga_duplicates.dart';
+import 'manga_fingerprints.dart';
+import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
 
 class MangaScanException implements Exception {
@@ -38,11 +42,15 @@ class MangaScanResult {
     required this.mangas,
     this.warnings = const [],
     this.failures = const [],
+    this.hashMismatches = const {},
+    this.decisionMigrations = const {},
   });
 
   final List<Manga> mangas;
   final List<String> warnings;
   final List<MangaScanFailure> failures;
+  final Set<String> hashMismatches;
+  final Map<String, String> decisionMigrations;
 
   Set<String> get failedLocations => {
     for (final failure in failures) failure.location,
@@ -54,19 +62,28 @@ class MangaScanner {
     required MangaCoverCache coverCache,
     MangaSourceAccess Function(String root)? sourceAccessFactory,
     bool background = true,
+    MangaScanOptions scanOptions = const MangaScanOptions(),
   }) : _coverCache = coverCache,
        _sourceAccessFactory = sourceAccessFactory,
-       _background = background;
+       _background = background,
+       _scanOptions = scanOptions;
 
   final MangaCoverCache _coverCache;
   final MangaSourceAccess Function(String root)? _sourceAccessFactory;
   final bool _background;
+  final MangaScanOptions _scanOptions;
 
   static String sourceKeyFor(String rootPath, String relativePath) =>
       '$rootPath::${relativePath.isEmpty ? '.' : relativePath}';
 
-  Future<MangaScanResult> scan(String root) async {
+  Future<MangaScanResult> scan(
+    String root, {
+    MangaScanOptions? options,
+    List<Manga>? cachedLibrary,
+  }) async {
     final normalizedRoot = MangaRepository.normalizeRoot(root);
+    final effectiveOptions = options ?? _scanOptions;
+    final cached = cachedLibrary ?? const <Manga>[];
     final source =
         _sourceAccessFactory?.call(normalizedRoot) ??
         (MangaDocuments.isDocumentUri(normalizedRoot)
@@ -76,27 +93,40 @@ class MangaScanner {
         _sourceAccessFactory == null &&
         source.isLocalLocation(normalizedRoot)) {
       final coverDirectory = _coverCache.directory.path;
-      return Isolate.run(
-        () => _scanLocalRootInIsolate((normalizedRoot, coverDirectory)),
-      );
+      final done = await Isolate.run(() async {
+        final metrics = MangaScanMetrics();
+        final result = await runWithMangaScanMetrics(
+          metrics,
+          () => _scanLocalRootInIsolate((
+            normalizedRoot,
+            coverDirectory,
+            effectiveOptions,
+            cached,
+          )),
+        );
+        return (result, metrics.toTransferable());
+      });
+      MangaScanMetrics.current?.mergeTransferable(done.$2);
+      return done.$1;
     }
-    return _scanInternal(normalizedRoot, source);
+    return _scanInternal(normalizedRoot, source, effectiveOptions, cached);
   }
 
   Future<MangaScanResult> _scanInternal(
     String normalizedRoot,
-    MangaSourceAccess source,
-  ) async {
+    MangaSourceAccess source, [
+    MangaScanOptions options = const MangaScanOptions(),
+    List<Manga> cachedLibrary = const <Manga>[],
+  ]) async {
     final warnings = <String>[];
     final failures = <MangaScanFailure>[];
     try {
-      final rootNode = await _loadTree(
-        normalizedRoot,
-        source,
-        warnings,
-        failures,
+      final rootNode = await measureMangaScanStage(
+        MangaScanStage.scanTree,
+        () => _loadTree(normalizedRoot, source, warnings, failures),
       );
       final archives = MangaArchiveRegistry(source);
+      final cache = _ScanChapterCache(cachedLibrary);
       final mangas = <Manga>[];
 
       final subfolders = _sorted(
@@ -117,6 +147,7 @@ class MangaScanner {
           includeSubfolders: true,
           source: source,
           archives: archives,
+          cache: cache,
           warnings: warnings,
           failures: failures,
         );
@@ -131,6 +162,7 @@ class MangaScanner {
             includeSubfolders: true,
             source: source,
             archives: archives,
+            cache: cache,
             warnings: warnings,
             failures: failures,
           );
@@ -149,6 +181,7 @@ class MangaScanner {
             includeSubfolders: !hasSubfolderManga,
             source: source,
             archives: archives,
+            cache: cache,
             warnings: warnings,
             failures: failures,
           );
@@ -156,16 +189,28 @@ class MangaScanner {
         }
       }
 
-      mangas.sort((a, b) {
+      final contentHasher = MangaContentHashService(
+        source: source,
+        archives: archives,
+      );
+      final resolution = await resolveMangaDuplicatesAsync(
+        mangas,
+        options,
+        hashChapter: contentHasher.hashChapter,
+      );
+      final resolved = resolution.mangas;
+      resolved.sort((a, b) {
         final byTitle = compareMangaNames(a.title, b.title);
         return byTitle != 0
             ? byTitle
             : compareMangaNames(a.sourceKey, b.sourceKey);
       });
       return MangaScanResult(
-        mangas: mangas,
+        mangas: resolved,
         warnings: warnings,
         failures: failures,
+        hashMismatches: resolution.newMismatches,
+        decisionMigrations: resolution.decisionMigrations,
       );
     } on MangaScanException {
       rethrow;
@@ -253,10 +298,14 @@ class MangaScanner {
       } else if (entity is File) {
         if (!isMangaImageName(name) && !isMangaArchiveName(name)) continue;
         int? size;
+        int? lastModified;
         try {
-          size = entity.statSync().size;
+          final stat = entity.statSync();
+          size = stat.size;
+          lastModified = stat.modified.millisecondsSinceEpoch;
         } catch (_) {
           size = null;
+          lastModified = null;
         }
         parent.children.add(
           _Node(
@@ -265,6 +314,7 @@ class MangaScanner {
             isDirectory: false,
             location: entity.path,
             size: size,
+            lastModified: lastModified,
           ),
         );
       }
@@ -339,6 +389,7 @@ class MangaScanner {
           isDirectory: false,
           location: entry.uri,
           size: entry.size,
+          lastModified: entry.lastModified,
         );
         parent.children.add(node);
         nodes[relative] = node;
@@ -365,6 +416,7 @@ class MangaScanner {
     required bool includeSubfolders,
     required MangaSourceAccess source,
     required MangaArchiveRegistry archives,
+    required _ScanChapterCache cache,
     required List<String> warnings,
     required List<MangaScanFailure> failures,
   }) async {
@@ -389,9 +441,10 @@ class MangaScanner {
           isArchive: false,
           stableKey:
               'root-images:${node.relativePath.isEmpty ? '.' : node.relativePath}',
+          sourceStamp: _folderStamp(rootImages),
           pages: [
             for (final image in rootImages)
-              MangaPage.image(source: image.location!),
+              MangaPage.image(source: image.location!, size: image.size),
           ],
         ),
       );
@@ -410,10 +463,27 @@ class MangaScanner {
     for (final archive in archiveNodes) {
       final location = archive.location;
       if (location == null) continue;
+      final sourceStamp = mangaArchiveSourceStamp(
+        size: archive.size,
+        lastModified: archive.lastModified,
+      );
+      final cachedCandidates = _cachedArchiveCandidates(
+        cache,
+        archive,
+        location,
+        sourceStamp,
+      );
+      if (cachedCandidates != null) {
+        candidates.addAll(cachedCandidates);
+        continue;
+      }
       try {
-        final entries = await archives.listPages(
-          location,
-          cacheKey: mangaStableHash('archive:$location'),
+        final entries = await measureMangaScanStage(
+          MangaScanStage.listPages,
+          () => archives.listEntries(
+            location,
+            cacheKey: mangaStableHash('archive:$location'),
+          ),
         );
         if (entries.isEmpty) {
           warnings.add('No images found in archive "${archive.name}"');
@@ -423,6 +493,7 @@ class MangaScanner {
           archive: archive,
           location: location,
           entries: entries,
+          sourceStamp: sourceStamp,
           candidates: candidates,
         );
       } on MangaArchiveException catch (error) {
@@ -470,9 +541,10 @@ class MangaScanner {
             source: folder.location ?? folder.relativePath,
             isArchive: false,
             stableKey: 'folder:${folder.relativePath}',
+            sourceStamp: _folderStamp(images),
             pages: [
               for (final image in images)
-                MangaPage.image(source: image.location!),
+                MangaPage.image(source: image.location!, size: image.size),
             ],
           ),
         );
@@ -491,22 +563,31 @@ class MangaScanner {
 
     final title = node.name;
     final sourceKey = sourceKeyFor(rootPath, relativePath);
+    final chapters = <MangaChapter>[];
+    for (final candidate in candidates) {
+      final chapter = MangaChapter.from(
+        title: candidate.title,
+        source: candidate.source,
+        isArchive: candidate.isArchive,
+        stableKey: candidate.stableKey,
+        pages: candidate.pages,
+      );
+      chapter.sourceStamp = candidate.sourceStamp;
+      applyMangaChapterFingerprints(chapter);
+      if (candidate.cachedContentHash != null) {
+        chapter.contentHash = candidate.cachedContentHash!;
+      } else {
+        _applyCachedChapterContentHash(chapter, cache, candidate);
+      }
+      chapters.add(chapter);
+    }
     final manga = Manga()
       ..sourceKey = sourceKey
       ..title = title
       ..rootPath = rootPath
       ..relativePath = relativePath
       ..folderPath = node.location
-      ..chapters = [
-        for (final candidate in candidates)
-          MangaChapter.from(
-            title: candidate.title,
-            source: candidate.source,
-            isArchive: candidate.isArchive,
-            stableKey: candidate.stableKey,
-            pages: candidate.pages,
-          ),
-      ];
+      ..chapters = chapters;
 
     await _cacheCover(
       manga,
@@ -518,15 +599,108 @@ class MangaScanner {
     return manga;
   }
 
+  String? _folderStamp(Iterable<_Node> files) => mangaFolderSourceStamp([
+    for (final file in files)
+      (
+        path: file.relativePath,
+        size: file.size,
+        lastModified: file.lastModified,
+      ),
+  ]);
+
+  List<_ChapterCandidate>? _cachedArchiveCandidates(
+    _ScanChapterCache cache,
+    _Node archive,
+    String location,
+    String? sourceStamp,
+  ) {
+    if (sourceStamp == null) return null;
+    final cached = cache.archiveChapters(location);
+    if (cached == null || cached.isEmpty) return null;
+    final archiveTitle = _stripExtension(archive.name);
+    final result = <_ChapterCandidate>[];
+    for (final chapter in cached) {
+      if (chapter.sourceStamp != sourceStamp) return null;
+      if (chapter.sizeSignature == null) return null;
+      if (chapter.pages.isEmpty) return null;
+      for (final page in chapter.pages) {
+        if (!page.isArchiveEntry ||
+            page.source != location ||
+            page.size == null) {
+          return null;
+        }
+      }
+      final suffix = chapter.stableKey.contains('#')
+          ? chapter.stableKey.substring(chapter.stableKey.indexOf('#') + 1)
+          : '';
+      result.add(
+        _ChapterCandidate(
+          title: chapter.title,
+          source: location,
+          isArchive: true,
+          stableKey: chapter.stableKey,
+          sortVolume: archiveTitle,
+          sortChapter: suffix == '__root__' ? '\u{10FFFF}' : suffix,
+          sourceStamp: sourceStamp,
+          pages: [
+            for (final page in chapter.pages)
+              MangaPage.archive(
+                source: location,
+                entry: page.archiveEntry!,
+                size: page.size,
+                crc32: page.crc32,
+              )..contentHash = page.contentHash,
+          ],
+          cachedContentHash: chapter.contentHash,
+        ),
+      );
+    }
+    return result;
+  }
+
+  void _applyCachedChapterContentHash(
+    MangaChapter chapter,
+    _ScanChapterCache cache,
+    _ChapterCandidate candidate,
+  ) {
+    if (candidate.isArchive) return;
+    final cached = cache.folderChapter(
+      candidate.source,
+      candidate.stableKey,
+      candidate.sourceStamp,
+    );
+    if (cached == null || cached.contentHash.isEmpty) return;
+    if (cached.pages.length != chapter.pages.length) return;
+    for (var i = 0; i < chapter.pages.length; i++) {
+      final a = chapter.pages[i];
+      final b = cached.pages[i];
+      if (a.source != b.source ||
+          a.archiveEntry != b.archiveEntry ||
+          a.size != b.size ||
+          a.crc32 != b.crc32) {
+        return;
+      }
+    }
+    chapter.contentHash = cached.contentHash;
+    for (var i = 0; i < chapter.pages.length; i++) {
+      chapter.pages[i].contentHash = cached.pages[i].contentHash;
+    }
+  }
+
   void _appendArchiveChapters({
     required _Node archive,
     required String location,
-    required List<String> entries,
+    required List<MangaArchiveEntry> entries,
+    required String? sourceStamp,
     required List<_ChapterCandidate> candidates,
   }) {
     final archiveTitle = _stripExtension(archive.name);
+    final entryByName = {
+      for (final entry in entries) normalizeArchivePath(entry.name): entry,
+    };
     final groups = _groupDetectedItems([
-      for (final entry in entries) _DetectedItem(path: entry, entry: entry),
+      for (final entry in entries)
+        _DetectedItem(path: entry.name, entry: entry.name),
     ], archiveTitle);
     final multipleGroups = groups.length > 1;
     for (final group in groups) {
@@ -547,13 +721,28 @@ class MangaScanner {
           stableKey: stableKey,
           sortVolume: archiveTitle,
           sortChapter: sortChapter,
+          sourceStamp: sourceStamp,
           pages: [
             for (final item in group.items)
-              MangaPage.archive(source: location, entry: item.entry!),
+              _archivePage(location, item.entry!, entryByName),
           ],
         ),
       );
     }
+  }
+
+  MangaPage _archivePage(
+    String location,
+    String entry,
+    Map<String, MangaArchiveEntry> entryByName,
+  ) {
+    final metadata = entryByName[normalizeArchivePath(entry)];
+    return MangaPage.archive(
+      source: location,
+      entry: entry,
+      size: metadata?.size,
+      crc32: metadata?.crc32,
+    );
   }
 
   void _appendFolderVolumeChapters({
@@ -583,6 +772,10 @@ class MangaScanner {
       final sortChapter = group.isChaptered
           ? group.folderPath
           : (multipleGroups ? '\u{10FFFF}' : '');
+      final groupNodes = [
+        for (final item in group.items)
+          if (item.node != null) item.node!,
+      ];
       candidates.add(
         _ChapterCandidate(
           title: group.isChaptered ? group.label : folder.name,
@@ -591,9 +784,13 @@ class MangaScanner {
           stableKey: stableKey,
           sortVolume: folder.name,
           sortChapter: sortChapter,
+          sourceStamp: _folderStamp(groupNodes),
           pages: [
             for (final item in group.items)
-              MangaPage.image(source: item.node!.location!),
+              MangaPage.image(
+                source: item.node!.location!,
+                size: item.node!.size,
+              ),
           ],
         ),
       );
@@ -813,6 +1010,7 @@ class _Node {
     required this.isDirectory,
     this.location,
     this.size,
+    this.lastModified,
   });
 
   String name;
@@ -820,17 +1018,75 @@ class _Node {
   bool isDirectory;
   String? location;
   int? size;
+  int? lastModified;
   final List<_Node> children = [];
 }
 
 Future<MangaScanResult> _scanLocalRootInIsolate(
-  (String root, String coverDirectory) request,
+  (
+    String root,
+    String coverDirectory,
+    MangaScanOptions options,
+    List<Manga> cached,
+  )
+  request,
 ) async {
   final scanner = MangaScanner(
     coverCache: MangaCoverCache(Directory(request.$2)),
     background: false,
+    scanOptions: request.$3,
   );
-  return scanner._scanInternal(request.$1, const LocalMangaSourceAccess());
+  return scanner._scanInternal(
+    request.$1,
+    const LocalMangaSourceAccess(),
+    request.$3,
+    request.$4,
+  );
+}
+
+class _ScanChapterCache {
+  _ScanChapterCache(List<Manga> mangas) {
+    for (final manga in mangas) {
+      for (final chapter in manga.chapters) {
+        if (chapter.isArchive && chapter.source.isNotEmpty) {
+          _archiveChapters.putIfAbsent(chapter.source, () => []).add(chapter);
+        } else if (chapter.stableKey.isNotEmpty) {
+          final key = _folderKey(chapter.source, chapter.stableKey);
+          _folderChapters.putIfAbsent(key, () => []).add(chapter);
+        }
+      }
+    }
+  }
+
+  final Map<String, List<MangaChapter>> _archiveChapters = {};
+  final Map<String, List<MangaChapter>> _folderChapters = {};
+
+  static String _folderKey(String source, String stableKey) =>
+      '$source::$stableKey';
+
+  List<MangaChapter>? archiveChapters(String location) =>
+      _archiveChapters[location];
+
+  MangaChapter? folderChapter(
+    String source,
+    String stableKey,
+    String? sourceStamp,
+  ) {
+    if (sourceStamp == null) return null;
+    final candidates = _folderChapters[_folderKey(source, stableKey)];
+    if (candidates == null || candidates.length != 1) return null;
+    final chapter = candidates.single;
+    if (chapter.sourceStamp == null || chapter.sourceStamp != sourceStamp) {
+      return null;
+    }
+    if (chapter.sizeSignature == null) return null;
+    if (chapter.isAssembled ||
+        chapter.mergedSourceKeys.length > 1 ||
+        chapter.pages.any((page) => page.alternatives.isNotEmpty)) {
+      return null;
+    }
+    return chapter;
+  }
 }
 
 class _ChapterCandidate {
@@ -842,6 +1098,8 @@ class _ChapterCandidate {
     required this.pages,
     this.sortVolume,
     this.sortChapter = '',
+    this.sourceStamp,
+    this.cachedContentHash,
   });
 
   final String title;
@@ -851,6 +1109,8 @@ class _ChapterCandidate {
   final String? sortVolume;
   final String sortChapter;
   final List<MangaPage> pages;
+  final String? sourceStamp;
+  final String? cachedContentHash;
 
   String get orderVolume => sortVolume ?? title;
 }

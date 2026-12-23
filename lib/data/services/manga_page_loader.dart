@@ -34,11 +34,21 @@ class MangaPageLoader {
   int _generation = 0;
   bool _disposed = false;
   List<String> _pinnedKeys = const [];
+  int _prefetchToken = 0;
+  int _nextChapterToken = 0;
+  String? _nextChapterKey;
+  Uint8List? _nextChapterBytes;
+  String? _nextChapterLoadingKey;
 
   int get cachedBytes => _cachedBytes;
   int get cachedEntries => _cache.length;
   int get generation => _generation;
   bool get isDisposed => _disposed;
+  int get nextChapterCachedBytes => _nextChapterBytes?.length ?? 0;
+
+  /// Synchronously returns cached bytes for a page, used to avoid placeholder
+  /// flicker on prefetched or prevalidated pages.
+  Uint8List? peek(MangaPage page) => _cache[_cacheKey(page)];
 
   String _cacheKey(MangaPage page) =>
       page.isArchiveEntry ? '${page.source}#${page.archiveEntry}' : page.source;
@@ -73,19 +83,46 @@ class MangaPageLoader {
     return future;
   }
 
-  Future<Uint8List> _load(MangaPage page) async {
-    final source = mangaSourceFor(page.source);
-    if (page.isArchiveEntry) {
+  Future<Uint8List> _loadVariant(MangaPageSource variant) {
+    final source = mangaSourceFor(variant.source);
+    if (variant.isArchiveEntry) {
       final registry = MangaArchiveRegistry(source, native: _native);
       return registry.readEntry(
-        page.source,
-        page.archiveEntry!,
-        cacheKey: mangaStableHash('archive:${page.source}'),
+        variant.source,
+        variant.archiveEntry!,
+        cacheKey: mangaStableHash('archive:${variant.source}'),
       );
     }
     return source.readBytes(
-      page.source,
-      cacheKey: mangaStableHash('image:${page.source}'),
+      variant.source,
+      cacheKey: mangaStableHash('image:${variant.source}'),
+    );
+  }
+
+  Future<Uint8List> _load(MangaPage page) async {
+    final variants = <MangaPageSource>[
+      MangaPageSource.from(
+        source: page.source,
+        archiveEntry: page.archiveEntry,
+      ),
+      ...page.alternatives,
+    ];
+    Object? lastError;
+    StackTrace? lastStack;
+    final seen = <String>{};
+    for (final variant in variants) {
+      final key = '${variant.source}#${variant.archiveEntry ?? ''}';
+      if (!seen.add(key)) continue;
+      try {
+        return await _loadVariant(variant);
+      } catch (error, stack) {
+        lastError = error;
+        lastStack = stack;
+      }
+    }
+    Error.throwWithStackTrace(
+      lastError ?? const MangaSourceException('No page source available'),
+      lastStack ?? StackTrace.current,
     );
   }
 
@@ -100,24 +137,116 @@ class MangaPageLoader {
       final removed = _cache.remove(oldest);
       if (removed != null) _cachedBytes -= removed.length;
     }
+    final nextBytes = _nextChapterBytes;
+    if (nextBytes != null && _cachedBytes + nextBytes.length > maxBytes) {
+      _nextChapterBytes = null;
+      _nextChapterKey = null;
+      _nextChapterToken++;
+    }
   }
 
   /// Drops bytes and stale in-flight results for the previous chapter.
   void clear() {
     _generation++;
+    _prefetchToken++;
+    _nextChapterToken++;
+    _nextChapterKey = null;
+    _nextChapterBytes = null;
+    _nextChapterLoadingKey = null;
     _cache.clear();
     _cachedBytes = 0;
     _inFlight.clear();
   }
 
+  /// Prefetches pages in the provided order (usually forward neighbors first)
+  /// without surfacing errors. A newer call or chapter change cancels the
+  /// remaining queue; the bounded LRU still enforces [maxBytes].
+  Future<void> prefetchPages(Iterable<MangaPage> pages) async {
+    if (_disposed) return;
+    final generation = _generation;
+    final token = ++_prefetchToken;
+    for (final page in pages) {
+      if (_disposed || generation != _generation || token != _prefetchToken) {
+        return;
+      }
+      final key = _cacheKey(page);
+      if (_cache.containsKey(key) || _inFlight.containsKey(key)) continue;
+      if (_cachedBytes >= maxBytes) return;
+      try {
+        // Warm the cache; errors stay silent so the reader's Retry remains the
+        // only error surface.
+        await load(page);
+      } catch (_) {
+        // Ignore prefetch failures.
+      }
+    }
+  }
+
+  /// Prefetches the first page of the next chapter into a small one-page
+  /// buffer that [beginChapter] promotes when that chapter is opened.
+  Future<void> prefetchNextChapter(MangaPage page) async {
+    if (_disposed) return;
+    final key = _cacheKey(page);
+    if (_cache.containsKey(key) ||
+        _nextChapterKey == key ||
+        _nextChapterLoadingKey == key) {
+      return;
+    }
+    final generation = _generation;
+    final token = ++_nextChapterToken;
+    _nextChapterLoadingKey = key;
+    try {
+      final bytes = await _load(page);
+      if (_disposed ||
+          generation != _generation ||
+          token != _nextChapterToken) {
+        return;
+      }
+      if (bytes.length > maxBytes || _cachedBytes + bytes.length > maxBytes) {
+        return;
+      }
+      _nextChapterKey = key;
+      _nextChapterBytes = bytes;
+    } catch (_) {
+      // Best effort; opening the chapter will load it normally.
+    } finally {
+      if (_nextChapterLoadingKey == key && token == _nextChapterToken) {
+        _nextChapterLoadingKey = null;
+      }
+    }
+  }
+
   /// Starts reading [pages]: old chapter bytes are discarded, SAF archive pins
-  /// are switched to the new chapter and the disk cache is trimmed.
+  /// are switched to the new chapter and the disk cache is trimmed. A
+  /// prefetched first page for the new chapter is promoted into the cache.
   Future<void> beginChapter(List<MangaPage> pages) async {
-    clear();
+    final preservedKey = _nextChapterKey;
+    final preservedBytes = _nextChapterBytes;
+    final pageKeys = {for (final page in pages) _cacheKey(page)};
+    _generation++;
+    _prefetchToken++;
+    _nextChapterToken++;
+    _nextChapterKey = null;
+    _nextChapterBytes = null;
+    _nextChapterLoadingKey = null;
+    _cache.clear();
+    _cachedBytes = 0;
+    _inFlight.clear();
+    if (preservedKey != null &&
+        preservedBytes != null &&
+        pageKeys.contains(preservedKey)) {
+      _store(preservedKey, preservedBytes);
+    }
     final keys = <String>{};
     for (final page in pages) {
       if (page.isArchiveEntry && MangaDocuments.isDocumentUri(page.source)) {
         keys.add(mangaStableHash('archive:${page.source}'));
+      }
+      for (final alternative in page.alternatives) {
+        if (alternative.isArchiveEntry &&
+            MangaDocuments.isDocumentUri(alternative.source)) {
+          keys.add(mangaStableHash('archive:${alternative.source}'));
+        }
       }
     }
     await _setPins(keys.toList(growable: false));
