@@ -56,6 +56,45 @@ class MangaArchiveRegistry {
     }
   }
 
+  Future<List<MangaArchiveEntry>> listEntries(
+    String archiveLocation, {
+    required String cacheKey,
+  }) async {
+    final reader = _requireReader(archiveLocation);
+    try {
+      return await reader.listEntries(archiveLocation, cacheKey: cacheKey);
+    } on MangaArchiveException {
+      rethrow;
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
+    }
+  }
+
+  Future<Map<String, String>> hashEntries(
+    String archiveLocation,
+    List<String> entries, {
+    required String cacheKey,
+  }) async {
+    final reader = _requireReader(archiveLocation);
+    try {
+      return await reader.hashEntries(
+        archiveLocation,
+        entries,
+        cacheKey: cacheKey,
+      );
+    } on MangaArchiveException {
+      rethrow;
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
+    }
+  }
+
   Future<Uint8List> readEntry(
     String archiveLocation,
     String entryName, {

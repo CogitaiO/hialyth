@@ -17,11 +17,16 @@ class MangaImagePage extends StatefulWidget {
     required this.loadBytes,
     required this.semanticLabel,
     this.onAspectRatio,
+    this.peekBytes,
   });
 
   final Future<Uint8List> Function() loadBytes;
   final String semanticLabel;
   final ValueChanged<double>? onAspectRatio;
+
+  /// Optional synchronous cache lookup used as [FutureBuilder.initialData] so
+  /// prefetched pages paint on the first frame without a loading placeholder.
+  final Uint8List? Function()? peekBytes;
 
   @override
   State<MangaImagePage> createState() => _MangaImagePageState();
@@ -29,12 +34,24 @@ class MangaImagePage extends StatefulWidget {
 
 class _MangaImagePageState extends State<MangaImagePage> {
   late Future<Uint8List> _future;
+  Uint8List? _initialData;
   int _attempt = 0;
 
   @override
   void initState() {
     super.initState();
+    _initialData = widget.peekBytes?.call();
     _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(MangaImagePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadBytes != widget.loadBytes &&
+        oldWidget.key != widget.key) {
+      _initialData = widget.peekBytes?.call();
+      _future = _load();
+    }
   }
 
   Future<Uint8List> _load() async {
@@ -52,6 +69,7 @@ class _MangaImagePageState extends State<MangaImagePage> {
   void _retry() {
     setState(() {
       _attempt++;
+      _initialData = null;
       _future = _load();
     });
   }
@@ -107,14 +125,23 @@ class _MangaImagePageState extends State<MangaImagePage> {
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List>(
       future: _future,
+      initialData: _initialData,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return _loadingView(context);
-        }
-        if (snapshot.hasError || !snapshot.hasData) {
+        if (snapshot.hasError &&
+            snapshot.connectionState == ConnectionState.done) {
           return _errorView(context);
         }
-        final bytes = snapshot.data!;
+        final bytes =
+            snapshot.data ??
+            (snapshot.connectionState == ConnectionState.done
+                ? null
+                : _initialData);
+        if (bytes == null) {
+          if (snapshot.connectionState == ConnectionState.done) {
+            return _errorView(context);
+          }
+          return _loadingView(context);
+        }
         final zoom = ReaderZoomScope.of(context);
         return Semantics(
           image: true,

@@ -40,6 +40,15 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
   Future<List<String>> listPages(
     String archiveLocation, {
     required String cacheKey,
+  }) async => [
+    for (final entry in await listEntries(archiveLocation, cacheKey: cacheKey))
+      entry.name,
+  ];
+
+  @override
+  Future<List<MangaArchiveEntry>> listEntries(
+    String archiveLocation, {
+    required String cacheKey,
   }) async {
     final path = await _filePath(archiveLocation, cacheKey);
     try {
@@ -48,7 +57,11 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
       }
       final bytes = await _bytes(archiveLocation, cacheKey);
       final archive = await MangaZipArchive.openBytes(bytes);
-      return archive.listImagePages();
+      try {
+        return archive.listImageEntries();
+      } finally {
+        await archive.close();
+      }
     } on MangaArchiveException {
       rethrow;
     } on MangaZipException catch (error) {
@@ -101,12 +114,72 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
       );
     }
   }
+
+  @override
+  Future<Map<String, String>> hashEntries(
+    String archiveLocation,
+    List<String> entries, {
+    required String cacheKey,
+  }) async {
+    final path = await _filePath(archiveLocation, cacheKey);
+    try {
+      if (path != null) {
+        return await Isolate.run(
+          () => _hashCbzEntriesInIsolate((path, entries)),
+        );
+      }
+      final archiveBytes = await _bytes(archiveLocation, cacheKey);
+      final archive = await MangaZipArchive.openBytes(archiveBytes);
+      try {
+        return await _hashCbzArchive(archive, entries);
+      } finally {
+        await archive.close();
+      }
+    } on MangaArchiveException {
+      rethrow;
+    } on MangaZipException catch (error) {
+      throw MangaArchiveException(
+        'Unable to read CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": ${error.message}',
+      );
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
+    }
+  }
 }
 
-Future<List<String>> _listCbzFileInIsolate(String path) async {
+Future<Map<String, String>> _hashCbzEntriesInIsolate(
+  (String, List<String>) request,
+) async {
+  final archive = await MangaZipArchive.openFile(request.$1);
+  try {
+    return await _hashCbzArchive(archive, request.$2);
+  } finally {
+    await archive.close();
+  }
+}
+
+Future<Map<String, String>> _hashCbzArchive(
+  MangaZipArchive archive,
+  List<String> entries,
+) async {
+  final result = <String, String>{};
+  for (final entry in entries) {
+    final normalized = normalizeArchivePath(entry);
+    if (result.containsKey(normalized)) continue;
+    final bytes = await archive.readEntry(normalized);
+    result[normalized] = mangaContentHash(bytes);
+  }
+  return result;
+}
+
+Future<List<MangaArchiveEntry>> _listCbzFileInIsolate(String path) async {
   final archive = await MangaZipArchive.openFile(path);
   try {
-    return archive.listImagePages();
+    return archive.listImageEntries();
   } finally {
     await archive.close();
   }

@@ -18,6 +18,7 @@ class MangaZipEntry {
     required this.name,
     required this.flags,
     required this.method,
+    required this.crc32,
     required this.compressedSize,
     required this.uncompressedSize,
     required this.localHeaderOffset,
@@ -26,6 +27,7 @@ class MangaZipEntry {
   final String name;
   final int flags;
   final int method;
+  final int crc32;
   final int compressedSize;
   final int uncompressedSize;
   final int localHeaderOffset;
@@ -106,6 +108,7 @@ class MangaZipArchive {
         _readU32(directory, pos) == 0x02014b50) {
       final flags = _readU16(directory, pos + 8);
       final method = _readU16(directory, pos + 10);
+      final crc32 = _readU32(directory, pos + 16);
       var compressedSize = _readU32(directory, pos + 20);
       var uncompressedSize = _readU32(directory, pos + 24);
       final nameLength = _readU16(directory, pos + 28);
@@ -154,6 +157,7 @@ class MangaZipArchive {
           name: normalized,
           flags: flags,
           method: method,
+          crc32: crc32,
           compressedSize: compressedSize,
           uncompressedSize: uncompressedSize,
           localHeaderOffset: localHeaderOffset,
@@ -184,6 +188,22 @@ class MangaZipArchive {
   }
 
   List<String> listImagePages() => sortedMangaImagePages(entries.keys);
+
+  List<MangaArchiveEntry> listImageEntries() {
+    final result = <MangaArchiveEntry>[];
+    for (final name in sortedMangaImagePages(entries.keys)) {
+      final entry = entries[name];
+      if (entry == null) continue;
+      result.add(
+        MangaArchiveEntry(
+          name: name,
+          size: entry.uncompressedSize,
+          crc32: entry.crc32,
+        ),
+      );
+    }
+    return result;
+  }
 
   Future<Uint8List> readEntry(String entryName) async {
     final target = normalizeArchivePath(entryName);
