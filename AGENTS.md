@@ -10,6 +10,9 @@ Flutter media player for managing and watching anime. Android is the current dev
 
 [`ROADMAP.md`](ROADMAP.md) governs the Android-first work queue. Before implementation, start with its first ready milestone unless the user assigns another. Make routine choices within that milestone; get approval before changing agreed behavior, scope, or order. Record code/plan discrepancies and continue independent work within scope while the affected decision is pending. Mark a milestone complete only after its acceptance checks pass, and record how they were verified.
 
+For UI work, use the visual tokens and conventions in `lib/theme/`. The roadmap
+determines which changes are in scope.
+
 ## Git Workflow
 
 - Create a new branch for each reasonably significant, distinct task; use judgment for minor work.
@@ -26,7 +29,21 @@ Flutter media player for managing and watching anime. Android is the current dev
 - **Format**: `dart format lib/`
 - **Launcher Icons**: `dart run flutter_launcher_icons`
 - **Run**: `flutter run -d <platform>` (`windows`, `linux`)
-- **Tests**: Run the unit suite with `flutter test`; parser and anime model getter tests live in `test/`.
+- **Tests**: See [Testing](#testing) below; parser and anime model getter tests live in `test/`.
+
+## Testing
+
+Run targeted tests by default instead of the full suite after every edit:
+
+- **Affected file / test**: `flutter test --no-pub test/manga_scanner_test.dart`
+  or filter by name: `flutter test --no-pub test/manga_reader_test.dart --plain-name "LTR taps"`.
+  Pass several paths for related files; add `--fail-fast` while debugging.
+- **Fast contour** (excludes `slow`-tagged widget/golden suites):
+  `flutter test --no-pub --exclude-tags slow`
+- **Full suite** (before merge / in CI): `flutter test --no-pub`, optionally
+  with `-j 4` to `-j 6` on a local machine.
+- Tag a test file with `@Tags(['slow'])` (declared in `dart_test.yaml`) only
+  for heavy widget/golden suites; new tests default to the fast contour.
 
 ## Architecture & Key Components
 

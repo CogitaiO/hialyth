@@ -1629,6 +1629,594 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scan cancelled. Already imported files are kept.'**
   String get libraryScanCancelled;
+
+  /// No description provided for @readerPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga reader preview'**
+  String get readerPreviewTitle;
+
+  /// No description provided for @readerPreviewDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Try reading modes and gestures on test pages.'**
+  String get readerPreviewDescription;
+
+  /// No description provided for @readerReadingMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading mode'**
+  String get readerReadingMode;
+
+  /// No description provided for @readerModeRtl.
+  ///
+  /// In en, this message translates to:
+  /// **'Right to left (manga)'**
+  String get readerModeRtl;
+
+  /// No description provided for @readerModeLtr.
+  ///
+  /// In en, this message translates to:
+  /// **'Left to right'**
+  String get readerModeLtr;
+
+  /// No description provided for @readerModeVertical.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical pages'**
+  String get readerModeVertical;
+
+  /// No description provided for @readerModeStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Webtoon'**
+  String get readerModeStrip;
+
+  /// No description provided for @readerModeStripGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'Webtoon with gaps'**
+  String get readerModeStripGaps;
+
+  /// No description provided for @readerGoToPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to page'**
+  String get readerGoToPage;
+
+  /// No description provided for @readerNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get readerNextPage;
+
+  /// No description provided for @readerPreviousPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get readerPreviousPage;
+
+  /// No description provided for @readerSamplePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Test page {page}'**
+  String readerSamplePage(int page);
+
+  /// No description provided for @readerPageOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{page} / {total}'**
+  String readerPageOf(int page, int total);
+
+  /// No description provided for @libraryMediaSwitchLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch library media'**
+  String get libraryMediaSwitchLabel;
+
+  /// No description provided for @libraryMediaAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime'**
+  String get libraryMediaAnime;
+
+  /// No description provided for @libraryMediaManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga'**
+  String get libraryMediaManga;
+
+  /// No description provided for @mangaLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga library'**
+  String get mangaLibraryTitle;
+
+  /// No description provided for @mangaEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your manga library is empty'**
+  String get mangaEmptyTitle;
+
+  /// No description provided for @mangaEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.'**
+  String get mangaEmptyBody;
+
+  /// No description provided for @mangaAddFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manga folder'**
+  String get mangaAddFolder;
+
+  /// No description provided for @mangaFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga folders'**
+  String get mangaFolders;
+
+  /// No description provided for @mangaRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan manga'**
+  String get mangaRescan;
+
+  /// No description provided for @mangaRemoveFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove folder'**
+  String get mangaRemoveFolder;
+
+  /// No description provided for @mangaRemoveFolderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga folder?'**
+  String get mangaRemoveFolderTitle;
+
+  /// No description provided for @mangaRemoveFolderBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned manga from this folder will be removed from Hialyth. Files on disk are not deleted.'**
+  String get mangaRemoveFolderBody;
+
+  /// No description provided for @mangaScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning manga...'**
+  String get mangaScanning;
+
+  /// No description provided for @mangaScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to scan the manga folder. Check access and try again.'**
+  String get mangaScanFailed;
+
+  /// No description provided for @mangaFolderAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga folder added'**
+  String get mangaFolderAdded;
+
+  /// No description provided for @mangaNoMangaFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No manga found in this folder'**
+  String get mangaNoMangaFound;
+
+  /// No description provided for @mangaScanWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 warning during scan} other{{count} warnings during scan}}'**
+  String mangaScanWarnings(int count);
+
+  /// No description provided for @mangaContinueProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue: Ch. {chapter} · p. {page}'**
+  String mangaContinueProgress(int chapter, int page);
+
+  /// No description provided for @mangaNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not started'**
+  String get mangaNotStarted;
+
+  /// No description provided for @mangaChooseChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose chapter'**
+  String get mangaChooseChapter;
+
+  /// No description provided for @mangaChapterSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get mangaChapterSheetTitle;
+
+  /// No description provided for @mangaChapterPageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 page} other{{count} pages}}'**
+  String mangaChapterPageCount(int count);
+
+  /// No description provided for @mangaCoverSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover for {title}'**
+  String mangaCoverSemantics(String title);
+
+  /// No description provided for @mangaReaderImageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Page failed to load'**
+  String get mangaReaderImageError;
+
+  /// No description provided for @mangaReaderLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading page...'**
+  String get mangaReaderLoading;
+
+  /// No description provided for @mangaReaderRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get mangaReaderRetry;
+
+  /// No description provided for @mangaReaderPageSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page}'**
+  String mangaReaderPageSemantics(int page);
+
+  /// No description provided for @mangaNextChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Next chapter'**
+  String get mangaNextChapter;
+
+  /// No description provided for @mangaFinishManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get mangaFinishManga;
+
+  /// No description provided for @mangaProgressUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Position unavailable'**
+  String get mangaProgressUnavailable;
+
+  /// No description provided for @mangaProgressUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.'**
+  String get mangaProgressUnavailableBody;
+
+  /// No description provided for @mangaChapterNoticeClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get mangaChapterNoticeClose;
+
+  /// No description provided for @settingsMangaIndexing.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing'**
+  String get settingsMangaIndexing;
+
+  /// No description provided for @settingsMangaIndexingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga auto-merge duplicates and ignored titles'**
+  String get settingsMangaIndexingDescription;
+
+  /// No description provided for @mangaAutoMergeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-merge duplicate manga'**
+  String get mangaAutoMergeTitle;
+
+  /// No description provided for @mangaAutoMergeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Combine identical chapters or volumes into one assembled unit. Off by default.'**
+  String get mangaAutoMergeDescription;
+
+  /// No description provided for @mangaIgnoredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignored items'**
+  String get mangaIgnoredTitle;
+
+  /// No description provided for @mangaIgnoredEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No ignored manga or chapters.'**
+  String get mangaIgnoredEmpty;
+
+  /// No description provided for @mangaIgnoredSeriesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Series'**
+  String get mangaIgnoredSeriesLabel;
+
+  /// No description provided for @mangaIgnoredChapterLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter / volume'**
+  String get mangaIgnoredChapterLabel;
+
+  /// No description provided for @mangaIgnoredNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignored items are skipped on rescans. Files on disk are untouched.'**
+  String get mangaIgnoredNote;
+
+  /// No description provided for @mangaRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get mangaRestore;
+
+  /// No description provided for @mangaRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored. Rescan started.'**
+  String get mangaRestored;
+
+  /// No description provided for @mangaDuplicateBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get mangaDuplicateBadge;
+
+  /// No description provided for @mangaDuplicateHintTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates can be handled'**
+  String get mangaDuplicateHintTitle;
+
+  /// No description provided for @mangaDuplicateHintBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Identical chapters or volumes were found. Merge them into one unit or hide an extra copy from a card or chapter menu.'**
+  String get mangaDuplicateHintBody;
+
+  /// No description provided for @mangaDuplicateHintDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get mangaDuplicateHintDismiss;
+
+  /// No description provided for @mangaDuplicateActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate actions'**
+  String get mangaDuplicateActions;
+
+  /// No description provided for @mangaMergeDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge duplicates'**
+  String get mangaMergeDuplicates;
+
+  /// No description provided for @mangaHideExtraCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide extra copy'**
+  String get mangaHideExtraCopy;
+
+  /// No description provided for @mangaMergedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged · {count} sources'**
+  String mangaMergedBadge(int count);
+
+  /// No description provided for @mangaRemoveFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from library'**
+  String get mangaRemoveFromLibrary;
+
+  /// No description provided for @mangaRemoveTitleConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from library?'**
+  String get mangaRemoveTitleConfirmTitle;
+
+  /// No description provided for @mangaRemoveTitleConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.'**
+  String get mangaRemoveTitleConfirmBody;
+
+  /// No description provided for @mangaRemoveChapterConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove chapter / source?'**
+  String get mangaRemoveChapterConfirmTitle;
+
+  /// No description provided for @mangaRemoveChapterConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.'**
+  String get mangaRemoveChapterConfirmBody;
+
+  /// No description provided for @mangaChaptersButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapters'**
+  String get mangaChaptersButton;
+
+  /// No description provided for @mangaChapterActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter actions'**
+  String get mangaChapterActions;
+
+  /// No description provided for @mangaChapterPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous chapter'**
+  String get mangaChapterPrevious;
+
+  /// No description provided for @mangaChapterNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next chapter'**
+  String get mangaChapterNext;
+
+  /// No description provided for @mangaChapterCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get mangaChapterCurrent;
+
+  /// No description provided for @mangaChapterProgressPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved page {page}'**
+  String mangaChapterProgressPage(int page);
+
+  /// No description provided for @mangaDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga details'**
+  String get mangaDetailsTitle;
+
+  /// No description provided for @mangaDetailsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get mangaDetailsAction;
+
+  /// No description provided for @mangaReadContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue reading'**
+  String get mangaReadContinue;
+
+  /// No description provided for @mangaReadStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start reading'**
+  String get mangaReadStart;
+
+  /// No description provided for @mangaDetailsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get mangaDetailsDescription;
+
+  /// No description provided for @mangaDetailsAlternativeTitles.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternative titles'**
+  String get mangaDetailsAlternativeTitles;
+
+  /// No description provided for @mangaDetailsAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Author'**
+  String get mangaDetailsAuthor;
+
+  /// No description provided for @mangaDetailsGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres'**
+  String get mangaDetailsGenres;
+
+  /// No description provided for @mangaDetailsStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get mangaDetailsStatus;
+
+  /// No description provided for @mangaDetailsYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get mangaDetailsYear;
+
+  /// No description provided for @mangaDetailsMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
+  String get mangaDetailsMetadata;
+
+  /// No description provided for @mangaDetailsMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: {source} · Updated {date}'**
+  String mangaDetailsMetadataSource(String source, String date);
+
+  /// No description provided for @mangaDetailsMetadataNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No metadata yet. Lookup uses Shikimori and works offline once cached.'**
+  String get mangaDetailsMetadataNone;
+
+  /// No description provided for @mangaMetadataFetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch metadata'**
+  String get mangaMetadataFetch;
+
+  /// No description provided for @mangaMetadataSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search metadata'**
+  String get mangaMetadataSearch;
+
+  /// No description provided for @mangaMetadataSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Shikimori'**
+  String get mangaMetadataSearchTitle;
+
+  /// No description provided for @mangaMetadataSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga title'**
+  String get mangaMetadataSearchHint;
+
+  /// No description provided for @mangaMetadataSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get mangaMetadataSearchAction;
+
+  /// No description provided for @mangaMetadataNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found on Shikimori'**
+  String get mangaMetadataNoResults;
+
+  /// No description provided for @mangaMetadataUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata updated'**
+  String get mangaMetadataUpdated;
+
+  /// No description provided for @mangaMetadataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to fetch metadata'**
+  String get mangaMetadataFailed;
+
+  /// No description provided for @mangaDetailsDuplicates.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicates'**
+  String get mangaDetailsDuplicates;
+
+  /// No description provided for @mangaDetailsChapterCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 chapter} other{{count} chapters}}'**
+  String mangaDetailsChapterCount(int count);
 }
 
 class _AppLocalizationsDelegate

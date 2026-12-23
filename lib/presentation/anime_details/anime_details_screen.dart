@@ -58,13 +58,21 @@ class AnimeDetailsScreen extends ConsumerWidget {
                         child: Text(context.l10n.detailsTitleNotFound),
                       );
                     }
-                    final ambient = AppFeatures.designV2
-                        ? ref.watch(
-                            animeColorProvider(
-                              anime,
-                            ).select((color) => color.valueOrNull),
-                          )
-                        : null;
+                    final cachedAmbient = anime.ambientColorValue;
+                    final Color? ambient;
+                    if (!AppFeatures.designV2) {
+                      ambient = null;
+                    } else if (cachedAmbient != null) {
+                      ambient = cachedAmbient == 0
+                          ? null
+                          : Color(cachedAmbient);
+                    } else {
+                      ambient = ref.watch(
+                        animeColorProvider(
+                          animeColorTarget(anime),
+                        ).select((color) => color.valueOrNull),
+                      );
+                    }
                     final accent =
                         ambient ?? Theme.of(context).colorScheme.primary;
                     return Stack(
@@ -99,6 +107,17 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                       builder: (context, constraints) {
                                         if (MediaQuery.sizeOf(context).width <
                                             1000) {
+                                          final ultraCompact =
+                                              constraints.maxWidth < 300;
+                                          final posterWidth = ultraCompact
+                                              ? 120.0
+                                              : 160.0;
+                                          final posterHeight = ultraCompact
+                                              ? 180.0
+                                              : 240.0;
+                                          final posterGap = ultraCompact
+                                              ? 16.0
+                                              : 24.0;
                                           return RightInfoPanel(
                                             anime: anime,
                                             accentColor: accent,
@@ -120,8 +139,8 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                     CrossAxisAlignment.start,
                                                 children: [
                                                   SizedBox(
-                                                    width: 160,
-                                                    height: 240,
+                                                    width: posterWidth,
+                                                    height: posterHeight,
                                                     child: Hero(
                                                       tag: heroTag,
                                                       child: StickerPoster(
@@ -132,7 +151,7 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                       ),
                                                     ),
                                                   ),
-                                                  const SizedBox(width: 24),
+                                                  SizedBox(width: posterGap),
                                                   Expanded(
                                                     child: Column(
                                                       crossAxisAlignment:

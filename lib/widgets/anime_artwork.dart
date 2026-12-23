@@ -42,12 +42,16 @@ class AnimeArtwork extends StatelessWidget {
           ? Image.asset(
               cover!.substring('asset:'.length),
               fit: BoxFit.cover,
+              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+                  wasSynchronouslyLoaded || frame != null ? child : placeholder,
               errorBuilder: (_, _, _) => placeholder,
             )
           : Image.file(
               File(cover!),
               fit: BoxFit.cover,
               cacheWidth: cacheWidth,
+              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+                  wasSynchronouslyLoaded || frame != null ? child : placeholder,
               errorBuilder: (_, _, _) => placeholder,
             ),
     );
