@@ -22,6 +22,21 @@ class MangaScanException implements Exception {
   String toString() => message;
 }
 
+class MangaScanCancelled implements Exception {
+  const MangaScanCancelled([this.message = 'Manga scan cancelled']);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+void _throwIfCancelled(bool Function()? isCancelled) {
+  if (isCancelled?.call() ?? false) {
+    throw const MangaScanCancelled();
+  }
+}
+
 class MangaScanFailure {
   const MangaScanFailure({
     required this.location,
@@ -80,7 +95,9 @@ class MangaScanner {
     String root, {
     MangaScanOptions? options,
     List<Manga>? cachedLibrary,
+    bool Function()? isCancelled,
   }) async {
+    _throwIfCancelled(isCancelled);
     final normalizedRoot = MangaRepository.normalizeRoot(root);
     final effectiveOptions = options ?? _scanOptions;
     final cached = cachedLibrary ?? const <Manga>[];
@@ -106,10 +123,19 @@ class MangaScanner {
         );
         return (result, metrics.toTransferable());
       });
+      _throwIfCancelled(isCancelled);
       MangaScanMetrics.current?.mergeTransferable(done.$2);
       return done.$1;
     }
-    return _scanInternal(normalizedRoot, source, effectiveOptions, cached);
+    final result = await _scanInternal(
+      normalizedRoot,
+      source,
+      effectiveOptions,
+      cached,
+      isCancelled,
+    );
+    _throwIfCancelled(isCancelled);
+    return result;
   }
 
   Future<MangaScanResult> _scanInternal(
@@ -117,6 +143,7 @@ class MangaScanner {
     MangaSourceAccess source, [
     MangaScanOptions options = const MangaScanOptions(),
     List<Manga> cachedLibrary = const <Manga>[],
+    bool Function()? isCancelled,
   ]) async {
     final warnings = <String>[];
     final failures = <MangaScanFailure>[];
@@ -125,6 +152,7 @@ class MangaScanner {
         MangaScanStage.scanTree,
         () => _loadTree(normalizedRoot, source, warnings, failures),
       );
+      _throwIfCancelled(isCancelled);
       final archives = MangaArchiveRegistry(source);
       final cache = _ScanChapterCache(cachedLibrary);
       final mangas = <Manga>[];
@@ -150,6 +178,7 @@ class MangaScanner {
           cache: cache,
           warnings: warnings,
           failures: failures,
+          isCancelled: isCancelled,
         );
         if (series != null) mangas.add(series);
       } else {
@@ -165,7 +194,9 @@ class MangaScanner {
             cache: cache,
             warnings: warnings,
             failures: failures,
+            isCancelled: isCancelled,
           );
+          _throwIfCancelled(isCancelled);
           if (manga != null) {
             mangas.add(manga);
             hasSubfolderManga = true;
@@ -184,11 +215,13 @@ class MangaScanner {
             cache: cache,
             warnings: warnings,
             failures: failures,
+            isCancelled: isCancelled,
           );
           if (rootManga != null) mangas.add(rootManga);
         }
       }
 
+      _throwIfCancelled(isCancelled);
       final contentHasher = MangaContentHashService(
         source: source,
         archives: archives,
@@ -196,8 +229,14 @@ class MangaScanner {
       final resolution = await resolveMangaDuplicatesAsync(
         mangas,
         options,
-        hashChapter: contentHasher.hashChapter,
+        hashChapter: (chapter) async {
+          _throwIfCancelled(isCancelled);
+          final hash = await contentHasher.hashChapter(chapter);
+          _throwIfCancelled(isCancelled);
+          return hash;
+        },
       );
+      _throwIfCancelled(isCancelled);
       final resolved = resolution.mangas;
       resolved.sort((a, b) {
         final byTitle = compareMangaNames(a.title, b.title);
@@ -212,6 +251,8 @@ class MangaScanner {
         hashMismatches: resolution.newMismatches,
         decisionMigrations: resolution.decisionMigrations,
       );
+    } on MangaScanCancelled {
+      rethrow;
     } on MangaScanException {
       rethrow;
     } on MangaSourceException catch (error) {
@@ -419,6 +460,7 @@ class MangaScanner {
     required _ScanChapterCache cache,
     required List<String> warnings,
     required List<MangaScanFailure> failures,
+    required bool Function()? isCancelled,
   }) async {
     final candidates = <_ChapterCandidate>[];
 
@@ -461,6 +503,7 @@ class MangaScanner {
           .toList(),
     );
     for (final archive in archiveNodes) {
+      _throwIfCancelled(isCancelled);
       final location = archive.location;
       if (location == null) continue;
       final sourceStamp = mangaArchiveSourceStamp(
@@ -485,6 +528,7 @@ class MangaScanner {
             cacheKey: mangaStableHash('archive:$location'),
           ),
         );
+        _throwIfCancelled(isCancelled);
         if (entries.isEmpty) {
           warnings.add('No images found in archive "${archive.name}"');
           continue;
@@ -496,6 +540,8 @@ class MangaScanner {
           sourceStamp: sourceStamp,
           candidates: candidates,
         );
+      } on MangaScanCancelled {
+        rethrow;
       } on MangaArchiveException catch (error) {
         final message = 'Skipped archive "${archive.name}": ${error.message}';
         warnings.add(message);
@@ -595,7 +641,9 @@ class MangaScanner {
       source: source,
       archives: archives,
       warnings: warnings,
+      isCancelled: isCancelled,
     );
+    _throwIfCancelled(isCancelled);
     return manga;
   }
 
@@ -876,7 +924,9 @@ class MangaScanner {
     required MangaSourceAccess source,
     required MangaArchiveRegistry archives,
     required List<String> warnings,
+    required bool Function()? isCancelled,
   }) async {
+    _throwIfCancelled(isCancelled);
     final coverNodes = _sorted(
       node.children
           .where(
@@ -925,6 +975,7 @@ class MangaScanner {
           cacheKey: mangaStableHash('image:${cover.location}'),
         );
       }
+      _throwIfCancelled(isCancelled);
       final path = await _coverCache.store(cacheKey, bytes);
       if (path == null) {
         warnings.add('Could not cache cover for "${manga.title}"');
@@ -933,6 +984,8 @@ class MangaScanner {
       manga
         ..coverCachePath = path
         ..coverSourceKey = coverSourceKey;
+    } on MangaScanCancelled {
+      rethrow;
     } on MangaArchiveException catch (error) {
       warnings.add(
         'Could not read cover for "${manga.title}": ${error.message}',
