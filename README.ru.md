@@ -109,7 +109,7 @@ Hialyth активно развивается и находится на ран�
 | Windows | Код сохранён, активная разработка отложена |
 | Linux | Код сохранён, активная разработка отложена |
 
-Планы — в [ROADMAP.md](ROADMAP.md), подпись и публикация — в [docs/android-releases.md](docs/android-releases.md).
+Планы — в [ROADMAP.md](ROADMAP.md).
 
 ## Сборка из исходников
 
@@ -124,7 +124,7 @@ flutter test
 flutter build apk --debug
 ```
 
-Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`. Release-сборка требует постоянного ключа проекта; debug-подпись больше не используется вместо релизной. Подробности — в [docs/android-releases.md](docs/android-releases.md).
+Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`. Release-сборка требует постоянного ключа проекта; debug-подпись больше не используется вместо релизной.
 
 После изменения `lib/domain/anime.dart` пересоберите модель Isar:
 
@@ -144,9 +144,7 @@ dart run build_runner build --delete-conflicting-outputs
 ## Документация
 
 - [Планы разработки](ROADMAP.md)
-- [Android-релизы и подпись](docs/android-releases.md)
 - [Дизайн-система](docs/design/design-system.md)
-- [Карта репозитория](docs/repository-map.md)
 - [Showcase-режим](docs/showcase.md)
 
 Часть документов ведётся на русском; код, история коммитов и этот README — источник истины для текущей реализации.
