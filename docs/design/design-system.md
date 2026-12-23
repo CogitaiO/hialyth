@@ -8,16 +8,11 @@ discrepancy rules before changing agreed behavior.
 
 ## Product direction
 
-Hialyth is an anime library and video player, not a music-player clone. Use
-Namida as a reference for visual hierarchy, cohesive artwork cards, content
-sections, and restrained motion. Keep Hialyth's anime-specific workflows and
-desktop navigation. Artwork should lead; controls and metadata should support
-it, not compete with it.
-
-The [Namida design guide](namida-spec.md) maps the reference screens to
-Hialyth components. Open the [illustrated edition](namida-spec.html) locally
-to compare artwork, typography and player states. Use this contract and the
-Dart tokens when the reference differs from Hialyth.
+Hialyth is an anime library and video player with its own visual identity.
+Keep its anime-specific workflows, desktop navigation, cohesive artwork cards,
+content sections, and restrained motion. Artwork should lead; controls and
+metadata should support it, not compete with it. This contract and the Dart
+tokens are the source of visual decisions.
 
 ## Color roles
 
@@ -86,6 +81,5 @@ color alone. Keyboard focus and desktop hover states must remain visible.
   Capture the baseline before interacting with controls; interaction/persistence
   assertions belong in separate steps or tests so the golden's state is explicit.
 - Goldens verify layout and appearance. Compare UI and raster timings in
-  profile mode on target Android hardware using the
-  [audit's verification recipe](reference-audit.md#repeatable-verification).
-  Treat desktop captures and timings as separate regression evidence.
+  profile mode on target Android hardware. Treat desktop captures and timings
+  as separate regression evidence.
