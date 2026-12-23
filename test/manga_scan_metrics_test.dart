@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -9,10 +10,36 @@ import 'package:nekaido_pre/data/services/manga_documents.dart';
 import 'package:nekaido_pre/data/services/manga_preferences.dart';
 import 'package:nekaido_pre/data/services/manga_scan_metrics.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
+import 'package:nekaido_pre/data/services/manga_source.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+
+class _BlockingMangaSource implements MangaSourceAccess {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  final List<String> scanRoots = [];
+
+  @override
+  bool isLocalLocation(String location) => false;
+
+  @override
+  Future<MangaDocumentTree?> scanTree(String root) async {
+    scanRoots.add(root);
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    return const MangaDocumentTree(name: 'Library', entries: []);
+  }
+
+  @override
+  Future<Uint8List> readBytes(String location, {required String cacheKey}) =>
+      throw UnsupportedError('No file reads in blocking source');
+
+  @override
+  Future<String> localPath(String location, {required String cacheKey}) =>
+      throw UnsupportedError('No local paths in blocking source');
+}
 
 File _write(String path, List<int> bytes) {
   final file = File(path);
@@ -187,4 +214,55 @@ void main() {
     expect(messages.last, contains('resolveDuplicates='));
     expect(messages.last, contains('remainder='));
   });
+
+  test(
+    'MS01 ignores a second scan request while the first is in flight',
+    () async {
+      final covers = Directory.systemTemp.createTempSync('hialyth_scan_ms01_');
+      addTearDown(() => covers.deleteSync(recursive: true));
+      const rootA = 'content://hialyth/manga-a';
+      SharedPreferences.setMockInitialValues({
+        'manga_folders': [MangaRepository.normalizeRoot(rootA)],
+      });
+      final preferences = MangaPreferences(
+        await SharedPreferences.getInstance(),
+      );
+      final folders = MangaFoldersNotifier(preferences);
+      final source = _BlockingMangaSource();
+      final controller = MangaScanController(
+        repository: MemoryMangaRepository(),
+        scanner: MangaScanner(
+          coverCache: MangaCoverCache(covers),
+          sourceAccessFactory: (_) => source,
+          background: false,
+        ),
+        folders: folders,
+        preferences: preferences,
+        coverDirectory: covers,
+      );
+      addTearDown(controller.dispose);
+
+      final first = controller.rescanRoot(rootA);
+      await source.started.future;
+      expect(source.scanRoots, [rootA]);
+      expect(controller.state.running, isTrue);
+      expect(controller.state.scanningRoot, rootA);
+      expect(controller.state.lastScan, isNull);
+
+      try {
+        await controller.rescanRoot(rootA).timeout(const Duration(seconds: 5));
+        expect(source.scanRoots, [rootA]);
+        expect(controller.state.running, isTrue);
+        expect(controller.state.scanningRoot, rootA);
+      } finally {
+        source.release.complete();
+      }
+      await first;
+      expect(source.scanRoots, [rootA]);
+      expect(controller.state.running, isFalse);
+      expect(controller.state.scanningRoot, isNull);
+      expect(controller.state.lastScan, isNotNull);
+      expect(controller.state.error, isNull);
+    },
+  );
 }
