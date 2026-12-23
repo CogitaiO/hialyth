@@ -64,7 +64,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
         check(hasReleaseSigning) {
             "Android release signing is missing. Configure ANDROID_KEYSTORE_PATH, " +
                 "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. " +
-                "See docs/android-releases.md; debug builds do not need release keys."
+                "Debug builds do not need release keys."
         }
     }
 }
