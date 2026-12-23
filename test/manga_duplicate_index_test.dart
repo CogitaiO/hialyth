@@ -17,10 +17,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
 
-const _expectMs04ProgressPreserved = bool.fromEnvironment(
-  'MS04_EXPECT_PROGRESS_PRESERVED',
-);
-
 File _write(String path, List<int> bytes) {
   final file = File(path);
   file.parent.createSync(recursive: true);
@@ -478,23 +474,14 @@ void main() {
     );
     final progress = await repository.getProgress(seeded.id);
 
-    // MS04 observed bug: while the duplicate-index pass was paused after its
-    // snapshot, the real repository committed page 1 for chapter-a, but
-    // resuming wrote the stale snapshot back and reverted stored progress to
-    // page 0. Future desired outcome: the newer reader progress survives the
-    // resumed scan. The default run characterizes the flow without requiring
-    // the loss; opt in with
-    // `--dart-define=MS04_EXPECT_PROGRESS_PRESERVED=true` to assert the
-    // desired result.
-    if (_expectMs04ProgressPreserved) {
-      expect(
-        progress,
-        const MangaProgress(chapterKey: 'chapter-a', chapter: 0, page: 1),
-        reason: 'MS04 desired: newer reader progress must survive resume',
-      );
-    } else {
-      expect(progress?.chapterKey, 'chapter-a');
-      expect(progress?.page, anyOf(0, 1));
-    }
+    // While the duplicate-index pass was paused after its snapshot, the real
+    // repository committed page 1 for chapter-a. Resuming recomputes against
+    // a fresh snapshot, preserves that newer progress through the chapter
+    // merge, and never commits the stale chapter list.
+    expect(
+      progress,
+      const MangaProgress(chapterKey: 'chapter-a', chapter: 0, page: 1),
+      reason: 'MS04: newer reader progress must survive resume',
+    );
   });
 }
