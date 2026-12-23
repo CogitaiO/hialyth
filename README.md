@@ -24,8 +24,6 @@
 
 Hialyth is a Flutter app for organizing and enjoying a local anime and manga collection. Point it at your folders, and it builds libraries with poster art, episode and chapter progress, collections, search, a video player, and a manga reader. Your media stays on your device; Shikimori and AniSkip are optional online extras for metadata and opening/ending timestamps.
 
-> Hialyth was formerly called **Nekaido**. Some package names and storage paths (`nekaido_pre`, `NekaidoLogs`) intentionally keep the old name; a future rename will handle them separately.
-
 ## Highlights
 
 - **Local-first.** Hialyth indexes the anime and manga folders you choose and never uploads or deletes your media. Libraries, metadata, progress, collections, and settings live in local Isar databases.
