@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,18 +64,36 @@ class MangaFoldersNotifier extends StateNotifier<List<String>> {
 
   final MangaPreferences _preferences;
 
-  void addRoot(String root) {
+  Future<bool> addRoot(String root) async {
+    if (!mounted) return false;
     final normalized = MangaRepository.normalizeRoot(root);
-    if (state.contains(normalized)) return;
-    state = [...state, normalized];
-    _preferences.writeFolders(state);
+    if (state.contains(normalized)) return true;
+    final next = List<String>.unmodifiable([...state, normalized]);
+    if (!await _writeFolders(next)) return false;
+    if (!mounted) return false;
+    state = next;
+    return true;
   }
 
-  void removeRoot(String root) {
+  Future<bool> removeRoot(String root) async {
+    if (!mounted) return false;
     final normalized = MangaRepository.normalizeRoot(root);
-    if (!state.contains(normalized)) return;
-    state = state.where((item) => item != normalized).toList();
-    _preferences.writeFolders(state);
+    if (!state.contains(normalized)) return true;
+    final next = List<String>.unmodifiable(
+      state.where((item) => item != normalized),
+    );
+    if (!await _writeFolders(next)) return false;
+    if (!mounted) return false;
+    state = next;
+    return true;
+  }
+
+  Future<bool> _writeFolders(List<String> folders) async {
+    try {
+      return await _preferences.writeFolders(folders);
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -142,6 +161,8 @@ class MangaDuplicateHintDismissedNotifier extends StateNotifier<bool> {
   }
 }
 
+const Object _stateUnset = Object();
+
 class MangaScanState {
   const MangaScanState({
     this.running = false,
@@ -150,6 +171,9 @@ class MangaScanState {
     this.lastScan,
     this.scanningRoot,
     this.duplicateHintVisible = false,
+    this.canCancel = false,
+    this.cancelling = false,
+    this.cancelled = false,
   });
 
   final bool running;
@@ -158,6 +182,37 @@ class MangaScanState {
   final DateTime? lastScan;
   final String? scanningRoot;
   final bool duplicateHintVisible;
+  final bool canCancel;
+  final bool cancelling;
+  final bool cancelled;
+
+  MangaScanState copyWith({
+    bool? running,
+    Object? error = _stateUnset,
+    List<String>? warnings,
+    Object? lastScan = _stateUnset,
+    Object? scanningRoot = _stateUnset,
+    bool? duplicateHintVisible,
+    bool? canCancel,
+    bool? cancelling,
+    bool? cancelled,
+  }) {
+    return MangaScanState(
+      running: running ?? this.running,
+      error: identical(error, _stateUnset) ? this.error : error as String?,
+      warnings: List<String>.unmodifiable(warnings ?? this.warnings),
+      lastScan: identical(lastScan, _stateUnset)
+          ? this.lastScan
+          : lastScan as DateTime?,
+      scanningRoot: identical(scanningRoot, _stateUnset)
+          ? this.scanningRoot
+          : scanningRoot as String?,
+      duplicateHintVisible: duplicateHintVisible ?? this.duplicateHintVisible,
+      canCancel: canCancel ?? this.canCancel,
+      cancelling: cancelling ?? this.cancelling,
+      cancelled: cancelled ?? this.cancelled,
+    );
+  }
 }
 
 final mangaScanProvider =
@@ -173,6 +228,138 @@ final mangaScanProvider =
         onPolicyChanged: ignoredNotifier.reload,
       );
     });
+
+class _OperationLease {
+  _OperationLease(this._onAbandon);
+
+  final void Function() _onAbandon;
+  bool _abandoned = false;
+
+  void abandon() {
+    if (_abandoned) return;
+    _abandoned = true;
+    _onAbandon();
+  }
+}
+
+class _QueuedOperation {
+  _QueuedOperation({
+    required this.run,
+    required this.isActive,
+    required this.skip,
+  });
+
+  final Future<void> Function() run;
+  final bool Function()? isActive;
+  final void Function() skip;
+}
+
+/// Serializes index mutations and scans per repository, including replacement
+/// controller instances sharing the same repository.
+class _MangaOperationCoordinator {
+  final List<_QueuedOperation> _queue = [];
+  bool _active = false;
+  _QueuedOperation? _activeOperation;
+
+  bool get isBusy => _active || _queue.isNotEmpty;
+
+  Future<T> run<T>(
+    Future<T> Function(_OperationLease lease) action, {
+    bool Function()? isActive,
+    required T Function() inactive,
+  }) {
+    final completer = Completer<T>();
+    late final _QueuedOperation operation;
+    final lease = _OperationLease(() {
+      if (!identical(_activeOperation, operation)) return;
+      _active = false;
+      _activeOperation = null;
+      _pump();
+    });
+    operation = _QueuedOperation(
+      isActive: isActive,
+      skip: () {
+        if (completer.isCompleted) return;
+        try {
+          completer.complete(inactive());
+        } catch (error, stackTrace) {
+          completer.completeError(error, stackTrace);
+        }
+      },
+      run: () async {
+        try {
+          final result = await action(lease);
+          if (!completer.isCompleted) completer.complete(result);
+        } catch (error, stackTrace) {
+          if (!completer.isCompleted) {
+            completer.completeError(error, stackTrace);
+          }
+        }
+      },
+    );
+    _queue.add(operation);
+    _pump();
+    return completer.future;
+  }
+
+  void _pump() {
+    if (_active) return;
+    while (_queue.isNotEmpty) {
+      final operation = _queue.removeAt(0);
+      final isActive = operation.isActive;
+      if (isActive != null && !isActive()) {
+        operation.skip();
+        continue;
+      }
+      _active = true;
+      _activeOperation = operation;
+      Future<void> future;
+      try {
+        future = operation.run();
+      } catch (error, stackTrace) {
+        future = Future<void>.error(error, stackTrace);
+      }
+      future.whenComplete(() {
+        if (!identical(_activeOperation, operation)) return;
+        _active = false;
+        _activeOperation = null;
+        _pump();
+      });
+      return;
+    }
+  }
+}
+
+class _ScanOperation {
+  bool cancelRequested = false;
+  bool committing = false;
+  _OperationLease? lease;
+}
+
+enum _RootScanStatus { completed, cancelled, failed }
+
+class _RootScanOutcome {
+  _RootScanOutcome.completed(this.result, this.mangas)
+    : status = _RootScanStatus.completed,
+      error = null;
+
+  _RootScanOutcome.cancelled()
+    : status = _RootScanStatus.cancelled,
+      result = null,
+      mangas = const [],
+      error = null;
+
+  _RootScanOutcome.failed(String message)
+    : status = _RootScanStatus.failed,
+      result = null,
+      mangas = const [],
+      error = message;
+
+  final _RootScanStatus status;
+  final MangaScanResult? result;
+  final List<Manga> mangas;
+  final String? error;
+}
 
 class MangaScanController extends StateNotifier<MangaScanState> {
   MangaScanController({
@@ -190,12 +377,63 @@ class MangaScanController extends StateNotifier<MangaScanState> {
        _onPolicyChanged = onPolicyChanged,
        super(const MangaScanState());
 
+  static final Expando<_MangaOperationCoordinator> _coordinators =
+      Expando<_MangaOperationCoordinator>('mangaScanCoordinator');
+
   final MangaRepository _repository;
   final MangaScanner _scanner;
   final MangaFoldersNotifier _folders;
   final MangaPreferences? _preferences;
   final Directory? _coverDirectory;
   final void Function()? _onPolicyChanged;
+
+  bool _disposed = false;
+  _ScanOperation? _activeScan;
+
+  _MangaOperationCoordinator get _coordinator =>
+      _coordinators[_repository] ??= _MangaOperationCoordinator();
+
+  bool get _alive => !_disposed && mounted;
+
+  void _throwIfCancelled(_ScanOperation operation) {
+    if (!_alive || operation.cancelRequested) {
+      throw const MangaScanCancelled();
+    }
+  }
+
+  bool _updateState(MangaScanState next) {
+    if (!_alive) return false;
+    state = next;
+    return true;
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    final operation = _activeScan;
+    if (operation != null) {
+      operation.cancelRequested = true;
+      if (!operation.committing) operation.lease?.abandon();
+    }
+    _activeScan = null;
+    super.dispose();
+  }
+
+  /// Requests cooperative cancellation of the active scan. A commit already
+  /// past the safe apply boundary finishes intact; during a multi-root rescan
+  /// it still prevents the next root from starting.
+  void cancel() {
+    if (!_alive) return;
+    final operation = _activeScan;
+    if (operation == null || operation.cancelRequested) return;
+    operation.cancelRequested = true;
+    state = state.copyWith(
+      canCancel: false,
+      cancelling: true,
+      cancelled: false,
+    );
+  }
 
   String _message(Object error) {
     if (error is MangaScanException) return error.message;
@@ -233,21 +471,36 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     return _hasDuplicates(mangas) && !preferences.readDuplicateHintSeen();
   }
 
-  Future<List<Manga>> _loadCachedLibrary() async {
-    try {
-      return await _repository.getAllMangas();
-    } on UnimplementedError {
-      return const <Manga>[];
-    } on NoSuchMethodError {
-      return const <Manga>[];
+  Future<List<Manga>> _loadCachedLibrary() => _repository.getAllMangas();
+
+  Future<void> _persistHashMismatches(
+    MangaPreferences preferences,
+    Iterable<String> mismatches,
+  ) async {
+    if (!_alive || mismatches.isEmpty) return;
+    final saved = await preferences.addHashMismatches(mismatches);
+    if (!saved) {
+      throw const MangaScanException('Unable to save manga hash mismatches');
+    }
+  }
+
+  Future<void> _persistMergeDecision(
+    MangaPreferences preferences,
+    MangaMergeDecision decision,
+  ) async {
+    if (!_alive) return;
+    final saved = await preferences.addMergeDecision(decision);
+    if (!saved) {
+      throw const MangaScanException('Unable to save manga merge decision');
     }
   }
 
   Future<void> _persistScanResultPolicy(MangaScanResult result) async {
     final preferences = _preferences;
-    if (preferences == null) return;
+    if (preferences == null || !_alive) return;
     if (result.hashMismatches.isNotEmpty) {
-      await preferences.addHashMismatches(result.hashMismatches);
+      await _persistHashMismatches(preferences, result.hashMismatches);
+      if (!_alive) return;
     }
     if (result.decisionMigrations.isNotEmpty) {
       await preferences.migrateMergeDecisions(result.decisionMigrations);
@@ -260,7 +513,7 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     MangaScanOptions options, {
     Set<String> failedLocations = const {},
   }) async {
-    await measureMangaScanStage(
+    final reconciled = await measureMangaScanStage(
       MangaScanStage.reconcile,
       () => _repository.reconcileScan(
         root,
@@ -268,132 +521,190 @@ class MangaScanController extends StateNotifier<MangaScanState> {
         failedLocations: failedLocations,
       ),
     );
+    if (!_alive) return reconciled;
     final knownMismatches =
         _preferences?.readHashMismatches() ?? options.hashMismatches;
     final discoveredMismatches = <String>{};
     final decisionMigrations = <String, String>{};
-    try {
-      final resolved = await measureMangaScanStage(
-        MangaScanStage.resolveDuplicates,
-        () => _repository.resolveLibraryDuplicates(
-          options,
-          knownMismatches: knownMismatches,
-          discoveredMismatches: discoveredMismatches,
-          decisionMigrations: decisionMigrations,
-        ),
-      );
-      final preferences = _preferences;
-      if (preferences != null) {
-        if (discoveredMismatches.isNotEmpty) {
-          await preferences.addHashMismatches(discoveredMismatches);
-        }
-        if (decisionMigrations.isNotEmpty) {
-          await preferences.migrateMergeDecisions(decisionMigrations);
-        }
+    final resolved = await measureMangaScanStage(
+      MangaScanStage.resolveDuplicates,
+      () => _repository.resolveLibraryDuplicates(
+        options,
+        knownMismatches: knownMismatches,
+        discoveredMismatches: discoveredMismatches,
+        decisionMigrations: decisionMigrations,
+      ),
+    );
+    if (!_alive) return resolved;
+    final preferences = _preferences;
+    if (preferences != null) {
+      if (discoveredMismatches.isNotEmpty) {
+        await _persistHashMismatches(preferences, discoveredMismatches);
+        if (!_alive) return resolved;
       }
-      return resolved;
-    } on UnimplementedError {
-      return _repository.getAllMangas();
-    } on NoSuchMethodError {
-      return _repository.getAllMangas();
+      if (decisionMigrations.isNotEmpty) {
+        await preferences.migrateMergeDecisions(decisionMigrations);
+      }
     }
+    return resolved;
   }
 
   void _logScanMetrics(MangaScanMetrics metrics) {
     talker.info(metrics.formatSummary());
   }
 
-  Future<bool> addFolder(String path) async {
-    if (state.running) return false;
-    final root = MangaRepository.normalizeRoot(path);
-    final alreadySaved = _folders.state.contains(root);
-    final ok = await _scanRoot(root);
-    if (ok && !alreadySaved) _folders.addRoot(root);
-    return ok;
-  }
-
-  Future<void> rescanAll() async {
-    if (state.running) return;
-    final roots = List<String>.from(_folders.state);
-    if (roots.isEmpty) return;
-    await measureMangaScan(() async {
-      state = const MangaScanState(running: true);
-      final warnings = <String>[];
-      final errors = <String>[];
-      var hasDuplicates = false;
-      for (final root in roots) {
-        if (!mounted) return;
-        state = MangaScanState(
-          running: true,
-          scanningRoot: root,
-          warnings: warnings,
-        );
+  Future<void> _enqueueMutation(
+    Future<void> Function(_OperationLease lease) body,
+  ) {
+    if (!_alive) return Future<void>.value();
+    return _coordinator.run<void>(
+      (lease) async {
+        if (!_alive) return;
         try {
-          var options = _scanOptions();
-          final cachedLibrary = await _loadCachedLibrary();
-          final result = await _scanner.scan(
-            root,
-            options: options,
-            cachedLibrary: cachedLibrary,
-          );
-          await _persistScanResultPolicy(result);
-          options = _scanOptions();
-          final mangas = await _reconcileMangas(
-            root,
-            result.mangas,
-            options,
-            failedLocations: result.failedLocations,
-          );
-          if (_hasDuplicates(mangas)) hasDuplicates = true;
-          warnings.addAll(result.warnings);
-          for (final failure in result.failures) {
-            errors.add('${_displayName(root)}: ${failure.message}');
-          }
+          await body(lease);
         } catch (error) {
-          errors.add('${_displayName(root)}: ${_message(error)}');
+          if (!_alive) return;
+          state = state.copyWith(
+            error: _message(error),
+            canCancel: false,
+            cancelling: false,
+          );
         }
-      }
-      if (!mounted) return;
-      final showHint =
-          hasDuplicates && !(_preferences?.readDuplicateHintSeen() ?? true);
-      state = MangaScanState(
-        lastScan: DateTime.now(),
-        warnings: warnings,
-        error: errors.isEmpty ? null : errors.join('\n'),
-        duplicateHintVisible: showHint,
-      );
-    }, onComplete: _logScanMetrics);
+      },
+      isActive: () => _alive,
+      inactive: () {},
+    );
   }
 
-  Future<void> rescanRoot(String root) async {
-    if (state.running) return;
-    await _scanRoot(MangaRepository.normalizeRoot(root));
+  Future<bool> addFolder(String path) {
+    if (!_alive || _coordinator.isBusy || state.running) {
+      return Future<bool>.value(false);
+    }
+    final root = MangaRepository.normalizeRoot(path);
+    return _coordinator.run<bool>(
+      (lease) async {
+        if (!_alive) return false;
+        // The folder is persisted before indexing so a failed folder write can
+        // never leave indexed Isar records behind. If indexing or policy
+        // persistence fails after the folder was saved, keep the saved folder
+        // so Retry can rescan it without a destructive rollback.
+        return measureMangaScan<bool>(
+          () => _scanRootLocked(root, lease: lease, saveFolder: true),
+          onComplete: _logScanMetrics,
+        );
+      },
+      isActive: () => _alive,
+      inactive: () => false,
+    );
   }
 
-  Future<void> removeFolder(String root) async {
-    if (state.running) return;
+  Future<void> rescanAll() {
+    if (!_alive || _coordinator.isBusy || state.running) {
+      return Future<void>.value();
+    }
+    final roots = List<String>.from(_folders.state);
+    if (roots.isEmpty) return Future<void>.value();
+    return _coordinator.run<void>(
+      (lease) async {
+        if (!_alive) return;
+        await measureMangaScan<void>(
+          () => _rescanAllLocked(roots, lease: lease),
+          onComplete: _logScanMetrics,
+        );
+      },
+      isActive: () => _alive,
+      inactive: () {},
+    );
+  }
+
+  Future<void> rescanRoot(String root) {
+    if (!_alive || _coordinator.isBusy || state.running) {
+      return Future<void>.value();
+    }
     final normalized = MangaRepository.normalizeRoot(root);
-    await _repository.removeRoot(normalized);
-    _folders.removeRoot(normalized);
-    if (mounted) {
+    return _coordinator.run<void>(
+      (lease) async {
+        if (!_alive) return;
+        await measureMangaScan<bool>(
+          () => _scanRootLocked(normalized, lease: lease),
+          onComplete: _logScanMetrics,
+        );
+      },
+      isActive: () => _alive,
+      inactive: () {},
+    );
+  }
+
+  Future<void> removeFolder(String root) {
+    if (!_alive) return Future<void>.value();
+    final normalized = MangaRepository.normalizeRoot(root);
+    return _enqueueMutation((lease) async {
+      if (!_alive) return;
+      final removed = await _folders.removeRoot(normalized);
+      if (!removed) {
+        if (_alive) {
+          throw MangaScanException('Unable to save manga folder "$normalized"');
+        }
+        return;
+      }
+      // The durable folder removal and repository deletion are paired even
+      // after this controller is disposed.
+      try {
+        await _repository.removeRoot(normalized);
+      } catch (error) {
+        final restored = await _folders.addRoot(normalized);
+        if (!_alive) return;
+        if (!restored) {
+          throw MangaScanException(
+            'Unable to save manga folders while rolling back: '
+            '${_message(error)}',
+          );
+        }
+        rethrow;
+      }
+      if (!_alive) return;
       state = MangaScanState(
         lastScan: state.lastScan,
-        warnings: state.warnings,
+        warnings: List<String>.unmodifiable(state.warnings),
       );
-    }
+    });
   }
 
-  Future<bool> _scanRoot(String root) => measureMangaScan<bool>(() async {
-    state = MangaScanState(running: true, scanningRoot: root);
+  Future<_RootScanOutcome> _scanAndCommitRoot(
+    String root, {
+    required _ScanOperation operation,
+    bool saveFolder = false,
+  }) async {
     try {
+      _throwIfCancelled(operation);
       var options = _scanOptions();
       final cachedLibrary = await _loadCachedLibrary();
+      _throwIfCancelled(operation);
       final result = await _scanner.scan(
         root,
         options: options,
         cachedLibrary: cachedLibrary,
+        isCancelled: () => !_alive || operation.cancelRequested,
       );
+      _throwIfCancelled(operation);
+      if (!_alive) return _RootScanOutcome.cancelled();
+      // Safe non-cancellable commit boundary: once entered, a scan result is
+      // applied consistently (folder persistence, policy and index) instead of
+      // leaving partial writes when cancellation arrives mid-commit.
+      operation.committing = true;
+      _updateState(
+        state.copyWith(canCancel: false, cancelling: false, cancelled: false),
+      );
+      if (saveFolder) {
+        final saved = await _folders.addRoot(root);
+        if (!_alive) return _RootScanOutcome.cancelled();
+        if (!saved) {
+          throw MangaScanException('Unable to save manga folder "$root"');
+        }
+      }
+      if (!_alive) return _RootScanOutcome.cancelled();
       await _persistScanResultPolicy(result);
+      if (!_alive) return _RootScanOutcome.cancelled();
       options = _scanOptions();
       final mangas = await _reconcileMangas(
         root,
@@ -401,52 +712,183 @@ class MangaScanController extends StateNotifier<MangaScanState> {
         options,
         failedLocations: result.failedLocations,
       );
-      if (!mounted) return false;
-      final failures = result.failures
-          .map((failure) => '${_displayName(root)}: ${failure.message}')
-          .join('\n');
-      state = MangaScanState(
-        lastScan: DateTime.now(),
-        warnings: result.warnings,
-        error: failures.isEmpty ? null : failures,
-        duplicateHintVisible: _shouldShowHint(mangas),
-      );
-      return true;
+      if (!_alive) return _RootScanOutcome.cancelled();
+      return _RootScanOutcome.completed(result, mangas);
+    } on MangaScanCancelled {
+      return _RootScanOutcome.cancelled();
     } catch (error) {
-      if (!mounted) return false;
-      state = MangaScanState(lastScan: DateTime.now(), error: _message(error));
-      return false;
+      if (!_alive) return _RootScanOutcome.cancelled();
+      return _RootScanOutcome.failed(_message(error));
     }
-  }, onComplete: _logScanMetrics);
+  }
+
+  Future<bool> _scanRootLocked(
+    String root, {
+    required _OperationLease lease,
+    bool saveFolder = false,
+  }) async {
+    if (!_alive) return false;
+    final previousLastScan = state.lastScan;
+    final operation = _ScanOperation()..lease = lease;
+    _activeScan = operation;
+    _updateState(
+      MangaScanState(
+        running: true,
+        scanningRoot: root,
+        canCancel: true,
+        warnings: const [],
+      ),
+    );
+    try {
+      final outcome = await _scanAndCommitRoot(
+        root,
+        operation: operation,
+        saveFolder: saveFolder,
+      );
+      if (!_alive) return false;
+      _activeScan = null;
+      switch (outcome.status) {
+        case _RootScanStatus.completed:
+          final result = outcome.result!;
+          final failures = result.failures
+              .map((failure) => '${_displayName(root)}: ${failure.message}')
+              .join('\n');
+          state = MangaScanState(
+            lastScan: DateTime.now(),
+            warnings: List<String>.unmodifiable(result.warnings),
+            error: failures.isEmpty ? null : failures,
+            duplicateHintVisible: _shouldShowHint(outcome.mangas),
+          );
+          return true;
+        case _RootScanStatus.cancelled:
+          state = MangaScanState(
+            warnings: List<String>.unmodifiable(state.warnings),
+            lastScan: previousLastScan,
+            cancelled: true,
+          );
+          return false;
+        case _RootScanStatus.failed:
+          state = MangaScanState(
+            lastScan: DateTime.now(),
+            warnings: List<String>.unmodifiable(state.warnings),
+            error: outcome.error,
+          );
+          return false;
+      }
+    } finally {
+      if (identical(_activeScan, operation)) _activeScan = null;
+    }
+  }
+
+  Future<void> _rescanAllLocked(
+    List<String> roots, {
+    required _OperationLease lease,
+  }) async {
+    if (!_alive) return;
+    final previousLastScan = state.lastScan;
+    final operation = _ScanOperation()..lease = lease;
+    _activeScan = operation;
+    final warnings = <String>[];
+    final errors = <String>[];
+    var hasDuplicates = false;
+    var cancelled = false;
+    var completedAny = false;
+    _updateState(
+      const MangaScanState(running: true, canCancel: true, warnings: []),
+    );
+    try {
+      for (final root in roots) {
+        if (!_alive) return;
+        if (operation.cancelRequested) {
+          cancelled = true;
+          break;
+        }
+        operation.committing = false;
+        _updateState(
+          MangaScanState(
+            running: true,
+            scanningRoot: root,
+            warnings: List<String>.unmodifiable(warnings),
+            canCancel: true,
+          ),
+        );
+        final outcome = await _scanAndCommitRoot(root, operation: operation);
+        if (!_alive) return;
+        switch (outcome.status) {
+          case _RootScanStatus.completed:
+            final result = outcome.result!;
+            if (_hasDuplicates(outcome.mangas)) hasDuplicates = true;
+            warnings.addAll(result.warnings);
+            for (final failure in result.failures) {
+              errors.add('${_displayName(root)}: ${failure.message}');
+            }
+            completedAny = true;
+            operation.committing = false;
+          case _RootScanStatus.cancelled:
+            operation.cancelRequested = true;
+            cancelled = true;
+          case _RootScanStatus.failed:
+            operation.committing = false;
+            errors.add('${_displayName(root)}: ${outcome.error}');
+        }
+        if (cancelled) break;
+      }
+      if (!_alive) return;
+      final showHint =
+          hasDuplicates && !(_preferences?.readDuplicateHintSeen() ?? true);
+      _activeScan = null;
+      state = MangaScanState(
+        lastScan: cancelled && !completedAny
+            ? previousLastScan
+            : DateTime.now(),
+        warnings: List<String>.unmodifiable(warnings),
+        error: errors.isEmpty ? null : errors.join('\n'),
+        duplicateHintVisible: showHint,
+        cancelled: cancelled,
+      );
+    } finally {
+      if (identical(_activeScan, operation)) _activeScan = null;
+    }
+  }
 
   Future<void> dismissDuplicateHint() async {
-    await _preferences?.writeDuplicateHintSeen(true);
-    if (!mounted || !state.duplicateHintVisible) return;
-    state = MangaScanState(
-      running: state.running,
-      error: state.error,
-      warnings: state.warnings,
-      lastScan: state.lastScan,
-      scanningRoot: state.scanningRoot,
-      duplicateHintVisible: false,
-    );
+    if (!_alive) return;
+    final preferences = _preferences;
+    if (preferences != null) {
+      try {
+        final saved = await preferences.writeDuplicateHintSeen(true);
+        if (!_alive) return;
+        if (!saved) {
+          state = state.copyWith(
+            error: 'Unable to save duplicate hint state',
+            canCancel: false,
+            cancelling: false,
+          );
+          return;
+        }
+      } catch (error) {
+        if (!_alive) return;
+        state = state.copyWith(
+          error: _message(error),
+          canCancel: false,
+          cancelling: false,
+        );
+        return;
+      }
+    }
+    if (!_alive || !state.duplicateHintVisible) return;
+    state = state.copyWith(duplicateHintVisible: false);
   }
 
   Future<void> _setHintAfterMutation() async {
-    if (!mounted) return;
+    if (!_alive) return;
     final library = await _repository.getAllMangas();
+    if (!_alive) return;
     final show =
         _hasDuplicates(library) &&
         !(_preferences?.readDuplicateHintSeen() ?? true);
-    if (state.duplicateHintVisible == show) return;
-    state = MangaScanState(
-      running: state.running,
-      error: state.error,
-      warnings: state.warnings,
-      lastScan: state.lastScan,
-      scanningRoot: state.scanningRoot,
-      duplicateHintVisible: show,
-    );
+    if (!_alive || state.duplicateHintVisible == show) return;
+    state = state.copyWith(duplicateHintVisible: show);
   }
 
   Future<void> _deleteCachedCover(Manga manga) async {
@@ -454,11 +896,15 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     if (directory == null) return;
     final cacheRoot = '${directory.absolute.path}${Platform.pathSeparator}';
     for (final path in [manga.coverCachePath, manga.metadataCoverCachePath]) {
+      if (!_alive) return;
       if (path == null || path.isEmpty) continue;
       try {
         final file = File(path).absolute;
         if (!file.path.startsWith(cacheRoot)) continue;
-        if (await file.exists()) await file.delete();
+        if (await file.exists()) {
+          if (!_alive) return;
+          await file.delete();
+        }
       } catch (_) {
         // Cache cleanup is best effort; files outside the app cache are never
         // touched.
@@ -469,67 +915,84 @@ class MangaScanController extends StateNotifier<MangaScanState> {
   /// Permanently ignores a title/series until restored in Settings. Files on
   /// disk are untouched; the record, cached cover and saved progress are
   /// removed.
-  Future<void> removeMangaFromLibrary(Manga manga) async {
-    final preferences = _preferences;
-    if (preferences == null) return;
-    final keys = <String>{manga.sourceKey, ...manga.mergedSourceKeys}
-      ..remove('');
-    for (final sourceKey in keys) {
-      await preferences.addIgnoredEntry(
-        MangaIgnoredEntry(
-          key: mangaTitleIgnoreKey(sourceKey),
-          kind: MangaIgnoreKind.title,
-          rootPath: manga.rootPath,
-          mangaSourceKey: sourceKey,
-          title: manga.title,
-          sourceLabel: manga.relativePath,
-          ignoredAt: DateTime.now(),
-        ),
+  Future<void> removeMangaFromLibrary(Manga manga) {
+    return _enqueueMutation((lease) async {
+      final preferences = _preferences;
+      if (preferences == null) return;
+      final keys = <String>{manga.sourceKey, ...manga.mergedSourceKeys}
+        ..remove('');
+      for (final sourceKey in keys) {
+        if (!_alive) return;
+        final saved = await preferences.addIgnoredEntry(
+          MangaIgnoredEntry(
+            key: mangaTitleIgnoreKey(sourceKey),
+            kind: MangaIgnoreKind.title,
+            rootPath: manga.rootPath,
+            mangaSourceKey: sourceKey,
+            title: manga.title,
+            sourceLabel: manga.relativePath,
+            ignoredAt: DateTime.now(),
+          ),
+        );
+        if (!_alive) return;
+        if (!saved) {
+          throw const MangaScanException(
+            'Unable to save ignored manga entries',
+          );
+        }
+      }
+      if (!_alive) return;
+      await preferences.removeProgress(manga.id);
+      if (!_alive) return;
+      await _deleteCachedCover(manga);
+      if (!_alive) return;
+      await _repository.deleteManga(manga.id);
+      if (!_alive) return;
+      _onPolicyChanged?.call();
+      await _setHintAfterMutation();
+      if (!_alive) return;
+      state = state.copyWith(
+        warnings: List<String>.unmodifiable(state.warnings),
       );
-    }
-    await preferences.removeProgress(manga.id);
-    await _deleteCachedCover(manga);
-    await _repository.deleteManga(manga.id);
-    _onPolicyChanged?.call();
-    await _setHintAfterMutation();
-    if (mounted) {
-      state = MangaScanState(
-        running: state.running,
-        error: state.error,
-        warnings: state.warnings,
-        lastScan: state.lastScan,
-        scanningRoot: state.scanningRoot,
-        duplicateHintVisible: state.duplicateHintVisible,
-      );
-    }
+    });
   }
 
   /// Permanently ignores an individual chapter/source/volume until restored.
-  Future<void> removeChapterFromLibrary(
-    Manga manga,
-    MangaChapter chapter,
-  ) async {
-    final preferences = _preferences;
-    if (preferences == null) return;
-    final chapterKeys = <String>{chapter.stableKey, ...chapter.mergedSourceKeys}
-      ..remove('');
-    for (final chapterKey in chapterKeys) {
-      await preferences.addIgnoredEntry(
-        MangaIgnoredEntry(
-          key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
-          kind: MangaIgnoreKind.chapter,
-          rootPath: manga.rootPath,
-          mangaSourceKey: manga.sourceKey,
-          chapterKey: chapterKey,
-          title: manga.title,
-          sourceLabel: chapter.title,
-          ignoredAt: DateTime.now(),
-        ),
-      );
-    }
-    await _repository.removeChapter(manga.id, chapter.stableKey);
-    _onPolicyChanged?.call();
-    await _setHintAfterMutation();
+  Future<void> removeChapterFromLibrary(Manga manga, MangaChapter chapter) {
+    return _enqueueMutation((lease) async {
+      final preferences = _preferences;
+      if (preferences == null) return;
+      final chapterKeys = <String>{
+        chapter.stableKey,
+        ...chapter.mergedSourceKeys,
+      }..remove('');
+      for (final chapterKey in chapterKeys) {
+        if (!_alive) return;
+        final saved = await preferences.addIgnoredEntry(
+          MangaIgnoredEntry(
+            key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
+            kind: MangaIgnoreKind.chapter,
+            rootPath: manga.rootPath,
+            mangaSourceKey: manga.sourceKey,
+            chapterKey: chapterKey,
+            title: manga.title,
+            sourceLabel: chapter.title,
+            ignoredAt: DateTime.now(),
+          ),
+        );
+        if (!_alive) return;
+        if (!saved) {
+          throw const MangaScanException(
+            'Unable to save ignored manga entries',
+          );
+        }
+      }
+      if (!_alive) return;
+      await _repository.removeChapter(manga.id, chapter.stableKey);
+      if (!_alive) return;
+      _onPolicyChanged?.call();
+      await _setHintAfterMutation();
+    });
   }
 
   /// Hides an extra duplicate copy (persisted in the ignore list so it stays
@@ -546,144 +1009,196 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     Manga manga,
     String groupKey, {
     String contentHash = '',
-  }) async {
-    final preferences = _preferences;
-    if (preferences == null) return;
-    final duplicateGroup = groupKey.startsWith('chapter:')
-        ? groupKey
-        : mangaChapterDuplicateGroup(groupKey);
-    final current = await _repository.getMangaById(manga.id) ?? manga;
-    final groupChapters = [
-      for (final chapter in current.chapters)
-        if (chapter.duplicateGroup == duplicateGroup) chapter,
-    ];
-    if (groupChapters.length < 2) return;
-    final hasher = MangaContentHashService();
-    final hashes = <MangaChapter, String>{};
-    var computedAny = false;
-    for (final chapter in groupChapters) {
-      final hash = await hasher.hashChapter(chapter);
-      if (hash != null && hash.isNotEmpty) hashes[chapter] = hash;
-      if (chapter.contentHash.isNotEmpty) computedAny = true;
-    }
-    final mismatches = <String>{};
-    for (var i = 0; i < groupChapters.length; i++) {
-      for (var j = i + 1; j < groupChapters.length; j++) {
-        final a = groupChapters[i];
-        final b = groupChapters[j];
-        final hashA = hashes[a];
-        final hashB = hashes[b];
-        if (hashA == null ||
-            hashB == null ||
-            hashA == hashB ||
-            !mangaChapterFingerprintsMatch(a, b)) {
-          continue;
-        }
-        mismatches.add(mangaChapterMismatchKey(a, b));
+  }) {
+    return _enqueueMutation((lease) async {
+      final preferences = _preferences;
+      if (preferences == null) return;
+      final duplicateGroup = groupKey.startsWith('chapter:')
+          ? groupKey
+          : mangaChapterDuplicateGroup(groupKey);
+      final current = await _repository.getMangaById(manga.id);
+      if (!_alive) return;
+      if (current == null) return;
+      final groupChapters = [
+        for (final chapter in current.chapters)
+          if (chapter.duplicateGroup == duplicateGroup) chapter,
+      ];
+      if (groupChapters.length < 2) return;
+      final hasher = MangaContentHashService();
+      final hashes = <MangaChapter, String>{};
+      var computedAny = false;
+      for (final chapter in groupChapters) {
+        final hash = await hasher.hashChapter(chapter);
+        if (!_alive) return;
+        if (hash != null && hash.isNotEmpty) hashes[chapter] = hash;
+        if (chapter.contentHash.isNotEmpty) computedAny = true;
       }
-    }
-    if (mismatches.isNotEmpty) await preferences.addHashMismatches(mismatches);
-    if (computedAny) await _repository.saveManga(current);
+      final mismatches = <String>{};
+      for (var i = 0; i < groupChapters.length; i++) {
+        for (var j = i + 1; j < groupChapters.length; j++) {
+          final a = groupChapters[i];
+          final b = groupChapters[j];
+          final hashA = hashes[a];
+          final hashB = hashes[b];
+          if (hashA == null ||
+              hashB == null ||
+              hashA == hashB ||
+              !mangaChapterFingerprintsMatch(a, b)) {
+            continue;
+          }
+          mismatches.add(mangaChapterMismatchKey(a, b));
+        }
+      }
+      if (mismatches.isNotEmpty) {
+        if (!_alive) return;
+        await _persistHashMismatches(preferences, mismatches);
+        if (!_alive) return;
+      }
+      if (computedAny) {
+        if (!_alive) return;
+        await _repository.saveManga(current);
+        if (!_alive) return;
+      }
 
-    final byHash = <String, List<MangaChapter>>{};
-    for (final entry in hashes.entries) {
-      byHash.putIfAbsent(entry.value, () => []).add(entry.key);
-    }
-    final confirmed = byHash.values.where((chapters) => chapters.length >= 2);
-    if (confirmed.isEmpty) {
+      final byHash = <String, List<MangaChapter>>{};
+      for (final entry in hashes.entries) {
+        byHash.putIfAbsent(entry.value, () => []).add(entry.key);
+      }
+      final confirmed = byHash.values.where((chapters) => chapters.length >= 2);
+      if (confirmed.isEmpty) {
+        if (!_alive) return;
+        _onPolicyChanged?.call();
+        await _setHintAfterMutation();
+        return;
+      }
+      if (!_alive) return;
+      await _persistMergeDecision(
+        preferences,
+        MangaMergeDecision(
+          groupKey: duplicateGroup,
+          kind: 'chapter',
+          createdAt: DateTime.now(),
+        ),
+      );
+      for (final chapters in confirmed) {
+        if (!_alive) return;
+        await _repository.mergeChapters(
+          current.id,
+          duplicateGroup,
+          contentHash: chapters.first.contentHash,
+        );
+        if (!_alive) return;
+      }
       _onPolicyChanged?.call();
       await _setHintAfterMutation();
-      return;
-    }
-    await preferences.addMergeDecision(
-      MangaMergeDecision(
-        groupKey: duplicateGroup,
-        kind: 'chapter',
-        createdAt: DateTime.now(),
-      ),
-    );
-    for (final chapters in confirmed) {
-      await _repository.mergeChapters(
-        current.id,
-        duplicateGroup,
-        contentHash: chapters.first.contentHash,
-      );
-    }
-    _onPolicyChanged?.call();
-    await _setHintAfterMutation();
+    });
   }
 
   /// Per-case title merge combining both titles' sources into [primary] after
   /// full content hashes confirm the overlap.
-  Future<void> mergeDuplicateTitles(Manga primary, Manga duplicate) async {
-    final preferences = _preferences;
-    if (preferences == null) return;
-    final primaryCurrent =
-        await _repository.getMangaById(primary.id) ?? primary;
-    final duplicateCurrent =
-        await _repository.getMangaById(duplicate.id) ?? duplicate;
-    final hasher = MangaContentHashService();
-    for (final chapter in primaryCurrent.chapters) {
-      await hasher.hashChapter(chapter);
-    }
-    for (final chapter in duplicateCurrent.chapters) {
-      await hasher.hashChapter(chapter);
-    }
-    final mismatches = <String>{};
-    for (final chapterA in primaryCurrent.chapters) {
-      for (final chapterB in duplicateCurrent.chapters) {
-        if (!mangaChapterFingerprintsMatch(chapterA, chapterB)) continue;
-        if (chapterA.contentHash.isEmpty || chapterB.contentHash.isEmpty) {
-          continue;
-        }
-        if (chapterA.contentHash != chapterB.contentHash) {
-          mismatches.add(mangaChapterMismatchKey(chapterA, chapterB));
+  Future<void> mergeDuplicateTitles(Manga primary, Manga duplicate) {
+    return _enqueueMutation((lease) async {
+      final preferences = _preferences;
+      if (preferences == null) return;
+      final primaryCurrent = await _repository.getMangaById(primary.id);
+      if (!_alive) return;
+      if (primaryCurrent == null) return;
+      final duplicateCurrent = await _repository.getMangaById(duplicate.id);
+      if (!_alive) return;
+      if (duplicateCurrent == null) return;
+      if (primaryCurrent.id == duplicateCurrent.id) return;
+      final hasher = MangaContentHashService();
+      for (final chapter in primaryCurrent.chapters) {
+        await hasher.hashChapter(chapter);
+        if (!_alive) return;
+      }
+      for (final chapter in duplicateCurrent.chapters) {
+        await hasher.hashChapter(chapter);
+        if (!_alive) return;
+      }
+      final mismatches = <String>{};
+      for (final chapterA in primaryCurrent.chapters) {
+        for (final chapterB in duplicateCurrent.chapters) {
+          if (!mangaChapterFingerprintsMatch(chapterA, chapterB)) continue;
+          if (chapterA.contentHash.isEmpty || chapterB.contentHash.isEmpty) {
+            continue;
+          }
+          if (chapterA.contentHash != chapterB.contentHash) {
+            mismatches.add(mangaChapterMismatchKey(chapterA, chapterB));
+          }
         }
       }
-    }
-    if (mismatches.isNotEmpty) await preferences.addHashMismatches(mismatches);
-    await _repository.saveManga(primaryCurrent);
-    await _repository.saveManga(duplicateCurrent);
-    final hasHashFailure =
-        primaryCurrent.chapters.any((c) => c.contentHash.isEmpty) ||
-        duplicateCurrent.chapters.any((c) => c.contentHash.isEmpty);
-    if (hasHashFailure ||
-        !mangaTitlesContentHashesMatch(primaryCurrent, duplicateCurrent)) {
+      if (mismatches.isNotEmpty) {
+        if (!_alive) return;
+        await _persistHashMismatches(preferences, mismatches);
+        if (!_alive) return;
+      }
+      if (!_alive) return;
+      await _repository.saveManga(primaryCurrent);
+      if (!_alive) return;
+      await _repository.saveManga(duplicateCurrent);
+      if (!_alive) return;
+      final hasHashFailure =
+          primaryCurrent.chapters.any((c) => c.contentHash.isEmpty) ||
+          duplicateCurrent.chapters.any((c) => c.contentHash.isEmpty);
+      if (hasHashFailure ||
+          !mangaTitlesContentHashesMatch(primaryCurrent, duplicateCurrent)) {
+        _onPolicyChanged?.call();
+        await _setHintAfterMutation();
+        return;
+      }
+      final groupKey = primaryCurrent.duplicateGroup.isNotEmpty
+          ? primaryCurrent.duplicateGroup
+          : duplicateCurrent.duplicateGroup;
+      if (groupKey.isNotEmpty) {
+        if (!_alive) return;
+        await _persistMergeDecision(
+          preferences,
+          MangaMergeDecision(
+            groupKey: groupKey,
+            kind: 'title',
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+      if (!_alive) return;
+      await _repository.mergeTitles(primaryCurrent.id, duplicateCurrent.id);
+      if (!_alive) return;
+      await preferences.removeProgress(duplicateCurrent.id);
+      if (!_alive) return;
+      await _deleteCachedCover(duplicateCurrent);
+      if (!_alive) return;
       _onPolicyChanged?.call();
       await _setHintAfterMutation();
-      return;
-    }
-    final groupKey = primaryCurrent.duplicateGroup.isNotEmpty
-        ? primaryCurrent.duplicateGroup
-        : duplicateCurrent.duplicateGroup;
-    if (groupKey.isNotEmpty) {
-      await preferences.addMergeDecision(
-        MangaMergeDecision(
-          groupKey: groupKey,
-          kind: 'title',
-          createdAt: DateTime.now(),
-        ),
-      );
-    }
-    await _repository.mergeTitles(primaryCurrent.id, duplicateCurrent.id);
-    await preferences.removeProgress(duplicateCurrent.id);
-    await _deleteCachedCover(duplicateCurrent);
-    _onPolicyChanged?.call();
-    await _setHintAfterMutation();
+    });
   }
 
   /// Removes an ignore entry and indexes its root again when it is saved.
-  Future<void> restoreIgnoredEntry(MangaIgnoredEntry entry) async {
-    final preferences = _preferences;
-    if (preferences == null) return;
-    await preferences.removeIgnoredEntry(entry.key);
-    _onPolicyChanged?.call();
-    final root = entry.rootPath.isEmpty
-        ? ''
-        : MangaRepository.normalizeRoot(entry.rootPath);
-    if (root.isNotEmpty && _folders.state.contains(root) && !state.running) {
-      await _scanRoot(root);
-    }
+  Future<void> restoreIgnoredEntry(MangaIgnoredEntry entry) {
+    return _enqueueMutation((lease) async {
+      final preferences = _preferences;
+      if (preferences == null) return;
+      if (!_alive) return;
+      final hadEntry = preferences.readIgnoredEntries().any(
+        (item) => item.key == entry.key,
+      );
+      final removed = await preferences.removeIgnoredEntry(entry.key);
+      if (!_alive) return;
+      if (hadEntry && !removed) {
+        throw const MangaScanException('Unable to save ignored manga entries');
+      }
+      _onPolicyChanged?.call();
+      if (!_alive) return;
+      final root = entry.rootPath.isEmpty
+          ? ''
+          : MangaRepository.normalizeRoot(entry.rootPath);
+      if (root.isNotEmpty && _folders.state.contains(root) && !state.running) {
+        await measureMangaScan<bool>(
+          () => _scanRootLocked(root, lease: lease),
+          onComplete: _logScanMetrics,
+        );
+      }
+    });
   }
 
   static String _displayName(String root) => mangaDisplayName(root);
