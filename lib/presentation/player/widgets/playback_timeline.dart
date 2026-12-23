@@ -17,6 +17,7 @@ class PlaybackTimeline extends StatefulWidget {
     required this.duration,
     required this.playing,
     required this.onSeek,
+    this.onScrubChanged,
     this.onInteractionStart,
     this.onInteractionEnd,
     this.intervals = const [],
@@ -27,6 +28,7 @@ class PlaybackTimeline extends StatefulWidget {
   final Duration duration;
   final bool playing;
   final ValueChanged<Duration> onSeek;
+  final ValueChanged<Duration?>? onScrubChanged;
   final VoidCallback? onInteractionStart;
   final VoidCallback? onInteractionEnd;
   final List<SkipIntervalDb> intervals;
@@ -45,6 +47,7 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
   Duration? _lastSampleAt;
   int _sampleIntervalMs = 200;
   bool _interactionActive = false;
+  bool _dragCancelled = false;
 
   void _finishInteraction() {
     if (!_interactionActive) return;
@@ -119,47 +122,82 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
               inactiveFallbackColor: inactive,
             ),
           ),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: position),
-            duration:
-                _animate &&
-                    _dragValue == null &&
-                    _pendingSeek == null &&
-                    !AppMotion.isReduced(context)
-                ? Duration(milliseconds: _sampleIntervalMs)
-                : Duration.zero,
-            curve: Curves.linear,
-            builder: (context, value, _) => Slider(
-              value: value.clamp(0, maximum > 0 ? maximum : 1),
-              max: maximum > 0 ? maximum : 1,
-              onChangeStart: maximum <= 0
-                  ? null
-                  : (value) {
-                      _seekTimeout?.cancel();
-                      _interactionActive = true;
-                      widget.onInteractionStart?.call();
-                      setState(() {
-                        _dragValue = value;
-                        _pendingSeek = null;
-                      });
-                    },
-              onChanged: maximum <= 0
-                  ? null
-                  : (value) => setState(() => _dragValue = value),
-              onChangeEnd: maximum <= 0
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _pendingSeek = value;
-                        _dragValue = null;
-                      });
-                      _seekTimeout = Timer(const Duration(seconds: 2), () {
-                        if (mounted) setState(() => _pendingSeek = null);
-                      });
-                      widget.onSeek(Duration(milliseconds: value.round()));
-                      _finishInteraction();
-                    },
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: position),
+                duration:
+                    _animate &&
+                        _dragValue == null &&
+                        _pendingSeek == null &&
+                        !AppMotion.isReduced(context)
+                    ? Duration(milliseconds: _sampleIntervalMs)
+                    : Duration.zero,
+                curve: Curves.linear,
+                builder: (context, value, _) => Slider(
+                  value: value.clamp(0, maximum > 0 ? maximum : 1),
+                  max: maximum > 0 ? maximum : 1,
+                  onChangeStart: maximum <= 0
+                      ? null
+                      : (value) {
+                          _dragCancelled = false;
+                          _seekTimeout?.cancel();
+                          _interactionActive = true;
+                          widget.onInteractionStart?.call();
+                          widget.onScrubChanged?.call(
+                            Duration(milliseconds: value.round()),
+                          );
+                          setState(() {
+                            _dragValue = value;
+                            _pendingSeek = null;
+                          });
+                        },
+                  onChanged: maximum <= 0
+                      ? null
+                      : (value) {
+                          widget.onScrubChanged?.call(
+                            Duration(milliseconds: value.round()),
+                          );
+                          setState(() => _dragValue = value);
+                        },
+                  onChangeEnd: maximum <= 0
+                      ? null
+                      : (value) {
+                          widget.onScrubChanged?.call(null);
+                          if (_dragCancelled) {
+                            _dragCancelled = false;
+                            setState(() {
+                              _dragValue = null;
+                              _pendingSeek = null;
+                            });
+                            _finishInteraction();
+                            return;
+                          }
+                          setState(() {
+                            _pendingSeek = value;
+                            _dragValue = null;
+                          });
+                          _seekTimeout = Timer(const Duration(seconds: 2), () {
+                            if (mounted) setState(() => _pendingSeek = null);
+                          });
+                          widget.onSeek(Duration(milliseconds: value.round()));
+                          _finishInteraction();
+                        },
+                ),
+              ),
+              Positioned.fill(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) => _dragCancelled = false,
+                  onPointerCancel: (_) {
+                    if (_dragValue != null || _interactionActive) {
+                      _dragCancelled = true;
+                    }
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
