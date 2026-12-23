@@ -1,3 +1,6 @@
+@Tags(['slow'])
+library;
+
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';

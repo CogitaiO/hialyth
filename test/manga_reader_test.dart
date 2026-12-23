@@ -1,7 +1,12 @@
+@Tags(['slow'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
+import 'package:nekaido_pre/presentation/manga/manga_chapter_sheet.dart';
 import 'package:nekaido_pre/presentation/manga_reader/manga_image_page.dart';
 import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
@@ -494,6 +499,103 @@ void main() {
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Finish'), findsNothing);
   });
+
+  testWidgets(
+    'reader overlay exposes an obvious chapters button and chapter info',
+    (tester) async {
+      for (final size in const [Size(320, 640), Size(800, 360)]) {
+        await _setSize(tester, size);
+        var chosen = 0;
+        await tester.pumpWidget(
+          _app(
+            MangaReaderScreen(
+              title: 'Responsive reader with a long title',
+              chapterTitle: 'Chapter 022',
+              chapterIndex: 1,
+              chapterCount: 10,
+              pages: _pages(),
+              onChooseChapter: () => chosen++,
+            ),
+            textScale: 2.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('reader-chapters-button')),
+          findsOneWidget,
+        );
+        expect(find.text('Chapters'), findsOneWidget);
+        expect(find.textContaining('2/10'), findsOneWidget);
+        final button = find.byKey(const ValueKey('reader-chapters-button'));
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        await tester.tap(button);
+        expect(chosen, 1);
+        expect(tester.takeException(), isNull, reason: '$size overflowed');
+      }
+    },
+  );
+
+  testWidgets(
+    'chapter sheet highlights current chapter, shows progress and quick nav',
+    (tester) async {
+      await _setSize(tester, const Size(390, 800));
+      final manga = Manga()
+        ..title = 'Sheet'
+        ..chapters = [
+          for (var index = 0; index < 3; index++)
+            MangaChapter.from(
+              title: 'Ch ${index + 1}',
+              source: '/lib/Ch ${index + 1}',
+              stableKey: 'folder:Ch ${index + 1}',
+              pages: [
+                for (var page = 0; page < index + 2; page++)
+                  MangaPage.image(source: '/lib/Ch ${index + 1}/$page.jpg'),
+              ],
+            ),
+        ]
+        ..currentChapterKey = 'folder:Ch 2'
+        ..currentChapter = 1
+        ..currentPage = 1
+        ..lastReadAt = DateTime(2026, 1, 1);
+      int? selected;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () async {
+                    selected = await showMangaChapterSheet(
+                      context,
+                      manga,
+                      currentChapter: 1,
+                    );
+                  },
+                  child: const Text('Open sheet'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open sheet'));
+      await tester.pumpAndSettle();
+      final currentTile = find.ancestor(
+        of: find.text('Ch 2'),
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(currentTile).selected, isTrue);
+      expect(find.textContaining('Saved page 2'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('manga-chapter-previous')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('manga-chapter-next')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('manga-chapter-next')));
+      await tester.pumpAndSettle();
+      expect(selected, 2);
+    },
+  );
 
   testWidgets('strip mode exposes the end action after the last page', (
     tester,

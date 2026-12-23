@@ -1,0 +1,133 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/repositories/manga_repository.dart';
+import '../data/services/manga_cover_cache.dart';
+import '../data/services/manga_metadata_service.dart';
+import '../domain/manga.dart';
+import 'manga_provider.dart';
+
+final mangaMetadataServiceProvider = Provider<MangaMetadataService>((ref) {
+  final service = MangaMetadataService();
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final mangaMetadataProvider = Provider<MangaMetadataController>((ref) {
+  return MangaMetadataController(
+    repository: ref.watch(mangaRepoProvider),
+    service: ref.watch(mangaMetadataServiceProvider),
+    coverCache: MangaCoverCache(ref.watch(mangaCoverDirectoryProvider)),
+  );
+});
+
+/// Coordinates optional Shikimori enrichment with local caching. Failures never
+/// clear already cached metadata, and local files/cover.* are never touched.
+class MangaMetadataController {
+  MangaMetadataController({
+    required MangaRepository repository,
+    required MangaMetadataService service,
+    required MangaCoverCache coverCache,
+  }) : _repository = repository,
+       _service = service,
+       _coverCache = coverCache;
+
+  final MangaRepository _repository;
+  final MangaMetadataService _service;
+  final MangaCoverCache _coverCache;
+
+  Future<List<MangaMetadataCandidate>> search(String query) async {
+    try {
+      return await _service.search(query);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<MangaMetadata?> fetchBestMatch(String title) async {
+    try {
+      return await _service.fetchBestMatch(title);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Searches by the local title and applies a single exact/high-confidence
+  /// result. Ambiguous or missing matches return null so the UI can open manual
+  /// search and selection.
+  Future<Manga?> autoLookup(Manga manga) async {
+    final candidates = await search(manga.title);
+    if (candidates.isEmpty) return null;
+    final normalized = _normalize(manga.title);
+    final exact = candidates.where((candidate) {
+      final names = {
+        candidate.title,
+        ...candidate.alternativeTitles,
+      }.map(_normalize);
+      return names.contains(normalized);
+    }).toList();
+    if (exact.length == 1) {
+      return selectCandidate(manga, exact.single);
+    }
+    if (exact.isEmpty && candidates.length == 1) {
+      return selectCandidate(manga, candidates.single);
+    }
+    return null;
+  }
+
+  String _normalize(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9а-яё]+', caseSensitive: false), ' ')
+      .trim();
+
+  Future<Manga?> selectCandidate(
+    Manga manga,
+    MangaMetadataCandidate candidate,
+  ) async {
+    MangaMetadata? metadata;
+    try {
+      metadata = await _service.fetchDetails(candidate.externalId);
+    } catch (_) {
+      metadata = null;
+    }
+    if (metadata == null) return null;
+    return applyMetadata(manga, metadata);
+  }
+
+  Future<Manga?> applyMetadata(Manga manga, MangaMetadata metadata) async {
+    String? cachedCoverPath;
+    if (metadata.coverUrl != null && metadata.coverUrl!.isNotEmpty) {
+      final bytes = await _service.downloadCover(metadata.coverUrl);
+      if (bytes != null && bytes.isNotEmpty) {
+        await _storeCover(metadata, bytes);
+        cachedCoverPath = _coverCache.pathFor(_coverKey(metadata));
+      } else if (manga.metadataCoverUrl == metadata.coverUrl) {
+        cachedCoverPath = manga.metadataCoverCachePath;
+      }
+    } else {
+      cachedCoverPath = manga.metadataCoverCachePath;
+    }
+    return _repository.updateMetadata(
+      manga.id,
+      description: metadata.description.isEmpty ? null : metadata.description,
+      genres: metadata.genres,
+      alternativeTitles: metadata.alternativeTitles,
+      author: metadata.author,
+      status: metadata.status.isEmpty ? null : metadata.status,
+      year: metadata.year,
+      metadataSource: metadata.source,
+      externalId: metadata.externalId,
+      metadataCoverUrl: metadata.coverUrl,
+      metadataCoverCachePath: cachedCoverPath,
+      metadataUpdatedAt: DateTime.now(),
+    );
+  }
+
+  Future<void> _storeCover(MangaMetadata metadata, Uint8List bytes) async {
+    await _coverCache.store(_coverKey(metadata), bytes);
+  }
+
+  String _coverKey(MangaMetadata metadata) =>
+      'metadata|${metadata.source}|${metadata.externalId}|${metadata.coverUrl ?? ''}';
+}

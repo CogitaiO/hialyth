@@ -1046,4 +1046,184 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaChapterNoticeClose => 'Got it';
+
+  @override
+  String get settingsMangaIndexing => 'Indexing';
+
+  @override
+  String get settingsMangaIndexingDescription =>
+      'Manga auto-merge duplicates and ignored titles';
+
+  @override
+  String get mangaAutoMergeTitle => 'Auto-merge duplicate manga';
+
+  @override
+  String get mangaAutoMergeDescription =>
+      'Combine identical chapters or volumes into one assembled unit. Off by default.';
+
+  @override
+  String get mangaIgnoredTitle => 'Ignored items';
+
+  @override
+  String get mangaIgnoredEmpty => 'No ignored manga or chapters.';
+
+  @override
+  String get mangaIgnoredSeriesLabel => 'Series';
+
+  @override
+  String get mangaIgnoredChapterLabel => 'Chapter / volume';
+
+  @override
+  String get mangaIgnoredNote =>
+      'Ignored items are skipped on rescans. Files on disk are untouched.';
+
+  @override
+  String get mangaRestore => 'Restore';
+
+  @override
+  String get mangaRestored => 'Restored. Rescan started.';
+
+  @override
+  String get mangaDuplicateBadge => 'Duplicate';
+
+  @override
+  String get mangaDuplicateHintTitle => 'Duplicates can be handled';
+
+  @override
+  String get mangaDuplicateHintBody =>
+      'Identical chapters or volumes were found. Merge them into one unit or hide an extra copy from a card or chapter menu.';
+
+  @override
+  String get mangaDuplicateHintDismiss => 'Got it';
+
+  @override
+  String get mangaDuplicateActions => 'Duplicate actions';
+
+  @override
+  String get mangaMergeDuplicates => 'Merge duplicates';
+
+  @override
+  String get mangaHideExtraCopy => 'Hide extra copy';
+
+  @override
+  String mangaMergedBadge(int count) {
+    return 'Merged · $count sources';
+  }
+
+  @override
+  String get mangaRemoveFromLibrary => 'Remove from library';
+
+  @override
+  String get mangaRemoveTitleConfirmTitle => 'Remove from library?';
+
+  @override
+  String get mangaRemoveTitleConfirmBody =>
+      'This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.';
+
+  @override
+  String get mangaRemoveChapterConfirmTitle => 'Remove chapter / source?';
+
+  @override
+  String get mangaRemoveChapterConfirmBody =>
+      'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.';
+
+  @override
+  String get mangaChaptersButton => 'Chapters';
+
+  @override
+  String get mangaChapterActions => 'Chapter actions';
+
+  @override
+  String get mangaChapterPrevious => 'Previous chapter';
+
+  @override
+  String get mangaChapterNext => 'Next chapter';
+
+  @override
+  String get mangaChapterCurrent => 'Current';
+
+  @override
+  String mangaChapterProgressPage(int page) {
+    return 'Saved page $page';
+  }
+
+  @override
+  String get mangaDetailsTitle => 'Manga details';
+
+  @override
+  String get mangaDetailsAction => 'Details';
+
+  @override
+  String get mangaReadContinue => 'Continue reading';
+
+  @override
+  String get mangaReadStart => 'Start reading';
+
+  @override
+  String get mangaDetailsDescription => 'Description';
+
+  @override
+  String get mangaDetailsAlternativeTitles => 'Alternative titles';
+
+  @override
+  String get mangaDetailsAuthor => 'Author';
+
+  @override
+  String get mangaDetailsGenres => 'Genres';
+
+  @override
+  String get mangaDetailsStatus => 'Status';
+
+  @override
+  String get mangaDetailsYear => 'Year';
+
+  @override
+  String get mangaDetailsMetadata => 'Metadata';
+
+  @override
+  String mangaDetailsMetadataSource(String source, String date) {
+    return 'Source: $source · Updated $date';
+  }
+
+  @override
+  String get mangaDetailsMetadataNone =>
+      'No metadata yet. Lookup uses Shikimori and works offline once cached.';
+
+  @override
+  String get mangaMetadataFetch => 'Fetch metadata';
+
+  @override
+  String get mangaMetadataSearch => 'Search metadata';
+
+  @override
+  String get mangaMetadataSearchTitle => 'Search Shikimori';
+
+  @override
+  String get mangaMetadataSearchHint => 'Manga title';
+
+  @override
+  String get mangaMetadataSearchAction => 'Search';
+
+  @override
+  String get mangaMetadataNoResults => 'Nothing found on Shikimori';
+
+  @override
+  String get mangaMetadataUpdated => 'Metadata updated';
+
+  @override
+  String get mangaMetadataFailed => 'Unable to fetch metadata';
+
+  @override
+  String get mangaDetailsDuplicates => 'Duplicates';
+
+  @override
+  String mangaDetailsChapterCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count chapters',
+      one: '1 chapter',
+    );
+    return '$_temp0';
+  }
 }
