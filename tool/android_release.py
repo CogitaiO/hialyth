@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 
 
@@ -20,18 +21,72 @@ SIGNING_SETTINGS = (
 )
 
 
-def read_version(pubspec, tag=""):
+def _parse_version(text):
     match = re.search(
         r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([1-9][0-9]*)\s*$",
-        pubspec.read_text(),
+        text,
         re.MULTILINE,
     )
     if not match:
         raise ValueError("pubspec.yaml needs a semantic version and positive build number")
-    version = match[1]
+    return match[1], int(match[2])
+
+
+def read_version(pubspec, tag=""):
+    version, _ = _parse_version(pubspec.read_text())
     if tag and tag != f"v{version}":
         raise ValueError("Release tag must match the version in pubspec.yaml")
     return version
+
+
+def _git_output(repository, *args):
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        detail = (getattr(error, "stderr", "") or str(error)).strip()
+        raise ValueError(f"Git command failed: {detail}") from error
+    return result.stdout
+
+
+def read_tagged_build_numbers(repository="."):
+    tags = [
+        tag.strip()
+        for tag in _git_output(repository, "tag", "--list", "v*").splitlines()
+        if tag.strip()
+    ]
+    builds = {}
+    for tag in tags:
+        try:
+            text = _git_output(repository, "show", f"{tag}:pubspec.yaml")
+        except ValueError as error:
+            raise ValueError(f"Cannot read pubspec.yaml from tag {tag}") from error
+        match = re.search(
+            r"^version:\s*[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\+([1-9][0-9]*)\s*$",
+            text,
+            re.MULTILINE,
+        )
+        if not match:
+            raise ValueError(f"Tag {tag} has no valid version and build number in pubspec.yaml")
+        builds[tag] = int(match[1])
+    return builds
+
+
+def validate_build_number(pubspec, repository=".", current_tag=""):
+    _, build = _parse_version(pubspec.read_text())
+    for tag, tagged_build in read_tagged_build_numbers(repository).items():
+        if tag == current_tag:
+            continue
+        if build <= tagged_build:
+            raise ValueError(
+                f"Build number {build} must be greater than build number "
+                f"{tagged_build} in existing tag {tag}"
+            )
+    return build
 
 
 def prepare_signing(settings, directory):
@@ -73,7 +128,10 @@ def main():
     parser.add_argument("command", choices=("version", "signing", "package"))
     command = parser.parse_args().command
     if command == "version":
-        version = read_version(Path("pubspec.yaml"), os.environ.get("RELEASE_TAG", ""))
+        tag = os.environ.get("RELEASE_TAG", "")
+        pubspec = Path("pubspec.yaml")
+        version = read_version(pubspec, tag)
+        validate_build_number(pubspec, Path("."), tag)
         outputs = f"version={version}\nprerelease={str('-' in version).lower()}\n"
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as output:
