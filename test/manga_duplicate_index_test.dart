@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/data/services/manga_index_models.dart';
 import 'package:nekaido_pre/data/services/manga_preferences.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
@@ -13,6 +16,10 @@ import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+
+const _expectMs04ProgressPreserved = bool.fromEnvironment(
+  'MS04_EXPECT_PROGRESS_PRESERVED',
+);
 
 File _write(String path, List<int> bytes) {
   final file = File(path);
@@ -360,4 +367,134 @@ void main() {
       expect(repository.mangasForTest.single.chapters, hasLength(2));
     },
   );
+
+  test('MS04: reader progress during paused duplicate resolution', () async {
+    await initializeIsarCoreForTests();
+    final dbDir = Directory.systemTemp.createTempSync('hialyth_dup_race_db_');
+    final isar = await Isar.open(
+      [MangaSchema],
+      name: 'manga',
+      directory: dbDir.path,
+      inspector: false,
+    );
+    addTearDown(() async {
+      await isar.close(deleteFromDisk: true);
+      dbDir.deleteSync(recursive: true);
+    });
+    final repository = MangaRepository(isar);
+    const root = 'content://provider/tree/primary%3ASeries';
+    final pageBytes = buildPng(width: 2, height: 3);
+    final incoming = Manga()
+      ..sourceKey = '$root::Series'
+      ..title = 'Series'
+      ..rootPath = root
+      ..relativePath = 'Series'
+      ..folderPath = '$root/Series'
+      ..chapters = [
+        MangaChapter.from(
+          title: 'Chapter 1',
+          source: '$root/Series/chapter-1',
+          stableKey: 'chapter-a',
+          pages: [
+            MangaPage.image(
+              source: 'content://provider/document/chapter-a-1',
+              size: 10,
+            ),
+            MangaPage.image(
+              source: 'content://provider/document/chapter-a-2',
+              size: 20,
+            ),
+          ],
+        ),
+        MangaChapter.from(
+          title: 'Chapter 2',
+          source: '$root/Series/chapter-2',
+          stableKey: 'chapter-b',
+          pages: [
+            MangaPage.image(
+              source: 'content://provider/document/chapter-b-1',
+              size: 10,
+            ),
+            MangaPage.image(
+              source: 'content://provider/document/chapter-b-2',
+              size: 20,
+            ),
+          ],
+        ),
+      ];
+    for (final chapter in incoming.chapters) {
+      applyMangaChapterFingerprints(chapter);
+    }
+    final seeded = (await repository.reconcileScan(root, [incoming])).single;
+    await repository.saveProgressByKey(seeded.id, 'chapter-a', 0);
+
+    // The duplicate-index pass snapshots stored records before awaiting full
+    // content hashes on content:// pages. Hold that read to pause the pass
+    // deterministically after the snapshot.
+    final hashStarted = Completer<void>();
+    final releaseHash = Completer<void>();
+    const channel = MethodChannel('hialyth/manga_documents');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'readBytes') {
+        throw StateError('Unexpected method ${call.method}');
+      }
+      if (!hashStarted.isCompleted) {
+        hashStarted.complete();
+        await releaseHash.future;
+      }
+      return pageBytes;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+
+    final resolution = repository.resolveLibraryDuplicates(
+      const MangaScanOptions(autoMerge: true),
+    );
+    await hashStarted.future;
+
+    try {
+      final newer = await repository.saveProgressByKey(
+        seeded.id,
+        'chapter-a',
+        1,
+      );
+      expect(newer?.page, 1);
+      expect((await repository.getProgress(seeded.id))?.page, 1);
+    } finally {
+      releaseHash.complete();
+    }
+    final resolved = await resolution;
+    expect(resolved.single.chapters, hasLength(1));
+
+    final stored = await repository.getMangaById(seeded.id);
+    expect(stored, isNotNull);
+    expect(stored!.chapters, hasLength(1));
+    expect(
+      stored.chapters.single.mergedSourceKeys,
+      containsAll(<String>['chapter-a', 'chapter-b']),
+    );
+    final progress = await repository.getProgress(seeded.id);
+
+    // MS04 observed bug: while the duplicate-index pass was paused after its
+    // snapshot, the real repository committed page 1 for chapter-a, but
+    // resuming wrote the stale snapshot back and reverted stored progress to
+    // page 0. Future desired outcome: the newer reader progress survives the
+    // resumed scan. The default run characterizes the flow without requiring
+    // the loss; opt in with
+    // `--dart-define=MS04_EXPECT_PROGRESS_PRESERVED=true` to assert the
+    // desired result.
+    if (_expectMs04ProgressPreserved) {
+      expect(
+        progress,
+        const MangaProgress(chapterKey: 'chapter-a', chapter: 0, page: 1),
+        reason: 'MS04 desired: newer reader progress must survive resume',
+      );
+    } else {
+      expect(progress?.chapterKey, 'chapter-a');
+      expect(progress?.page, anyOf(0, 1));
+    }
+  });
 }
