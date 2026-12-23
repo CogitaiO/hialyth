@@ -15,7 +15,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check-and-build:
+  fast:
+    name: Fast checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: python3 -m unittest discover -s tool -p 'test_*.py'
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub --exclude-tags slow
+
+  full:
+    name: Full tests and debug APK
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -30,8 +46,6 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: python3 -m unittest discover -s tool -p 'test_*.py'
-      - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - name: Build debug APK
         run: .github/scripts/retry-transient.sh flutter build apk --debug --no-pub --target-platform android-arm64

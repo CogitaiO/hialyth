@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
+import 'package:nekaido_pre/data/services/manga_content_hash.dart';
+import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 
 import 'manga_test_support.dart';
@@ -691,4 +693,253 @@ void main() {
     expect(rescanned.currentChapterKey, 'chapter-2');
     expect(rescanned.currentPage, 0);
   });
+
+  test(
+    'renamed chapter progress migrates by fingerprint and page size',
+    () async {
+      final root = databaseDirectory.path;
+      final files = Directory.systemTemp.createTempSync('hialyth_progress_fp_');
+      addTearDown(() => files.deleteSync(recursive: true));
+      final small = File('${files.path}/old-small.png')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final large = File('${files.path}/old-large.png')
+        ..writeAsBytesSync([5, 6, 7, 8, 9, 10, 11]);
+      final newSmall = File('${files.path}/new-small.png')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final newLarge = File('${files.path}/new-large.png')
+        ..writeAsBytesSync([5, 6, 7, 8, 9, 10, 11]);
+
+      final oldChapter = MangaChapter.from(
+        title: 'Chapter 1',
+        source: files.path,
+        stableKey: 'old-key',
+        pages: [
+          MangaPage.image(source: small.path, size: 4),
+          MangaPage.image(source: large.path, size: 7),
+        ],
+      );
+      applyMangaChapterFingerprints(oldChapter);
+      expect(oldChapter.sizeSignature, isNotNull);
+      final oldManga = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [oldChapter];
+      final saved = (await repository.reconcileScan(root, [oldManga])).single;
+      await repository.saveProgressByKey(saved.id, 'old-key', 1);
+
+      final newChapter = MangaChapter.from(
+        title: 'Renamed Chapter',
+        source: files.path,
+        stableKey: 'new-key',
+        pages: [
+          MangaPage.image(source: newSmall.path, size: 4),
+          MangaPage.image(source: newLarge.path, size: 7),
+        ],
+      );
+      applyMangaChapterFingerprints(newChapter);
+      final incoming = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [newChapter];
+
+      var hashCalls = 0;
+      final migrated = (await repository.reconcileScan(
+        root,
+        [incoming],
+        hashChapter: (chapter) async {
+          hashCalls++;
+          return MangaContentHashService().hashChapter(chapter);
+        },
+      )).single;
+      expect(hashCalls, 0);
+      expect(migrated.currentChapterKey, 'new-key');
+      expect(migrated.currentPage, 1);
+      expect(migrated.isProgressUnresolved, isFalse);
+      expect(migrated.chapters.single.stableKey, 'new-key');
+    },
+  );
+
+  test(
+    'legacy record with contentHash hashes unmatched new chapters once',
+    () async {
+      final root = databaseDirectory.path;
+      final files = Directory.systemTemp.createTempSync(
+        'hialyth_progress_legacy_',
+      );
+      addTearDown(() => files.deleteSync(recursive: true));
+      final oldSmall = File('${files.path}/old-small.png')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final oldLarge = File('${files.path}/old-large.png')
+        ..writeAsBytesSync([5, 6, 7, 8, 9, 10, 11]);
+      final newSmall = File('${files.path}/new-small.png')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final newLarge = File('${files.path}/new-large.png')
+        ..writeAsBytesSync([5, 6, 7, 8, 9, 10, 11]);
+
+      final oldChapter = MangaChapter.from(
+        title: 'Legacy Chapter',
+        source: files.path,
+        stableKey: 'old-key',
+        pages: [
+          MangaPage.image(source: oldSmall.path),
+          MangaPage.image(source: oldLarge.path),
+        ],
+      );
+      final oldHash = await MangaContentHashService().hashChapter(oldChapter);
+      expect(oldHash, isNotNull);
+      expect(oldChapter.pageCount, 2);
+      final oldManga = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [oldChapter];
+      final saved = (await repository.reconcileScan(root, [oldManga])).single;
+      await repository.saveProgressByKey(saved.id, 'old-key', 1);
+
+      Manga incomingManga() {
+        final chapter = MangaChapter.from(
+          title: 'Renamed Legacy',
+          source: files.path,
+          stableKey: 'new-key',
+          pages: [
+            MangaPage.image(source: newSmall.path, size: 4),
+            MangaPage.image(source: newLarge.path, size: 7),
+          ],
+        );
+        applyMangaChapterFingerprints(chapter);
+        return Manga()
+          ..sourceKey = '$root::Title'
+          ..title = 'Title'
+          ..rootPath = root
+          ..relativePath = 'Title'
+          ..folderPath = '$root/Title'
+          ..chapters = [chapter];
+      }
+
+      var hashCalls = 0;
+      final migrated = (await repository.reconcileScan(
+        root,
+        [incomingManga()],
+        hashChapter: (chapter) async {
+          hashCalls++;
+          return MangaContentHashService().hashChapter(chapter);
+        },
+      )).single;
+      expect(hashCalls, 1);
+      expect(migrated.currentChapterKey, 'new-key');
+      expect(migrated.currentPage, 1);
+      expect(migrated.isProgressUnresolved, isFalse);
+      expect(migrated.chapters.single.contentHash, oldHash);
+      expect(migrated.chapters.single.pages[1].contentHash, isNotEmpty);
+
+      final again = (await repository.reconcileScan(
+        root,
+        [incomingManga()],
+        hashChapter: (chapter) async {
+          hashCalls++;
+          return MangaContentHashService().hashChapter(chapter);
+        },
+      )).single;
+      expect(hashCalls, 1);
+      expect(again.currentChapterKey, 'new-key');
+      expect(again.currentPage, 1);
+    },
+  );
+
+  test('ambiguous fingerprint chapter match stays unresolved', () async {
+    final root = databaseDirectory.path;
+    final oldChapter = MangaChapter.from(
+      title: 'Chapter 9',
+      source: 'old-source',
+      stableKey: 'old-key',
+      pages: [MangaPage.image(source: 'old-page.png', size: 4)],
+    );
+    applyMangaChapterFingerprints(oldChapter);
+    final oldManga = Manga()
+      ..sourceKey = '$root::Title'
+      ..title = 'Title'
+      ..rootPath = root
+      ..relativePath = 'Title'
+      ..folderPath = '$root/Title'
+      ..chapters = [oldChapter];
+    final saved = (await repository.reconcileScan(root, [oldManga])).single;
+    await repository.saveProgressByKey(saved.id, 'old-key', 0);
+
+    final incoming = Manga()
+      ..sourceKey = '$root::Title'
+      ..title = 'Title'
+      ..rootPath = root
+      ..relativePath = 'Title'
+      ..folderPath = '$root/Title'
+      ..chapters = [
+        for (final title in ['Chapter 1', 'Chapter 2'])
+          () {
+            final chapter = MangaChapter.from(
+              title: title,
+              source: 'new-source-$title',
+              stableKey: 'new-$title',
+              pages: [MangaPage.image(source: 'new-page-$title.png', size: 4)],
+            );
+            applyMangaChapterFingerprints(chapter);
+            return chapter;
+          }(),
+      ];
+    final migrated = (await repository.reconcileScan(root, [incoming])).single;
+    expect(migrated.currentChapterKey, 'old-key');
+    expect(migrated.isProgressUnresolved, isTrue);
+  });
+
+  test(
+    'ambiguous page match on renamed chapter leaves progress unresolved',
+    () async {
+      final root = databaseDirectory.path;
+      final oldChapter = MangaChapter.from(
+        title: 'Chapter 1',
+        source: 'old-source',
+        stableKey: 'old-key',
+        pages: [MangaPage.image(source: 'old-page.png', size: 4)],
+      );
+      applyMangaChapterFingerprints(oldChapter);
+      final oldManga = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [oldChapter];
+      final saved = (await repository.reconcileScan(root, [oldManga])).single;
+      await repository.saveProgressByKey(saved.id, 'old-key', 0);
+
+      final newChapter = MangaChapter.from(
+        title: 'Chapter 1',
+        source: 'new-source',
+        stableKey: 'new-key',
+        pages: [
+          MangaPage.image(source: 'new-page-1.png', size: 4),
+          MangaPage.image(source: 'new-page-2.png', size: 4),
+        ],
+      );
+      applyMangaChapterFingerprints(newChapter);
+      final incoming = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [newChapter];
+      final migrated = (await repository.reconcileScan(root, [
+        incoming,
+      ])).single;
+      expect(migrated.currentChapterKey, 'old-key');
+      expect(migrated.isProgressUnresolved, isTrue);
+    },
+  );
 }
