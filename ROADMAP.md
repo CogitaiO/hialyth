@@ -1,8 +1,8 @@
 # Hialyth development plan
 
-**Status: M1–M10 complete (2026-12-22).** The dedicated [Screening Room player redesign](#screening-room-player-redesign) follows M1–M10. This file governs the work queue. The [design system](docs/design/design-system.md) and `lib/theme/` define Hialyth's visual roles and implemented values.
+**Status: M1–M10 complete (2026-12-22).** The dedicated [Screening Room player redesign](#screening-room-player-redesign) follows M1–M10. This file governs the work queue. The `lib/theme/` tokens define Hialyth's visual roles and implemented values.
 
-**Local-first manga reader MVP (2026-12-22):** implemented on `feat/manga-local-reader` with a dedicated Isar database (`manga.isar`); see [docs/manga-reader.md](docs/manga-reader.md) and the verification log below. Two follow-up TODOs are recorded under [Manga reader follow-ups](#manga-reader-follow-ups).
+**Local-first manga reader MVP (2026-12-22):** implemented on `feat/manga-local-reader` with a dedicated Isar database (`manga.isar`); see the verification log below. Two follow-up TODOs are recorded under [Manga reader follow-ups](#manga-reader-follow-ups).
 
 ## Goal and scope
 
@@ -120,7 +120,7 @@ Start with failures that prevent entering, resuming, or staying on the intended 
 
 ## Screening Room player redesign
 
-Dedicated post-M1–M10 initiative. Preserve existing playback behavior, Riverpod state, and neutral player chrome. Research findings, file/widget map, and acceptance criteria: [Screening Room redesign specification](docs/design/screening-room-spec.md).
+Dedicated post-M1–M10 initiative. Preserve existing playback behavior, Riverpod state, and neutral player chrome. Research findings, file/widget map, and acceptance criteria are recorded in the verification log.
 
 | Stage | Focus | Status and gate |
 | --- | --- | --- |
@@ -143,14 +143,16 @@ The current queue can proceed through its ready milestones without a product dec
 
 ## Manga reader follow-ups
 
-The local-first manga reader is complete as an MVP outside the M1–M10 anime queue. Two integration TODOs remain:
+The local-first manga reader is complete as an MVP outside the M1–M10 anime queue. Duplicate detection/merging, permanent ignore/restore, page prefetching, chapter-list clarity and Shikimori metadata with manual selection were added on `feat/manga-local-reader` (see the verification log below). Two integration TODOs remain:
+
+- **Future redesign direction:** evolve the reader overlay/chapter panel (dock, chapter rail with progress) and later add metadata source selection.
 
 - **TODO 1 — Integrate the Anime/Manga switch into the library header.** The switch currently lives in a separate compact top panel owned by `MediaLibraryShell` (`lib/presentation/library/media_library_shell.dart`). Later move it into the library header and revisit the shell so there is no double chrome, while keeping `library_media_mode` persistence and `IndexedStack` state.
 - **TODO 2 — Unify Android document-access channels.** `hialyth/android_documents` (anime) and `hialyth/manga_documents` (manga) are temporarily separate channels. Later consolidate them into one shared document/file access channel with shared permission and cache-materialization handling.
 
 ## How to work this plan
 
-1. Before implementation, read this file and select the first ready milestone unless the owner explicitly assigns another. Reproduce its baseline on the stated fixture and record the revision. For UI milestones (M8–M10) and Android visual/metric checks (M7), keep [the design system](docs/design/design-system.md) and `lib/theme/` authoritative.
+1. Before implementation, read this file and select the first ready milestone unless the owner explicitly assigns another. Reproduce its baseline on the stated fixture and record the revision. For UI milestones (M8–M10) and Android visual/metric checks (M7), keep `lib/theme/` and the existing visual contract authoritative.
 2. Make routine implementation choices inside that milestone. Ask before changing approved behavior, scope or order; state the reason and what the user would see change.
 3. When checkout behavior differs from the plan, record the exact discrepancy and evidence. Continue independent work within the milestone; pause the affected portion if it changes an agreed decision.
 4. Set a milestone to **Complete** only when its acceptance criteria pass. Add a dated line here with commit, commands/scenarios, platform/size, result and evidence location. Record any unmet criterion and move the next eligible milestone to **Ready** only when dependencies and order allow it.

@@ -26,33 +26,6 @@ Hialyth — Flutter-приложение для организации и про
 
 > Раньше проект назывался **Nekaido**. Часть имён пакетов и путей хранения (`nekaido_pre`, `NekaidoLogs`) намеренно сохраняет старое название; отдельное переименование затронет их позже.
 
-## Скриншоты
-
-<sub>Интерфейс на скриншотах — английский.</sub>
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/library.png" width="300" alt="Медиатека Hialyth с сеткой постеров и продолжением просмотра"><br>
-      <sub><b>Медиатека</b> — акценты от обложек, фильтры и продолжение просмотра.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/title.png" width="300" alt="Экран тайтла Hialyth с постером, статусом и эпизодами"><br>
-      <sub><b>Экран тайтла</b> — постер, статус, описание и эпизоды.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/library-list.png" width="300" alt="Медиатека Hialyth в режиме списка"><br>
-      <sub><b>Список</b> — компактные строки с прогрессом эпизодов.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/navigation.png" width="300" alt="Боковое меню Hialyth поверх медиатеки"><br>
-      <sub><b>Навигация</b> — потяните из левой половины экрана.</sub>
-    </td>
-  </tr>
-</table>
-
 ## Главное
 
 - **Локально по умолчанию.** Hialyth индексирует выбранные папки и не загружает и не удаляет видео. Метаданные, прогресс, подборки и настройки хранятся в локальной базе Isar.
@@ -144,8 +117,6 @@ dart run build_runner build --delete-conflicting-outputs
 ## Документация
 
 - [Планы разработки](ROADMAP.md)
-- [Дизайн-система](docs/design/design-system.md)
-- [Showcase-режим](docs/showcase.md)
 
 Часть документов ведётся на русском; код, история коммитов и этот README — источник истины для текущей реализации.
 

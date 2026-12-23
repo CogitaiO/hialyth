@@ -20,6 +20,9 @@ class MangaReaderScreen extends StatefulWidget {
   const MangaReaderScreen({
     super.key,
     required this.title,
+    this.chapterTitle,
+    this.chapterIndex,
+    this.chapterCount,
     required this.pages,
     this.initialPage = 0,
     this.initialMode = ReadingMode.pagedRtl,
@@ -33,6 +36,9 @@ class MangaReaderScreen extends StatefulWidget {
   }) : assert(pages.length > 0);
 
   final String title;
+  final String? chapterTitle;
+  final int? chapterIndex;
+  final int? chapterCount;
   final List<ReaderPage> pages;
   final int initialPage;
   final ReadingMode initialMode;
@@ -132,6 +138,17 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     ReadingMode.longStripGaps => context.l10n.readerModeStripGaps,
   };
 
+  String _chapterLabel() {
+    final title = widget.chapterTitle ?? '';
+    final index = widget.chapterIndex;
+    final count = widget.chapterCount;
+    if (index != null && count != null && count > 0) {
+      final prefix = '${index + 1}/$count';
+      return title.isEmpty ? prefix : '$prefix · $title';
+    }
+    return title;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -220,60 +237,128 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                       alignment: Alignment.topCenter,
                       child: Material(
                         color: tokens.titleBarSurface,
-                        child: Row(
-                          children: [
-                            const BackButton(),
-                            Expanded(
-                              child: Text(
-                                widget.title,
-                                style: Theme.of(context).textTheme.titleMedium,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: tokens.borderSubtle),
                             ),
-                            if (widget.onChooseChapter != null)
-                              IconButton(
-                                tooltip: l10n.mangaChooseChapter,
-                                icon: const Icon(AppIcons.playlist),
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 48,
-                                  height: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xxs,
+                            ),
+                            child: Row(
+                              children: [
+                                const BackButton(),
+                                const SizedBox(width: AppSpacing.xxs),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.title,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      if (widget.chapterTitle != null &&
+                                          widget.chapterTitle!.isNotEmpty)
+                                        Text(
+                                          _chapterLabel(),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: tokens.textSecondary,
+                                              ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                    ],
+                                  ),
                                 ),
-                                padding: EdgeInsets.zero,
-                                onPressed: widget.onChooseChapter,
-                              ),
-                            PopupMenuButton<ReadingMode>(
-                              tooltip: l10n.readerReadingMode,
-                              icon: const Icon(AppIcons.settings),
-                              initialValue: _mode,
-                              onSelected: _selectMode,
-                              itemBuilder: (context) => [
-                                for (final mode in ReadingMode.values)
-                                  PopupMenuItem(
-                                    value: mode,
-                                    child: Semantics(
-                                      selected: mode == _mode,
-                                      child: Row(
-                                        children: [
-                                          SizedBox(
-                                            width: AppSpacing.lg,
-                                            child: mode == _mode
-                                                ? const Icon(AppIcons.selected)
-                                                : null,
+                                if (widget.onChooseChapter != null)
+                                  Tooltip(
+                                    message: l10n.mangaChooseChapter,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 132,
+                                      ),
+                                      child: TextButton(
+                                        key: const ValueKey(
+                                          'reader-chapters-button',
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.xs,
                                           ),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Flexible(
-                                            child: Text(
-                                              _modeLabel(context, mode),
+                                        ),
+                                        onPressed: widget.onChooseChapter,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              AppIcons.playlist,
+                                              size: 20,
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(
+                                              width: AppSpacing.xxs,
+                                            ),
+                                            Flexible(
+                                              child: Text(
+                                                l10n.mangaChaptersButton,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
+                                PopupMenuButton<ReadingMode>(
+                                  tooltip: l10n.readerReadingMode,
+                                  icon: const Icon(AppIcons.settings),
+                                  initialValue: _mode,
+                                  onSelected: _selectMode,
+                                  itemBuilder: (context) => [
+                                    for (final mode in ReadingMode.values)
+                                      PopupMenuItem(
+                                        value: mode,
+                                        child: Semantics(
+                                          selected: mode == _mode,
+                                          child: Row(
+                                            children: [
+                                              SizedBox(
+                                                width: AppSpacing.lg,
+                                                child: mode == _mode
+                                                    ? const Icon(
+                                                        AppIcons.selected,
+                                                      )
+                                                    : null,
+                                              ),
+                                              const SizedBox(
+                                                width: AppSpacing.sm,
+                                              ),
+                                              Flexible(
+                                                child: Text(
+                                                  _modeLabel(context, mode),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),

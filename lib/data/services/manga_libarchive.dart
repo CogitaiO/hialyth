@@ -12,6 +12,8 @@ abstract interface class MangaRarNative {
   List<MangaArchiveEntry> listEntries(String archivePath);
 
   Uint8List readEntry(String archivePath, String entryName);
+
+  Map<String, String> hashEntries(String archivePath, Set<String> entryNames);
 }
 
 /// FFI wrapper around libarchive's RAR4/RAR5 readers (BSD-2-Clause).
@@ -63,10 +65,7 @@ class LibArchive implements MangaRarNative {
         'libarchive.dylib',
         '/usr/lib/libarchive.dylib',
       ],
-      if (Platform.isWindows) ...[
-        'archive.dll',
-        'libarchive.dll',
-      ],
+      if (Platform.isWindows) ...['archive.dll', 'libarchive.dll'],
     ];
     Object? lastError;
     for (final candidate in candidates) {
@@ -102,10 +101,7 @@ class LibArchive implements MangaRarNative {
     return message;
   }
 
-  Pointer<Void> _openArchive(
-    _LibArchiveBindings bindings,
-    String archivePath,
-  ) {
+  Pointer<Void> _openArchive(_LibArchiveBindings bindings, String archivePath) {
     final archive = bindings.readNew();
     if (archive == nullptr) {
       throw const MangaArchiveException(
@@ -185,6 +181,68 @@ class LibArchive implements MangaRarNative {
   }
 
   @override
+  Map<String, String> hashEntries(String archivePath, Set<String> entryNames) {
+    final targets = {for (final name in entryNames) normalizeArchivePath(name)};
+    final result = <String, String>{};
+    if (targets.isEmpty) return result;
+    final bindings = _open();
+    final archive = _openArchive(bindings, archivePath);
+    final entryPointer = calloc<Pointer<Void>>();
+    const chunkSize = 64 * 1024;
+    final buffer = calloc<Uint8>(chunkSize);
+    try {
+      while (result.length < targets.length) {
+        final next = bindings.nextHeader(archive, entryPointer);
+        if (next == _archiveEof) break;
+        if (next != _archiveOk) {
+          throw MangaArchiveException(
+            'Unable to read RAR archive "$archivePath": '
+            '${_nativeError(bindings, archive, next)}',
+          );
+        }
+        final entry = entryPointer.value;
+        if (entry == nullptr) continue;
+        if (bindings.entryFiletype(entry) != _regularFileType) continue;
+        final rawName = _entryName(bindings, entry);
+        if (rawName == null) continue;
+        final name = normalizeArchivePath(rawName);
+        if (!targets.contains(name)) continue;
+        final hasher = MangaContentHasher();
+        var total = 0;
+        while (true) {
+          final read = bindings.readData(archive, buffer, chunkSize);
+          if (read == 0) break;
+          if (read < 0) {
+            throw MangaArchiveException(
+              'Unable to extract "$name" from "$archivePath": '
+              '${_nativeError(bindings, archive, read)}',
+            );
+          }
+          total += read;
+          if (total > _maxEntryBytes) {
+            throw MangaArchiveException(
+              'Archive entry "$name" is too large to open.',
+            );
+          }
+          hasher.add(buffer.asTypedList(read));
+        }
+        result[name] = hasher.hash;
+      }
+      return result;
+    } on MangaArchiveException {
+      rethrow;
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read RAR archive "$archivePath": $error',
+      );
+    } finally {
+      calloc.free(buffer);
+      calloc.free(entryPointer);
+      bindings.readFree(archive);
+    }
+  }
+
+  @override
   Uint8List readEntry(String archivePath, String entryName) {
     final bindings = _open();
     final archive = _openArchive(bindings, archivePath);
@@ -249,52 +307,62 @@ class LibArchive implements MangaRarNative {
 
 class _LibArchiveBindings {
   _LibArchiveBindings(DynamicLibrary library)
-    : readNew = library.lookupFunction<
-        Pointer<Void> Function(),
-        Pointer<Void> Function()
-      >('archive_read_new'),
-      supportFilterNone = library.lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('archive_read_support_filter_none'),
-      supportFormatRar = library.lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('archive_read_support_format_rar'),
+    : readNew = library
+          .lookupFunction<Pointer<Void> Function(), Pointer<Void> Function()>(
+            'archive_read_new',
+          ),
+      supportFilterNone = library
+          .lookupFunction<
+            Int32 Function(Pointer<Void>),
+            int Function(Pointer<Void>)
+          >('archive_read_support_filter_none'),
+      supportFormatRar = library
+          .lookupFunction<
+            Int32 Function(Pointer<Void>),
+            int Function(Pointer<Void>)
+          >('archive_read_support_format_rar'),
       supportFormatRar5 = _lookupRar5(library),
-      openFilename = library.lookupFunction<
-        Int32 Function(Pointer<Void>, Pointer<Utf8>, IntPtr),
-        int Function(Pointer<Void>, Pointer<Utf8>, int)
-      >('archive_read_open_filename'),
-      nextHeader = library.lookupFunction<
-        Int32 Function(Pointer<Void>, Pointer<Pointer<Void>>),
-        int Function(Pointer<Void>, Pointer<Pointer<Void>>)
-      >('archive_read_next_header'),
-      entryFiletype = library.lookupFunction<
-        Uint32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('archive_entry_filetype'),
-      entrySize = library.lookupFunction<
-        Int64 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('archive_entry_size'),
-      pathname = library.lookupFunction<
-        Pointer<Utf8> Function(Pointer<Void>),
-        Pointer<Utf8> Function(Pointer<Void>)
-      >('archive_entry_pathname'),
+      openFilename = library
+          .lookupFunction<
+            Int32 Function(Pointer<Void>, Pointer<Utf8>, IntPtr),
+            int Function(Pointer<Void>, Pointer<Utf8>, int)
+          >('archive_read_open_filename'),
+      nextHeader = library
+          .lookupFunction<
+            Int32 Function(Pointer<Void>, Pointer<Pointer<Void>>),
+            int Function(Pointer<Void>, Pointer<Pointer<Void>>)
+          >('archive_read_next_header'),
+      entryFiletype = library
+          .lookupFunction<
+            Uint32 Function(Pointer<Void>),
+            int Function(Pointer<Void>)
+          >('archive_entry_filetype'),
+      entrySize = library
+          .lookupFunction<
+            Int64 Function(Pointer<Void>),
+            int Function(Pointer<Void>)
+          >('archive_entry_size'),
+      pathname = library
+          .lookupFunction<
+            Pointer<Utf8> Function(Pointer<Void>),
+            Pointer<Utf8> Function(Pointer<Void>)
+          >('archive_entry_pathname'),
       pathnameUtf8 = _lookupPathnameUtf8(library),
-      readData = library.lookupFunction<
-        IntPtr Function(Pointer<Void>, Pointer<Uint8>, IntPtr),
-        int Function(Pointer<Void>, Pointer<Uint8>, int)
-      >('archive_read_data'),
-      errorString = library.lookupFunction<
-        Pointer<Utf8> Function(Pointer<Void>),
-        Pointer<Utf8> Function(Pointer<Void>)
-      >('archive_error_string'),
-      readFree = library.lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('archive_read_free');
+      readData = library
+          .lookupFunction<
+            IntPtr Function(Pointer<Void>, Pointer<Uint8>, IntPtr),
+            int Function(Pointer<Void>, Pointer<Uint8>, int)
+          >('archive_read_data'),
+      errorString = library
+          .lookupFunction<
+            Pointer<Utf8> Function(Pointer<Void>),
+            Pointer<Utf8> Function(Pointer<Void>)
+          >('archive_error_string'),
+      readFree = library
+          .lookupFunction<
+            Int32 Function(Pointer<Void>),
+            int Function(Pointer<Void>)
+          >('archive_read_free');
 
   final Pointer<Void> Function() readNew;
   final int Function(Pointer<Void>) supportFilterNone;

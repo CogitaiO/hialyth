@@ -26,31 +26,6 @@ Hialyth is a Flutter app for organizing and watching a local anime collection. P
 
 > Hialyth was formerly called **Nekaido**. Some package names and storage paths (`nekaido_pre`, `NekaidoLogs`) intentionally keep the old name; a future rename will handle them separately.
 
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/library.png" width="300" alt="Hialyth library with poster grid and continue watching"><br>
-      <sub><b>Library</b> — artwork-led accents, filters and continue watching.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/title.png" width="300" alt="Hialyth title details with poster, status and episodes"><br>
-      <sub><b>Title details</b> — poster, status, description and episodes.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/library-list.png" width="300" alt="Hialyth library in list mode"><br>
-      <sub><b>List view</b> — compact rows with episode progress.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/navigation.png" width="300" alt="Hialyth navigation drawer over the library"><br>
-      <sub><b>Navigation</b> — pull from the left half of the screen.</sub>
-    </td>
-  </tr>
-</table>
-
 ## Highlights
 
 - **Local-first.** Hialyth indexes the folders you choose and never uploads or deletes your videos. Metadata, progress, collections, and settings live in a local Isar database.
@@ -142,8 +117,6 @@ dart run build_runner build --delete-conflicting-outputs
 ## Documentation
 
 - [Roadmap](ROADMAP.md)
-- [Design system](docs/design/design-system.md)
-- [Showcase mode](docs/showcase.md)
 
 Some documents are maintained in Russian; the code, commit history, and this README are the source of truth for the current implementation.
 

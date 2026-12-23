@@ -38,13 +38,63 @@ class Manga {
 
   bool completed = false;
   DateTime? completedAt;
+  DateTime addedAt = DateTime.now();
   DateTime dateAdded = DateTime.now();
   DateTime? lastReadAt;
+
+  // ── Metadata (offline-first cache of the external source) ──
+
+  String? description;
+  List<String> genres = [];
+  List<String> alternativeTitles = [];
+  String author = '';
+  String? status;
+  int? year;
+  String? metadataSource;
+  String? externalId;
+  String? metadataCoverUrl;
+  String? metadataCoverCachePath;
+  DateTime? metadataUpdatedAt;
+
+  // ── Duplicate links persisted across rescans ──
+
+  /// Non-empty when this title was linked with other duplicate titles.
+  String duplicateGroup = '';
+
+  /// Source keys of other linked duplicate titles.
+  List<String> duplicateSourceKeys = [];
+
+  /// Source keys of duplicate titles assembled into this record.
+  List<String> mergedSourceKeys = [];
+
+  @ignore
+  bool get isDuplicate => duplicateSourceKeys.isNotEmpty;
+
+  @ignore
+  bool get isAssembledTitle => mergedSourceKeys.length > 1;
+
+  @ignore
+  bool get hasMetadata =>
+      metadataSource != null &&
+      metadataSource!.isNotEmpty &&
+      externalId != null &&
+      externalId!.isNotEmpty;
+
+  @ignore
+  DateTime get addedDate => dateAdded;
+
+  set addedDate(DateTime value) {
+    dateAdded = value;
+    addedAt = value;
+  }
 
   int? chapterIndexByKey(String key) {
     if (key.isEmpty) return null;
     for (var i = 0; i < chapters.length; i++) {
       if (chapters[i].stableKey == key) return i;
+    }
+    for (var i = 0; i < chapters.length; i++) {
+      if (chapters[i].mergedSourceKeys.contains(key)) return i;
     }
     return null;
   }
@@ -138,26 +188,91 @@ class MangaChapter {
 
   List<MangaPage> pages = [];
 
+  /// Stable content hash of the ordered page contents. Computed lazily only
+  /// when a merge/migration needs the actual bytes.
+  String contentHash = '';
+
+  /// Ordered page-size fingerprint; null when any page size is unknown.
+  String? sizeSignature;
+
+  /// Ordered page-size + CRC32 fingerprint; null unless every page has CRC32.
+  String? fastHash;
+
+  /// Size + lastModified (plus parser version) of the source archive/folder.
+  String? sourceStamp;
+
+  /// Duplicate group identity (`chapter:<contentHash>`), persisted so links
+  /// survive rescans.
+  String duplicateGroup = '';
+
+  /// Stable keys of sibling duplicate chapters in the same group.
+  List<String> duplicateKeys = [];
+
+  /// Stable keys of every source assembled into this chapter, including its
+  /// own [stableKey] when merged.
+  List<String> mergedSourceKeys = [];
+
+  @ignore
+  bool get isAssembled => mergedSourceKeys.length > 1;
+
+  @ignore
+  bool get isDuplicate =>
+      duplicateGroup.isNotEmpty && duplicateKeys.isNotEmpty && !isAssembled;
+
   @ignore
   int get pageCount => pages.length;
+
+  @ignore
+  int get sourceCount => isAssembled ? mergedSourceKeys.length : 1;
 }
 
 @embedded
 class MangaPage {
   MangaPage();
 
-  MangaPage.image({required this.source, this.aspectRatio});
+  MangaPage.image({required this.source, this.aspectRatio, this.size});
 
   MangaPage.archive({
     required this.source,
     required String entry,
     this.aspectRatio,
+    this.size,
+    this.crc32,
   }) : archiveEntry = entry;
 
   /// Local path or Android content URI: the image itself, or the archive.
   String source = '';
   String? archiveEntry;
   double? aspectRatio;
+
+  /// Uncompressed page size in bytes, when available from listing metadata.
+  int? size;
+
+  /// CRC32 from the CBZ central directory; null for non-CBZ sources.
+  int? crc32;
+
+  /// Stable content hash of the page bytes when computed lazily.
+  String contentHash = '';
+
+  /// Alternative sources that contain the same page content (assembled
+  /// duplicate units). The loader falls back through these in order.
+  List<MangaPageSource> alternatives = [];
+
+  @ignore
+  bool get isArchiveEntry => archiveEntry != null;
+
+  @ignore
+  bool get hasAlternatives => alternatives.isNotEmpty;
+}
+
+@embedded
+class MangaPageSource {
+  MangaPageSource();
+
+  MangaPageSource.from({required this.source, this.archiveEntry});
+
+  String source = '';
+  String? archiveEntry;
 
   @ignore
   bool get isArchiveEntry => archiveEntry != null;

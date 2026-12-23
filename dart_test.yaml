@@ -1,0 +1,5 @@
+tags:
+  # Heavy widget/golden suites that dominate the full run time.
+  # Declared here so `@Tags(['slow'])` files do not warn; run the quick
+  # local/CI contour with `--exclude-tags slow`.
+  slow:

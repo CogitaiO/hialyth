@@ -7,9 +7,11 @@ import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import 'manga_chapter_sheet.dart';
+import 'manga_details_screen.dart';
 import 'manga_reader_host.dart';
 
 class MangaLibraryScreen extends ConsumerWidget {
@@ -190,11 +192,75 @@ class MangaLibraryScreen extends ConsumerWidget {
     );
   }
 
+  void _openDetails(BuildContext context, Manga manga) {
+    Navigator.of(context).push(
+      AppMotion.pageRoute(
+        context,
+        builder: (_) => MangaDetailsScreen(mangaId: manga.id),
+      ),
+    );
+  }
+
+  Future<void> _confirmRemoveManga(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+  ) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final l10n = dialogContext.l10n;
+        return AlertDialog(
+          title: Text(l10n.mangaRemoveTitleConfirmTitle),
+          content: Text(l10n.mangaRemoveTitleConfirmBody),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.dialogCancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.dialogRemove),
+            ),
+          ],
+        );
+      },
+    );
+    if (result != true) return;
+    await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
+  }
+
+  Future<void> _hideDuplicate(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+  ) => ref.read(mangaScanProvider.notifier).hideDuplicateTitle(manga);
+
+  Future<void> _mergeDuplicate(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+    List<Manga> library,
+  ) async {
+    final duplicates = library.where(
+      (item) =>
+          item.sourceKey != manga.sourceKey &&
+          manga.duplicateSourceKeys.contains(item.sourceKey),
+    );
+    if (duplicates.isEmpty) return;
+    await ref
+        .read(mangaScanProvider.notifier)
+        .mergeDuplicateTitles(manga, duplicates.first);
+  }
+
   Future<void> _showChapterPicker(
     BuildContext context,
     WidgetRef ref,
     Manga manga,
   ) async {
+    final scan = ref.read(mangaScanProvider.notifier);
     final selected = await showMangaChapterSheet(
       context,
       manga,
@@ -202,6 +268,15 @@ class MangaLibraryScreen extends ConsumerWidget {
       notice: manga.isProgressUnresolved
           ? context.l10n.mangaProgressUnavailableBody
           : null,
+      onRemoveChapter: (item, chapter) =>
+          scan.removeChapterFromLibrary(item, chapter),
+      onMergeDuplicate: (item, chapter) => scan.mergeDuplicateChapters(
+        item,
+        chapter.duplicateGroup,
+        contentHash: chapter.contentHash,
+      ),
+      onHideDuplicate: (item, chapter) =>
+          scan.hideDuplicateChapter(item, chapter),
     );
     if (selected == null || !context.mounted) return;
     await openMangaReader(context, manga, chapterIndex: selected);
@@ -341,6 +416,17 @@ class MangaLibraryScreen extends ConsumerWidget {
                     ? null
                     : () => ref.read(mangaScanProvider.notifier).rescanAll(),
               ),
+            if (scan.duplicateHintVisible)
+              _StatusBanner(
+                key: const ValueKey('manga-duplicate-hint'),
+                icon: AppIcons.info,
+                color: tokens.warning,
+                title: l10n.mangaDuplicateHintTitle,
+                detail: l10n.mangaDuplicateHintBody,
+                actionLabel: l10n.mangaDuplicateHintDismiss,
+                onAction: () =>
+                    ref.read(mangaScanProvider.notifier).dismissDuplicateHint(),
+              ),
             if (scan.warnings.isNotEmpty)
               _StatusBanner(
                 icon: AppIcons.shield,
@@ -380,12 +466,26 @@ class MangaLibraryScreen extends ConsumerWidget {
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
+                          onDetails: (manga) => _openDetails(context, manga),
+                          onRemove: (manga) =>
+                              _confirmRemoveManga(context, ref, manga),
+                          onHideDuplicate: (manga) =>
+                              _hideDuplicate(context, ref, manga),
+                          onMergeDuplicate: (manga) =>
+                              _mergeDuplicate(context, ref, manga, mangas),
                         )
                       : _MangaGrid(
                           mangas: mangas,
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
+                          onDetails: (manga) => _openDetails(context, manga),
+                          onRemove: (manga) =>
+                              _confirmRemoveManga(context, ref, manga),
+                          onHideDuplicate: (manga) =>
+                              _hideDuplicate(context, ref, manga),
+                          onMergeDuplicate: (manga) =>
+                              _mergeDuplicate(context, ref, manga, mangas),
                         );
                 },
               ),
@@ -458,6 +558,7 @@ class _EmptyMangaState extends StatelessWidget {
 
 class _StatusBanner extends StatelessWidget {
   const _StatusBanner({
+    super.key,
     required this.icon,
     required this.color,
     required this.title,
@@ -541,6 +642,18 @@ String _mangaProgressText(BuildContext context, Manga manga) {
   return context.l10n.mangaContinueProgress(chapter + 1, manga.clampedPage + 1);
 }
 
+String? _coverPathFor(Manga manga) {
+  final cover = manga.coverCachePath;
+  if (cover != null && cover.isNotEmpty && File(cover).existsSync()) {
+    return cover;
+  }
+  final metadata = manga.metadataCoverCachePath;
+  if (metadata != null && metadata.isNotEmpty && File(metadata).existsSync()) {
+    return metadata;
+  }
+  return null;
+}
+
 Widget _mangaCover(
   BuildContext context,
   Manga manga, {
@@ -554,7 +667,8 @@ Widget _mangaCover(
       child: Icon(AppIcons.image, color: tokens.textMuted, size: 30),
     ),
   );
-  final path = manga.coverCachePath;
+  final coverPath = _coverPathFor(manga);
+  final path = coverPath;
   final Widget image = path == null || path.isEmpty
       ? placeholder
       : Image.file(
@@ -583,11 +697,19 @@ class _MangaGrid extends StatelessWidget {
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
+    required this.onDetails,
+    required this.onRemove,
+    required this.onHideDuplicate,
+    required this.onMergeDuplicate,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
+  final ValueChanged<Manga> onDetails;
+  final ValueChanged<Manga> onRemove;
+  final ValueChanged<Manga> onHideDuplicate;
+  final ValueChanged<Manga> onMergeDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -631,6 +753,10 @@ class _MangaGrid extends StatelessWidget {
               coverHeight: coverHeight,
               onTap: () => onOpen(manga),
               onChooseChapter: () => onChooseChapter(manga),
+              onDetails: () => onDetails(manga),
+              onRemove: () => onRemove(manga),
+              onHideDuplicate: () => onHideDuplicate(manga),
+              onMergeDuplicate: () => onMergeDuplicate(manga),
             );
           },
         );
@@ -645,12 +771,20 @@ class _MangaGridCard extends StatelessWidget {
     required this.coverHeight,
     required this.onTap,
     required this.onChooseChapter,
+    required this.onDetails,
+    required this.onRemove,
+    required this.onHideDuplicate,
+    required this.onMergeDuplicate,
   });
 
   final Manga manga;
   final double coverHeight;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
+  final VoidCallback onDetails;
+  final VoidCallback onRemove;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onMergeDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -717,6 +851,28 @@ class _MangaGridCard extends StatelessWidget {
             child: ExcludeSemantics(child: visual),
           ),
         ),
+        if (_hasDuplicateMarker(manga))
+          Positioned(
+            left: AppSpacing.xs,
+            top: AppSpacing.xs,
+            child: const _MangaDuplicateBadge(),
+          ),
+        Positioned(
+          right: AppSpacing.xs,
+          top: AppSpacing.xs,
+          child: Material(
+            color: AppSurfaces.overlay,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: _MangaCardMenu(
+              manga: manga,
+              onDetails: onDetails,
+              onRemove: onRemove,
+              onHideDuplicate: onHideDuplicate,
+              onMergeDuplicate: onMergeDuplicate,
+            ),
+          ),
+        ),
         Positioned(
           right: AppSpacing.xs,
           bottom: AppSpacing.xs,
@@ -739,16 +895,114 @@ class _MangaGridCard extends StatelessWidget {
   }
 }
 
+bool _hasDuplicateMarker(Manga manga) =>
+    manga.isDuplicate || manga.chapters.any((chapter) => chapter.isDuplicate);
+
+class _MangaDuplicateBadge extends StatelessWidget {
+  const _MangaDuplicateBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: 3,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.pageSurface.withValues(alpha: .82),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: tokens.warning.withValues(alpha: .7)),
+      ),
+      child: Text(
+        context.l10n.mangaDuplicateBadge,
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: tokens.textPrimary),
+      ),
+    );
+  }
+}
+
+enum _MangaCardAction { details, mergeDuplicates, hideDuplicate, remove }
+
+class _MangaCardMenu extends StatelessWidget {
+  const _MangaCardMenu({
+    required this.manga,
+    required this.onDetails,
+    required this.onRemove,
+    required this.onHideDuplicate,
+    required this.onMergeDuplicate,
+  });
+
+  final Manga manga;
+  final VoidCallback onDetails;
+  final VoidCallback onRemove;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onMergeDuplicate;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PopupMenuButton<_MangaCardAction>(
+      key: ValueKey('manga-menu-${manga.id}'),
+      tooltip: l10n.detailsMoreOptions,
+      icon: const Icon(AppIcons.more),
+      padding: EdgeInsets.zero,
+      onSelected: (action) {
+        switch (action) {
+          case _MangaCardAction.details:
+            onDetails();
+          case _MangaCardAction.mergeDuplicates:
+            onMergeDuplicate();
+          case _MangaCardAction.hideDuplicate:
+            onHideDuplicate();
+          case _MangaCardAction.remove:
+            onRemove();
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: _MangaCardAction.details,
+          child: Text(l10n.mangaDetailsAction),
+        ),
+        if (manga.isDuplicate) ...[
+          PopupMenuItem(
+            value: _MangaCardAction.mergeDuplicates,
+            child: Text(l10n.mangaMergeDuplicates),
+          ),
+          PopupMenuItem(
+            value: _MangaCardAction.hideDuplicate,
+            child: Text(l10n.mangaHideExtraCopy),
+          ),
+        ],
+        PopupMenuItem(
+          value: _MangaCardAction.remove,
+          child: Text(l10n.mangaRemoveFromLibrary),
+        ),
+      ],
+    );
+  }
+}
+
 class _MangaList extends StatelessWidget {
   const _MangaList({
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
+    required this.onDetails,
+    required this.onRemove,
+    required this.onHideDuplicate,
+    required this.onMergeDuplicate,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
+  final ValueChanged<Manga> onDetails;
+  final ValueChanged<Manga> onRemove;
+  final ValueChanged<Manga> onHideDuplicate;
+  final ValueChanged<Manga> onMergeDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -768,6 +1022,10 @@ class _MangaList extends StatelessWidget {
           manga: manga,
           onTap: () => onOpen(manga),
           onChooseChapter: () => onChooseChapter(manga),
+          onDetails: () => onDetails(manga),
+          onRemove: () => onRemove(manga),
+          onHideDuplicate: () => onHideDuplicate(manga),
+          onMergeDuplicate: () => onMergeDuplicate(manga),
         );
       },
     );
@@ -779,11 +1037,19 @@ class _MangaListTile extends StatelessWidget {
     required this.manga,
     required this.onTap,
     required this.onChooseChapter,
+    required this.onDetails,
+    required this.onRemove,
+    required this.onHideDuplicate,
+    required this.onMergeDuplicate,
   });
 
   final Manga manga;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
+  final VoidCallback onDetails;
+  final VoidCallback onRemove;
+  final VoidCallback onHideDuplicate;
+  final VoidCallback onMergeDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -836,6 +1102,10 @@ class _MangaListTile extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: tokens.textSecondary),
                         ),
+                        if (_hasDuplicateMarker(manga)) ...[
+                          const SizedBox(height: AppSpacing.xxs),
+                          const _MangaDuplicateBadge(),
+                        ],
                       ],
                     ),
                   ),
@@ -850,6 +1120,19 @@ class _MangaListTile extends StatelessWidget {
       children: [
         Expanded(child: card),
         const SizedBox(width: AppSpacing.xs),
+        Material(
+          color: tokens.container,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: _MangaCardMenu(
+            manga: manga,
+            onDetails: onDetails,
+            onRemove: onRemove,
+            onHideDuplicate: onHideDuplicate,
+            onMergeDuplicate: onMergeDuplicate,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xxs),
         Material(
           color: tokens.container,
           shape: const CircleBorder(),
