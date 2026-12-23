@@ -1,3 +1,6 @@
+@Tags(['slow'])
+library;
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -198,7 +201,7 @@ void main() {
                 1,
               ).overrideWith((ref) => Stream.value(anime)),
               animeColorProvider(
-                anime,
+                animeColorTarget(anime),
               ).overrideWith((ref) async => Colors.blue),
             ],
             child: MaterialApp(

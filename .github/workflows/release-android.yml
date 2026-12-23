@@ -20,6 +20,8 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Validate version and tag
         id: version
         env:
@@ -98,7 +100,7 @@ jobs:
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         shell: bash
         run: |
-          args=("$RELEASE_TAG" --verify-tag --title "Hialyth $VERSION — Android" --generate-notes)
+          args=("$RELEASE_TAG" --verify-tag --title "$VERSION" --generate-notes)
           args+=(--notes 'Android APKs: arm64-v8a for most modern phones, armeabi-v7a for 32-bit devices, x86_64 for compatible emulators. SHA256SUMS contains download checksums. Back up app data before upgrading. Desktop 0.1.0 builds remain historical releases; Android is the current development focus.')
           if [ "$PRERELEASE" = true ]; then
             args+=(--prerelease)

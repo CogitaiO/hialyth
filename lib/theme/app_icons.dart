@@ -17,6 +17,9 @@ abstract final class AppIcons {
   static const list = Iconsax.row_vertical_copy;
   static const more = Iconsax.more_copy;
   static const dropdown = Iconsax.arrow_down_1_copy;
+  static const chevronLeft = Icons.chevron_left_rounded;
+  static const chevronRight = Icons.chevron_right_rounded;
+  static const info = Iconsax.info_circle_copy;
 
   static const all = Iconsax.category_copy;
   static const watching = Iconsax.play_circle_copy;

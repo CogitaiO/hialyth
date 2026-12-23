@@ -31,88 +31,102 @@ class PlayerSidebar extends ConsumerWidget {
       width: MediaQuery.sizeOf(context).width < 360
           ? MediaQuery.sizeOf(context).width
           : 360,
-      child: IgnorePointer(
-        ignoring: !isOpen,
-        child: AnimatedSlide(
-          offset: isOpen ? Offset.zero : const Offset(1, 0),
-          duration: AppMotion.resolveDuration(
-            context,
-            const Duration(milliseconds: 200),
-          ),
-          curve: Curves.easeOutCubic,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {},
-            child: GlassSurface(
-              reduceTransparency: reduceTransparency,
-              borderRadius: BorderRadius.zero,
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(left: BorderSide(color: tokens.surfaceHover)),
-                ),
-                child: ColoredBox(
-                  color: Colors.transparent,
-                  child: DefaultTabController(
-                    length: 2,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: AppSpacing.md,
-                            left: AppSpacing.md,
-                            bottom: AppSpacing.xs,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                context.l10n.playerMenu,
-                                style: TextStyle(
-                                  color: tokens.textSecondary,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
+      child: ExcludeFocus(
+        excluding: !isOpen,
+        child: ExcludeSemantics(
+          excluding: !isOpen,
+          child: IgnorePointer(
+            ignoring: !isOpen,
+            child: AnimatedSlide(
+              offset: isOpen ? Offset.zero : const Offset(1, 0),
+              duration: AppMotion.resolveDuration(
+                context,
+                const Duration(milliseconds: 200),
+              ),
+              curve: Curves.easeOutCubic,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {},
+                child: GlassSurface(
+                  reduceTransparency: reduceTransparency,
+                  borderRadius: BorderRadius.zero,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: tokens.surfaceHover),
+                      ),
+                    ),
+                    child: SafeArea(
+                      left: false,
+                      child: DefaultTabController(
+                        length: 2,
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.md,
+                                left: AppSpacing.md,
+                                right: AppSpacing.xs,
+                                bottom: AppSpacing.xs,
                               ),
-                              IconButton(
-                                icon: Icon(
-                                  AppIcons.close,
-                                  color: tokens.textSecondary,
-                                ),
-                                onPressed: () => {
-                                  FocusManager.instance.primaryFocus?.unfocus(),
-                                  ref
-                                      .read(playerProvider.notifier)
-                                      .toggleSideBar(),
-                                  playerFocusNode.requestFocus(),
-                                },
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    context.l10n.playerMenu,
+                                    style: TextStyle(
+                                      color: tokens.textSecondary,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    style: IconButton.styleFrom(
+                                      minimumSize: const Size.square(48),
+                                    ),
+                                    icon: Icon(
+                                      AppIcons.close,
+                                      color: tokens.textSecondary,
+                                    ),
+                                    onPressed: () {
+                                      FocusManager.instance.primaryFocus
+                                          ?.unfocus();
+                                      ref
+                                          .read(playerProvider.notifier)
+                                          .toggleSideBar();
+                                      playerFocusNode.requestFocus();
+                                    },
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                        TabBar(
-                          tabAlignment: TabAlignment.fill,
-                          unselectedLabelColor: tokens.textSecondary,
-                          dividerColor: tokens.borderSubtle,
-                          tabs: [
-                            Tab(
-                              icon: Icon(AppIcons.videoLibrary),
-                              text: context.l10n.playerEpisodes,
                             ),
-                            Tab(
-                              icon: Icon(AppIcons.notes),
-                              text: context.l10n.playerNotes,
+                            TabBar(
+                              tabAlignment: TabAlignment.fill,
+                              unselectedLabelColor: tokens.textSecondary,
+                              dividerColor: tokens.borderSubtle,
+                              tabs: [
+                                Tab(
+                                  icon: Icon(AppIcons.videoLibrary),
+                                  text: context.l10n.playerEpisodes,
+                                ),
+                                Tab(
+                                  icon: Icon(AppIcons.notes),
+                                  text: context.l10n.playerNotes,
+                                ),
+                              ],
+                            ),
+                            Expanded(
+                              child: TabBarView(
+                                children: [
+                                  _buildEpisodeList(context, ref),
+                                  const _EpisodeNoteTab(),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                        Expanded(
-                          child: TabBarView(
-                            children: [
-                              _buildEpisodeList(context, ref),
-                              const _EpisodeNoteTab(),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -307,6 +321,7 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
               const SizedBox(width: AppSpacing.xs),
               IconButton(
                 style: IconButton.styleFrom(
+                  minimumSize: const Size.square(48),
                   backgroundColor: Theme.of(
                     context,
                   ).colorScheme.primary.withValues(alpha: 0.2),

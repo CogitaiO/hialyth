@@ -11,6 +11,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../settings/settings_screen.dart';
+import 'library_drawer_host.dart';
 import 'scan_status_banner.dart';
 
 /// The phone navigation surface. It follows the same "stacked pills" rhythm
@@ -58,7 +59,7 @@ class LibraryDrawer extends ConsumerWidget {
               collections.first;
         }
       }
-      Scaffold.of(context).closeDrawer();
+      LibraryDrawerHost.close(context);
     }
 
     return Drawer(
@@ -121,7 +122,7 @@ class LibraryDrawer extends ConsumerWidget {
                         context,
                       ).closeButtonTooltip,
                       icon: const Icon(AppIcons.close, size: 20),
-                      onPressed: () => Scaffold.of(context).closeDrawer(),
+                      onPressed: () => LibraryDrawerHost.close(context),
                     ),
                   ],
                 ),
@@ -165,7 +166,7 @@ class LibraryDrawer extends ConsumerWidget {
                                     .read(selectedCollectionProvider.notifier)
                                     .state =
                                 collection;
-                            Scaffold.of(context).closeDrawer();
+                            LibraryDrawerHost.close(context);
                           },
                         ),
                     ],
@@ -192,7 +193,7 @@ class LibraryDrawer extends ConsumerWidget {
                       icon: AppIcons.settings,
                       selected: false,
                       onTap: () {
-                        Scaffold.of(context).closeDrawer();
+                        LibraryDrawerHost.close(context);
                         Navigator.push(
                           context,
                           AppMotion.pageRoute(

@@ -30,6 +30,7 @@ class Backend extends Fake implements PlaybackBackend {
   bool disposed = false;
   bool failDuration = false;
   bool failOpen = false;
+  Duration openDelay = Duration.zero;
   final volumes = <double>[];
   String? subtitles;
   @override
@@ -51,10 +52,11 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Stream<PlayerLog> get logStream => const Stream.empty();
   @override
-  void initialize(
-      {required double volume,
-      required String audioLanguages,
-      required String subtitleLanguages}) {
+  void initialize({
+    required double volume,
+    required String audioLanguages,
+    required String subtitleLanguages,
+  }) {
     subtitles = subtitleLanguages;
   }
 
@@ -68,6 +70,9 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> open(String path) async {
     opened.add(path);
+    if (openDelay > Duration.zero) {
+      await Future<void>.delayed(openDelay);
+    }
     if (failOpen) throw StateError('Could not open video');
   }
 
@@ -94,12 +99,13 @@ class Presence extends Fake implements DiscordService {
   int updates = 0;
   int disposals = 0;
   @override
-  void updatePresence(
-      {required String title,
-      required String episode,
-      int? currentPositionSeconds,
-      int? durationSeconds,
-      bool isPlaying = true}) {
+  void updatePresence({
+    required String title,
+    required String episode,
+    int? currentPositionSeconds,
+    int? durationSeconds,
+    bool isPlaying = true,
+  }) {
     updates++;
   }
 
@@ -133,8 +139,12 @@ void main() {
       ..id = 2
       ..title = 'Two'
       ..episodePaths = [two];
-    notifier =
-        PlayerNotifier(repo, prefs, engine: backend, discordService: presence);
+    notifier = PlayerNotifier(
+      repo,
+      prefs,
+      engine: backend,
+      discordService: presence,
+    );
   });
   tearDown(() async {
     if (notifier.mounted) notifier.dispose();
@@ -142,34 +152,43 @@ void main() {
     await dir.delete(recursive: true);
   });
   test(
-      'opens local video, uses shared language defaults and respects disabled RPC',
-      () async {
-    await notifier.loadVideo(1, one);
-    expect(backend.opened, [one]);
-    expect(backend.transport, ['play']);
-    expect(notifier.state.isPlaying, isTrue);
-    expect(notifier.state.isLoading, isFalse);
-    expect(presence.updates, 0);
-    expect(backend.subtitles, 'eng,en,rus,ru');
-    notifier.applyPreferences(
-        audioLanguage: 'eng', subtitleLanguage: 'rus', discordEnabled: true);
-    expect(backend.properties['slang'], 'rus');
-    expect(presence.updates, 1);
-    notifier.applyPreferences(
-        audioLanguage: 'eng', subtitleLanguage: 'eng', discordEnabled: false);
-    expect(presence.disposals, 1);
-  });
-  test('newest request wins while an older repository request is pending',
-      () async {
-    repo.firstRead = Completer();
-    final first = notifier.loadVideo(1, one);
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    final second = notifier.loadVideo(2, two);
-    repo.firstRead!.complete(repo.records[1]);
-    await Future.wait([first, second]);
-    expect(backend.opened, [two]);
-    expect(notifier.state.videoPath, two);
-  });
+    'opens local video, uses shared language defaults and respects disabled RPC',
+    () async {
+      await notifier.loadVideo(1, one);
+      expect(backend.opened, [one]);
+      expect(backend.transport, ['play']);
+      expect(notifier.state.isPlaying, isTrue);
+      expect(notifier.state.isLoading, isFalse);
+      expect(presence.updates, 0);
+      expect(backend.subtitles, 'eng,en,rus,ru');
+      notifier.applyPreferences(
+        audioLanguage: 'eng',
+        subtitleLanguage: 'rus',
+        discordEnabled: true,
+      );
+      expect(backend.properties['slang'], 'rus');
+      expect(presence.updates, 1);
+      notifier.applyPreferences(
+        audioLanguage: 'eng',
+        subtitleLanguage: 'eng',
+        discordEnabled: false,
+      );
+      expect(presence.disposals, 1);
+    },
+  );
+  test(
+    'newest request wins while an older repository request is pending',
+    () async {
+      repo.firstRead = Completer();
+      final first = notifier.loadVideo(1, one);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final second = notifier.loadVideo(2, two);
+      repo.firstRead!.complete(repo.records[1]);
+      await Future.wait([first, second]);
+      expect(backend.opened, [two]);
+      expect(notifier.state.videoPath, two);
+    },
+  );
   test('closing during load prevents state updates and native opens', () async {
     repo.firstRead = Completer();
     final operation = notifier.loadVideo(1, one);
@@ -211,7 +230,7 @@ void main() {
     repo.records[1]!.playbackPositions = [
       PlaybackEntry()
         ..path = one
-        ..position = 30
+        ..position = 30,
     ];
     backend.failDuration = true;
     await notifier.loadVideo(1, one);
@@ -223,48 +242,93 @@ void main() {
     expect(notifier.state.isPlaying, isTrue);
     expect(notifier.state.errorCode, isNull);
   });
-  test('external media timeout does not prevent playback or reuse old paths',
-      () async {
-    notifier.dispose();
-    final prefs = await SharedPreferences.getInstance();
-    var scans = 0;
-    var cancelled = false;
-    final discovery = ExternalMediaDiscovery(
-      cacheDuration: Duration.zero,
-      timeout: const Duration(milliseconds: 20),
-      listDirectory: (_) {
-        scans++;
-        if (scans == 1) {
-          return Stream.value(File('${dir.path}/subs/episode.srt'));
-        }
-        return StreamController<FileSystemEntity>(
-          onCancel: () => cancelled = true,
-        ).stream;
-      },
-    );
-    notifier = PlayerNotifier(repo, prefs,
-        engine: backend, discordService: presence, externalMedia: discovery);
-    await notifier.loadVideo(1, one);
-    expect(backend.properties['sub-file-paths'], '${dir.path}/subs');
-    await notifier.loadVideo(2, two);
-    expect(cancelled, isTrue);
-    expect(backend.properties['sub-file-paths'], isEmpty);
-    expect(backend.opened, [one, two]);
-    expect(notifier.state.isPlaying, isTrue);
-    expect(notifier.state.errorCode, isNull);
-  });
-  test('coalesces volume changes and flushes the last value on dispose',
-      () async {
-    final prefs = await SharedPreferences.getInstance();
-    notifier.setVolume(10);
-    notifier.setVolume(20);
-    notifier.setVolume(30);
-    expect(backend.volumes, [10, 20, 30]);
-    expect(prefs.getDouble('player_volume'), isNull);
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(prefs.getDouble('player_volume'), 30);
-    notifier.setVolume(40);
-    notifier.dispose();
-    expect(prefs.getDouble('player_volume'), 40);
-  });
+  test(
+    'external media timeout does not prevent playback or reuse old paths',
+    () async {
+      notifier.dispose();
+      final prefs = await SharedPreferences.getInstance();
+      var scans = 0;
+      var cancelled = false;
+      final discovery = ExternalMediaDiscovery(
+        cacheDuration: Duration.zero,
+        timeout: const Duration(milliseconds: 20),
+        listDirectory: (_) {
+          scans++;
+          if (scans == 1) {
+            return Stream.value(File('${dir.path}/subs/episode.srt'));
+          }
+          return StreamController<FileSystemEntity>(
+            onCancel: () => cancelled = true,
+          ).stream;
+        },
+      );
+      notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: backend,
+        discordService: presence,
+        externalMedia: discovery,
+      );
+      await notifier.loadVideo(1, one);
+      expect(backend.properties['sub-file-paths'], '${dir.path}/subs');
+      await notifier.loadVideo(2, two);
+      expect(cancelled, isTrue);
+      expect(backend.properties['sub-file-paths'], isEmpty);
+      expect(backend.opened, [one, two]);
+      expect(notifier.state.isPlaying, isTrue);
+      expect(notifier.state.errorCode, isNull);
+    },
+  );
+  test(
+    'coalesces volume changes and flushes the last value on dispose',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      notifier.setVolume(10);
+      notifier.setVolume(20);
+      notifier.setVolume(30);
+      expect(backend.volumes, [10, 20, 30]);
+      expect(prefs.getDouble('player_volume'), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(prefs.getDouble('player_volume'), 30);
+      notifier.setVolume(40);
+      notifier.dispose();
+      expect(prefs.getDouble('player_volume'), 40);
+    },
+  );
+
+  test(
+    '500ms delayed open: Back cancels without seek/play, and latest episode wins',
+    () async {
+      backend.openDelay = const Duration(milliseconds: 500);
+      repo.records[1]!.playbackPositions = [
+        PlaybackEntry()
+          ..path = one
+          ..position = 15,
+      ];
+      repo.records[2]!.playbackPositions = [
+        PlaybackEntry()
+          ..path = two
+          ..position = 25,
+      ];
+
+      // Case 1: Back cancels an in-flight 500ms open.
+      final cancelledLoad = notifier.loadVideo(1, one);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      notifier.cancelPendingLoad();
+      await cancelledLoad;
+      expect(backend.opened, [one]);
+      expect(backend.transport, isEmpty);
+      expect(notifier.state.isPlaying, isFalse);
+
+      // Case 2: Rapid switch during 500ms open — latest request wins.
+      final first = notifier.loadVideo(1, one);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final second = notifier.loadVideo(2, two);
+      await Future.wait([first, second]);
+      expect(backend.opened, [one, one, two]);
+      expect(backend.transport, ['seek 25', 'play']);
+      expect(notifier.state.videoPath, two);
+      expect(notifier.state.isPlaying, isTrue);
+    },
+  );
 }

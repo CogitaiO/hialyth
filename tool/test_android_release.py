@@ -1,11 +1,20 @@
 import base64
 import hashlib
+import os
 from pathlib import Path
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from android_release import ABIS, package_apks, prepare_signing, read_version
+from android_release import (
+    ABIS,
+    package_apks,
+    prepare_signing,
+    read_version,
+    validate_build_number,
+)
 
 
 class AndroidReleaseTests(unittest.TestCase):
@@ -33,6 +42,92 @@ class AndroidReleaseTests(unittest.TestCase):
                 pubspec.write_text(f"version: {version}\n")
                 with self.assertRaises(ValueError):
                     read_version(pubspec)
+
+
+    def _git(self, *args):
+        subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    def _release(self, version, tag):
+        pubspec = self.root / "pubspec.yaml"
+        pubspec.write_text(f"name: example\nversion: {version}\n")
+        self._git("add", "pubspec.yaml")
+        self._git("commit", "-m", f"release {tag}")
+        self._git("tag", tag)
+        return pubspec
+
+    def _repository(self):
+        self._git("init", "-q")
+        self._git("config", "user.email", "test@example.com")
+        self._git("config", "user.name", "Test")
+        pubspec = self.root / "pubspec.yaml"
+        pubspec.write_text("name: example\nversion: 0.5.0+5\n")
+        self._git("add", "pubspec.yaml")
+        self._git("commit", "-m", "initial")
+        self._git("tag", "v0.5.0")
+        return pubspec
+
+    def test_build_number_must_increase_over_existing_tags(self):
+        pubspec = self._repository()
+        self._release("0.6.0-beta.1+6", "v0.6.0-beta.1")
+
+        pubspec.write_text("version: 0.6.0-beta.2+7\n")
+        self.assertEqual(validate_build_number(pubspec, self.root), 7)
+
+        pubspec.write_text("version: 0.6.0-beta.2+6\n")
+        with self.assertRaisesRegex(ValueError, "greater than build number 6"):
+            validate_build_number(pubspec, self.root)
+
+        pubspec.write_text("version: 0.6.0+6\n")
+        with self.assertRaisesRegex(ValueError, "greater than build number 6"):
+            validate_build_number(pubspec, self.root)
+
+        pubspec.write_text("version: 0.6.0+7\n")
+        self.assertEqual(validate_build_number(pubspec, self.root), 7)
+
+    def test_current_tag_is_not_compared_with_itself(self):
+        pubspec = self._repository()
+        pubspec.write_text("version: 0.5.0+5\n")
+        self.assertEqual(
+            validate_build_number(pubspec, self.root, "v0.5.0"),
+            5,
+        )
+        with self.assertRaisesRegex(ValueError, "v0.5.0"):
+            validate_build_number(pubspec, self.root)
+
+    def test_working_tree_version_is_checked_against_tagged_pubspecs(self):
+        pubspec = self._repository()
+        self._release("0.6.0+8", "v0.6.0")
+        pubspec.write_text("version: 0.6.0+8\n")
+        with self.assertRaisesRegex(ValueError, "v0.6.0"):
+            validate_build_number(pubspec, self.root)
+        pubspec.write_text("version: 0.6.1+9\n")
+        self.assertEqual(validate_build_number(pubspec, self.root), 9)
+
+    def test_version_command_rejects_stale_build_number(self):
+        pubspec = self._repository()
+        pubspec.write_text("version: 0.5.0+5\n")
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("android_release.py")), "version"],
+            cwd=self.root,
+            env={**os.environ, "RELEASE_TAG": "v0.5.0"},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("android_release.py")), "version"],
+            cwd=self.root,
+            env={**os.environ, "RELEASE_TAG": ""},
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("v0.5.0", result.stderr)
 
     def test_signing_requires_every_setting(self):
         with self.assertRaisesRegex(ValueError, "Missing Android signing secrets"):
