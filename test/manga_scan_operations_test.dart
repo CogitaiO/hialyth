@@ -1,0 +1,486 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/data/repositories/manga_repository.dart';
+import 'package:nekaido_pre/data/services/manga_content_hash.dart';
+import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
+import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_preferences.dart';
+import 'package:nekaido_pre/data/services/manga_scanner.dart';
+import 'package:nekaido_pre/data/services/manga_source.dart';
+import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/providers/manga_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'manga_test_support.dart';
+
+class _ScanGate {
+  final started = Completer<void>();
+  final release = Completer<void>();
+}
+
+class _GatedMangaSource implements MangaSourceAccess {
+  final List<String> scanRoots = [];
+  final List<_ScanGate> _gates = [];
+  int _scanIndex = 0;
+
+  _ScanGate gateNextScan() {
+    final gate = _ScanGate();
+    _gates.add(gate);
+    return gate;
+  }
+
+  @override
+  bool isLocalLocation(String location) => false;
+
+  @override
+  Future<MangaDocumentTree?> scanTree(String root) async {
+    scanRoots.add(root);
+    final index = _scanIndex++;
+    if (index < _gates.length) {
+      final gate = _gates[index];
+      if (!gate.started.isCompleted) gate.started.complete();
+      await gate.release.future;
+    }
+    return const MangaDocumentTree(name: 'Library', entries: []);
+  }
+
+  @override
+  Future<Uint8List> readBytes(String location, {required String cacheKey}) =>
+      throw UnsupportedError('No file reads in gated source');
+
+  @override
+  Future<String> localPath(String location, {required String cacheKey}) =>
+      throw UnsupportedError('No local paths in gated source');
+}
+
+class _RecordingMangaRepository extends MemoryMangaRepository {
+  int reconcileCalls = 0;
+  int resolveCalls = 0;
+  int resolveFailuresRemaining = 0;
+  int removeRootCalls = 0;
+  final List<String> removedRoots = [];
+
+  @override
+  Future<List<Manga>> reconcileScan(
+    String root,
+    List<Manga> scanned, {
+    Set<String> failedLocations = const {},
+    MangaChapterHasher? hashChapter,
+  }) {
+    reconcileCalls++;
+    return super.reconcileScan(
+      root,
+      scanned,
+      failedLocations: failedLocations,
+      hashChapter: hashChapter,
+    );
+  }
+
+  @override
+  Future<List<Manga>> resolveLibraryDuplicates(
+    MangaScanOptions options, {
+    Set<String> knownMismatches = const {},
+    Set<String>? discoveredMismatches,
+    Map<String, String>? decisionMigrations,
+  }) async {
+    resolveCalls++;
+    if (resolveFailuresRemaining > 0) {
+      resolveFailuresRemaining--;
+      throw const MangaScanException('manga duplicate resolution failed');
+    }
+    return super.resolveLibraryDuplicates(
+      options,
+      knownMismatches: knownMismatches,
+      discoveredMismatches: discoveredMismatches,
+      decisionMigrations: decisionMigrations,
+    );
+  }
+
+  @override
+  Future<void> removeRoot(String root) {
+    removeRootCalls++;
+    removedRoots.add(MangaRepository.normalizeRoot(root));
+    return super.removeRoot(root);
+  }
+}
+
+class _FailingFolderPreferences extends MangaPreferences {
+  _FailingFolderPreferences(super.prefs);
+
+  int writeFolderCalls = 0;
+
+  @override
+  Future<bool> writeFolders(List<String> folders) async {
+    writeFolderCalls++;
+    return false;
+  }
+}
+
+class _ScanHarness {
+  _ScanHarness._({
+    required this.preferences,
+    required this.folders,
+    required this.repository,
+    required this.source,
+    required this.covers,
+  });
+
+  static Future<_ScanHarness> create({
+    List<String> folders = const [],
+    MangaPreferences? preferences,
+    _RecordingMangaRepository? repository,
+  }) async {
+    final resolvedPreferences =
+        preferences ?? await _preferencesWithFolders(folders);
+    return _ScanHarness._(
+      preferences: resolvedPreferences,
+      folders: MangaFoldersNotifier(resolvedPreferences),
+      repository: repository ?? _RecordingMangaRepository(),
+      source: _GatedMangaSource(),
+      covers: _createCovers(),
+    );
+  }
+
+  final MangaPreferences preferences;
+  final MangaFoldersNotifier folders;
+  final _RecordingMangaRepository repository;
+  final _GatedMangaSource source;
+  final Directory covers;
+  final List<MangaScanController> _controllers = [];
+  final Set<MangaScanController> _disposed = {};
+
+  MangaScanController controller() {
+    final controller = MangaScanController(
+      repository: repository,
+      scanner: MangaScanner(
+        coverCache: MangaCoverCache(covers),
+        sourceAccessFactory: (_) => source,
+        background: false,
+      ),
+      folders: folders,
+      preferences: preferences,
+      coverDirectory: covers,
+    );
+    _controllers.add(controller);
+    return controller;
+  }
+
+  void disposeController(MangaScanController controller) {
+    if (_disposed.add(controller)) controller.dispose();
+  }
+
+  void dispose() {
+    for (final controller in _controllers) {
+      disposeController(controller);
+    }
+  }
+}
+
+Directory _createCovers() {
+  final directory = Directory.systemTemp.createTempSync('hialyth_scan_ops_');
+  addTearDown(() => directory.deleteSync(recursive: true));
+  return directory;
+}
+
+Future<MangaPreferences> _preferencesWithFolders(List<String> folders) async {
+  SharedPreferences.setMockInitialValues({
+    'manga_folders': [
+      for (final folder in folders) MangaRepository.normalizeRoot(folder),
+    ],
+  });
+  return MangaPreferences(await SharedPreferences.getInstance());
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('cancel stops a blocked scan and a later scan still succeeds', () async {
+    const root = 'content://hialyth/manga-cancel';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final harness = await _ScanHarness.create(folders: [root]);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+
+    final gate = harness.source.gateNextScan();
+    final scan = controller.rescanRoot(root);
+    await gate.started.future;
+    expect(harness.source.scanRoots, [normalized]);
+    expect(controller.state.running, isTrue);
+    expect(controller.state.scanningRoot, normalized);
+    expect(controller.state.canCancel, isTrue);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isFalse);
+
+    controller.cancel();
+    expect(controller.state.running, isTrue);
+    expect(controller.state.canCancel, isFalse);
+    expect(controller.state.cancelling, isTrue);
+    expect(controller.state.cancelled, isFalse);
+
+    gate.release.complete();
+    await scan;
+
+    expect(controller.state.running, isFalse);
+    expect(controller.state.scanningRoot, isNull);
+    expect(controller.state.canCancel, isFalse);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isTrue);
+    expect(controller.state.error, isNull);
+    expect(harness.repository.reconcileCalls, 0);
+    expect(harness.folders.state, [normalized]);
+    expect(harness.preferences.readFolders(), [normalized]);
+
+    final nextGate = harness.source.gateNextScan();
+    final nextScan = controller.rescanRoot(root);
+    await nextGate.started.future;
+    expect(harness.source.scanRoots, [normalized, normalized]);
+    expect(controller.state.running, isTrue);
+    expect(controller.state.scanningRoot, normalized);
+    expect(controller.state.canCancel, isTrue);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isFalse);
+    expect(controller.state.error, isNull);
+
+    nextGate.release.complete();
+    await nextScan;
+
+    expect(controller.state.running, isFalse);
+    expect(controller.state.scanningRoot, isNull);
+    expect(controller.state.canCancel, isFalse);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isFalse);
+    expect(controller.state.lastScan, isNotNull);
+    expect(controller.state.error, isNull);
+    expect(harness.repository.reconcileCalls, 1);
+    expect(harness.folders.state, [normalized]);
+    expect(harness.preferences.readFolders(), [normalized]);
+  });
+
+  test(
+    'dispose during a scan prevents repository and folder persistence',
+    () async {
+      const root = 'content://hialyth/manga-dispose';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final harness = await _ScanHarness.create();
+      addTearDown(harness.dispose);
+      final controller = harness.controller();
+
+      final gate = harness.source.gateNextScan();
+      final scan = controller.addFolder(root);
+      await gate.started.future;
+      expect(harness.source.scanRoots, [normalized]);
+      expect(controller.state.running, isTrue);
+
+      harness.disposeController(controller);
+      gate.release.complete();
+      final saved = await scan;
+
+      expect(saved, isFalse);
+      expect(harness.repository.reconcileCalls, 0);
+      expect(harness.repository.mangasForTest, isEmpty);
+      expect(harness.folders.state, isEmpty);
+      expect(harness.preferences.readFolders(), isEmpty);
+    },
+  );
+
+  test('removeFolder during a scan is queued and applied afterwards', () async {
+    const root = 'content://hialyth/manga-remove';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final harness = await _ScanHarness.create(folders: [root]);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+
+    final gate = harness.source.gateNextScan();
+    final scan = controller.rescanRoot(root);
+    await gate.started.future;
+    final removal = controller.removeFolder(root);
+
+    expect(harness.folders.state, [normalized]);
+    expect(harness.repository.removeRootCalls, 0);
+
+    gate.release.complete();
+    await scan;
+    await removal;
+
+    expect(harness.repository.removeRootCalls, 1);
+    expect(harness.repository.removedRoots, [normalized]);
+    expect(harness.folders.state, isEmpty);
+    expect(harness.preferences.readFolders(), isEmpty);
+    expect(harness.source.scanRoots, [normalized]);
+    expect(controller.state.running, isFalse);
+    expect(controller.state.scanningRoot, isNull);
+    expect(controller.state.canCancel, isFalse);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isFalse);
+    expect(controller.state.error, isNull);
+  });
+
+  test(
+    'second controller is rejected during a scan and admitted afterwards',
+    () async {
+      const root = 'content://hialyth/manga-duplicate';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final harness = await _ScanHarness.create(folders: [root]);
+      addTearDown(harness.dispose);
+      final firstController = harness.controller();
+      final secondController = harness.controller();
+
+      final firstGate = harness.source.gateNextScan();
+      final first = firstController.rescanRoot(root);
+      await firstGate.started.future;
+      expect(harness.source.scanRoots, [normalized]);
+      expect(firstController.state.running, isTrue);
+      expect(firstController.state.scanningRoot, normalized);
+
+      await secondController.rescanRoot(root);
+      expect(harness.source.scanRoots, [normalized]);
+      expect(secondController.state.running, isFalse);
+      expect(secondController.state.scanningRoot, isNull);
+      expect(harness.repository.reconcileCalls, 0);
+
+      final secondGate = harness.source.gateNextScan();
+      firstGate.release.complete();
+      await first;
+      expect(firstController.state.running, isFalse);
+      expect(firstController.state.error, isNull);
+      expect(harness.repository.reconcileCalls, 1);
+
+      final second = secondController.rescanRoot(root);
+      await secondGate.started.future;
+      expect(harness.source.scanRoots, [normalized, normalized]);
+      expect(secondController.state.running, isTrue);
+      expect(secondController.state.scanningRoot, normalized);
+      expect(secondController.state.canCancel, isTrue);
+      expect(secondController.state.cancelling, isFalse);
+      expect(secondController.state.cancelled, isFalse);
+
+      secondGate.release.complete();
+      await second;
+
+      expect(secondController.state.running, isFalse);
+      expect(secondController.state.scanningRoot, isNull);
+      expect(secondController.state.canCancel, isFalse);
+      expect(secondController.state.cancelling, isFalse);
+      expect(secondController.state.cancelled, isFalse);
+      expect(secondController.state.lastScan, isNotNull);
+      expect(secondController.state.error, isNull);
+      expect(harness.repository.reconcileCalls, 2);
+    },
+  );
+
+  test(
+    'reconcile failure after folder save keeps the root saved and retryable',
+    () async {
+      const root = 'content://hialyth/manga-reconcile-failure';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final harness = await _ScanHarness.create();
+      addTearDown(harness.dispose);
+      harness.repository.resolveFailuresRemaining = 1;
+      final controller = harness.controller();
+
+      final saved = await controller.addFolder(root);
+
+      expect(saved, isFalse);
+      expect(harness.repository.reconcileCalls, 1);
+      expect(harness.repository.resolveCalls, 1);
+      expect(harness.repository.removeRootCalls, 0);
+      expect(harness.repository.removedRoots, isEmpty);
+      expect(harness.folders.state, [normalized]);
+      expect(harness.preferences.readFolders(), [normalized]);
+      expect(controller.state.running, isFalse);
+      expect(controller.state.scanningRoot, isNull);
+      expect(controller.state.canCancel, isFalse);
+      expect(controller.state.cancelling, isFalse);
+      expect(controller.state.cancelled, isFalse);
+      expect(controller.state.error, contains('duplicate resolution failed'));
+
+      await controller.rescanRoot(root);
+
+      expect(harness.repository.reconcileCalls, 2);
+      expect(harness.repository.resolveCalls, 2);
+      expect(harness.repository.removeRootCalls, 0);
+      expect(harness.folders.state, [normalized]);
+      expect(harness.preferences.readFolders(), [normalized]);
+      expect(controller.state.running, isFalse);
+      expect(controller.state.scanningRoot, isNull);
+      expect(controller.state.cancelled, isFalse);
+      expect(controller.state.lastScan, isNotNull);
+      expect(controller.state.error, isNull);
+    },
+  );
+
+  test(
+    'replacement controller completes before the disposed controller scan',
+    () async {
+      const root = 'content://hialyth/manga-replacement';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final harness = await _ScanHarness.create(folders: [root]);
+      addTearDown(harness.dispose);
+      final oldController = harness.controller();
+      final oldGate = harness.source.gateNextScan();
+      final oldScan = oldController.rescanRoot(root);
+      await oldGate.started.future;
+      expect(harness.source.scanRoots, [normalized]);
+      expect(oldController.state.running, isTrue);
+
+      harness.disposeController(oldController);
+      final replacement = harness.controller();
+      await replacement.rescanRoot(root);
+
+      expect(harness.source.scanRoots, [normalized, normalized]);
+      expect(harness.repository.reconcileCalls, 1);
+      expect(harness.repository.removeRootCalls, 0);
+      expect(replacement.state.running, isFalse);
+      expect(replacement.state.lastScan, isNotNull);
+      expect(replacement.state.error, isNull);
+
+      oldGate.release.complete();
+      await oldScan;
+
+      expect(harness.source.scanRoots, [normalized, normalized]);
+      expect(harness.repository.reconcileCalls, 1);
+      expect(harness.repository.resolveCalls, 1);
+      expect(harness.repository.removeRootCalls, 0);
+      expect(harness.folders.state, [normalized]);
+      expect(harness.preferences.readFolders(), [normalized]);
+    },
+  );
+
+  test('failed folder save settles state and reports an error', () async {
+    const root = 'content://hialyth/manga-save-failure';
+    final normalized = MangaRepository.normalizeRoot(root);
+    SharedPreferences.setMockInitialValues(const {});
+    final preferences = _FailingFolderPreferences(
+      await SharedPreferences.getInstance(),
+    );
+    final harness = await _ScanHarness.create(preferences: preferences);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+
+    final gate = harness.source.gateNextScan();
+    final scan = controller.addFolder(root);
+    await gate.started.future;
+    gate.release.complete();
+    final saved = await scan;
+
+    expect(saved, isFalse);
+    expect(preferences.writeFolderCalls, greaterThan(0));
+    expect(harness.repository.reconcileCalls, 0);
+    expect(harness.repository.resolveCalls, 0);
+    expect(harness.source.scanRoots, [normalized]);
+    expect(harness.folders.state, isEmpty);
+    expect(preferences.readFolders(), isEmpty);
+    expect(controller.state.running, isFalse);
+    expect(controller.state.scanningRoot, isNull);
+    expect(controller.state.canCancel, isFalse);
+    expect(controller.state.cancelling, isFalse);
+    expect(controller.state.cancelled, isFalse);
+    final error = controller.state.error;
+    expect(error, isNotNull);
+    expect(error, isNotEmpty);
+    expect(error!.toLowerCase(), anyOf(contains('folder'), contains('save')));
+  });
+}

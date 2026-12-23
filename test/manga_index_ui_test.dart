@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,10 +50,27 @@ Directory _duplicateRoot() {
   return root;
 }
 
+class _BlockingMangaRepository extends MemoryMangaRepository {
+  final Completer<void> firstGetAllMangasStarted = Completer<void>();
+  final Completer<void> firstGetAllMangas = Completer<void>();
+  bool _blocked = false;
+
+  @override
+  Future<List<Manga>> getAllMangas() async {
+    if (!_blocked) {
+      _blocked = true;
+      firstGetAllMangasStarted.complete();
+      await firstGetAllMangas.future;
+    }
+    return super.getAllMangas();
+  }
+}
+
 Future<void> _pumpUntil(
   WidgetTester tester,
   bool Function() condition, {
   Duration timeout = const Duration(seconds: 5),
+  bool settle = true,
 }) async {
   var elapsed = Duration.zero;
   while (!condition()) {
@@ -65,7 +83,7 @@ Future<void> _pumpUntil(
     await tester.pump(const Duration(milliseconds: 50));
     elapsed += const Duration(milliseconds: 50);
   }
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 Future<({ProviderContainer container, SharedPreferences prefs})> _mount(
@@ -319,11 +337,17 @@ void main() {
     );
 
     // Rescan keeps the hidden duplicate hidden.
+    final lastScanBeforeRescan = mounted.container
+        .read(mangaScanProvider)
+        .lastScan;
     await tester.tap(find.byKey(const ValueKey('manga-rescan')));
-    await _pumpUntil(
-      tester,
-      () => repository.mangasForTest.single.chapters.length == 1,
-    );
+    await _pumpUntil(tester, () {
+      final scan = mounted.container.read(mangaScanProvider);
+      return !scan.running &&
+          scan.lastScan != null &&
+          (lastScanBeforeRescan == null ||
+              scan.lastScan!.isAfter(lastScanBeforeRescan));
+    });
     expect(repository.mangasForTest.single.chapters, hasLength(1));
     expect(preferences.readIgnoredEntries(), hasLength(1));
   });
@@ -488,6 +512,60 @@ void main() {
       expect(find.text('Ignored Title'), findsNothing);
       expect(find.text('No ignored manga or chapters.'), findsOneWidget);
       expect(preferences.readIgnoredEntries(), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'cancelling a blocked manga folder scan leaves library unchanged',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_ui_cancel_');
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_ui_cancel_cov_',
+      );
+      addTearDown(() {
+        root.deleteSync(recursive: true);
+        coverDir.deleteSync(recursive: true);
+      });
+      _write('${root.path}/Series/Ch 1/01.png');
+      final repository = _BlockingMangaRepository();
+      await _mount(
+        tester,
+        const MangaLibraryScreen(),
+        repository: repository,
+        coverDir: coverDir,
+        picker: () async => root.path,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('manga-empty-add-folder')));
+      final cancelButton = find.byKey(const ValueKey('manga-scan-cancel'));
+      await _pumpUntil(
+        tester,
+        () =>
+            repository.firstGetAllMangasStarted.isCompleted &&
+            cancelButton.evaluate().isNotEmpty,
+        settle: false,
+      );
+      expect(cancelButton, findsOneWidget);
+      expect(repository.firstGetAllMangas.isCompleted, isFalse);
+      expect(repository.mangasForTest, isEmpty);
+
+      await tester.tap(cancelButton);
+      await tester.pump();
+      repository.firstGetAllMangas.complete();
+      await _pumpUntil(
+        tester,
+        () =>
+            find.byKey(const ValueKey('manga-scan-cancel')).evaluate().isEmpty,
+      );
+
+      expect(repository.mangasForTest, isEmpty);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const ValueKey('manga-add-folder')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(find.byType(SnackBar), findsNothing);
     },
   );
 }
