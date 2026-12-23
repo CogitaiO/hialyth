@@ -74,6 +74,31 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   ReadingMode _mode = ReadingMode.pagedRtl;
   bool _completed = false;
   final Map<int, double> _pageAspects = {};
+  void _schedulePrefetch() {
+    final manga = _manga;
+    if (manga == null || _loading || _progressUnavailable) return;
+    final chapterIndex = _chapterIndex;
+    if (chapterIndex < 0 || chapterIndex >= manga.chapters.length) return;
+    final chapter = manga.chapters[chapterIndex];
+    if (chapter.pages.isEmpty) return;
+    final pageIndex = _page.clamp(0, chapter.pages.length - 1);
+    final neighbors = <MangaPage>[];
+    for (var ahead = 1; ahead <= 2; ahead++) {
+      final index = pageIndex + ahead;
+      if (index < chapter.pages.length) neighbors.add(chapter.pages[index]);
+    }
+    if (pageIndex - 1 >= 0) neighbors.add(chapter.pages[pageIndex - 1]);
+    if (neighbors.isNotEmpty) {
+      unawaited(_loader.prefetchPages(neighbors));
+    }
+    final nextIndex = chapterIndex + 1;
+    if (!_mode.isStrip &&
+        nextIndex < manga.chapters.length &&
+        manga.chapters[nextIndex].pages.isNotEmpty) {
+      final nextPage = manga.chapters[nextIndex].pages.first;
+      unawaited(_loader.prefetchNextChapter(nextPage));
+    }
+  }
 
   @override
   void initState() {
@@ -210,6 +235,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         _progressUnavailable = false;
         _loading = false;
       });
+      _schedulePrefetch();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -270,6 +296,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         _pageAspects.clear();
       });
       _saver?.schedule(next.stableKey, index, 0);
+      _schedulePrefetch();
     } finally {
       _switchingChapter = false;
     }
@@ -307,12 +334,41 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   Future<void> _showChapterSheet() async {
     final manga = _manga;
     if (manga == null) return;
+    final scan = ref.read(mangaScanProvider.notifier);
     final selected = await showMangaChapterSheet(
       context,
       manga,
       currentChapter: _chapterIndex,
+      onRemoveChapter: (item, chapter) =>
+          scan.removeChapterFromLibrary(item, chapter),
+      onMergeDuplicate: (item, chapter) => scan.mergeDuplicateChapters(
+        item,
+        chapter.duplicateGroup,
+        contentHash: chapter.contentHash,
+      ),
+      onHideDuplicate: (item, chapter) =>
+          scan.hideDuplicateChapter(item, chapter),
     );
-    if (selected != null && mounted) await _openChapter(selected);
+    if (!mounted) return;
+    if (selected != null) {
+      await _openChapter(selected);
+    } else {
+      await _reloadManga();
+    }
+  }
+
+  Future<void> _reloadManga() async {
+    final updated = await ref
+        .read(mangaRepoProvider)
+        .getMangaById(widget.mangaId);
+    if (!mounted || updated == null || updated.chapters.isEmpty) return;
+    final chapterIndex = _chapterIndex.clamp(0, updated.chapters.length - 1);
+    final pages = updated.chapters[chapterIndex].pages;
+    setState(() {
+      _manga = updated;
+      _chapterIndex = chapterIndex;
+      _page = pages.isEmpty ? 0 : _page.clamp(0, pages.length - 1);
+    });
   }
 
   void _handleAspectRatio(
@@ -439,6 +495,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
               'manga-page-${chapter.stableKey}-${chapter.pages[index].source}-${chapter.pages[index].archiveEntry}-$index',
             ),
             loadBytes: () => _loader.load(chapter.pages[index]),
+            peekBytes: () => _loader.peek(chapter.pages[index]),
             semanticLabel: pageContext.l10n.mangaReaderPageSemantics(index + 1),
             onAspectRatio: (ratio) => _handleAspectRatio(
               chapterIndex,
@@ -458,6 +515,9 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
     return MangaReaderScreen(
       key: ValueKey('${manga.id}:$chapterIdentity'),
       title: manga.title,
+      chapterTitle: chapter.title,
+      chapterIndex: chapterIndex,
+      chapterCount: manga.chapters.length,
       pages: pages,
       initialPage: initialPage,
       initialMode: _mode,
@@ -465,10 +525,12 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       onPageChanged: (page) {
         setState(() => _page = page);
         _saver?.schedule(chapter.stableKey, chapterIndex, page);
+        _schedulePrefetch();
       },
       onModeChanged: (mode) {
         _mode = mode;
         ref.read(mangaReaderModeProvider.notifier).setMode(mode);
+        _schedulePrefetch();
       },
       onNextChapter: hasNext ? () => _openChapter(nextIndex) : null,
       onFinishManga: hasNext ? null : _finishManga,

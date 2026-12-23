@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import 'manga_archive_types.dart';
+import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
 
 class MangaDocumentsException implements Exception {
@@ -194,7 +195,10 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
       return _local.localPath(location, cacheKey: cacheKey);
     }
     try {
-      return await _documents.materialize(location, cacheKey: cacheKey);
+      return await measureMangaScanStage(
+        MangaScanStage.materialize,
+        () => _documents.materialize(location, cacheKey: cacheKey),
+      );
     } on MangaDocumentsException catch (error) {
       throw MangaSourceException(error.message);
     }

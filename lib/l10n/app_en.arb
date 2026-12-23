@@ -336,4 +336,80 @@
   "mangaProgressUnavailable": "Position unavailable",
   "mangaProgressUnavailableBody": "The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.",
   "mangaChapterNoticeClose": "Got it"
+
+  ,
+  "settingsMangaIndexing": "Indexing",
+  "settingsMangaIndexingDescription": "Manga auto-merge duplicates and ignored titles",
+  "mangaAutoMergeTitle": "Auto-merge duplicate manga",
+  "mangaAutoMergeDescription": "Combine identical chapters or volumes into one assembled unit. Off by default.",
+  "mangaIgnoredTitle": "Ignored items",
+  "mangaIgnoredEmpty": "No ignored manga or chapters.",
+  "mangaIgnoredSeriesLabel": "Series",
+  "mangaIgnoredChapterLabel": "Chapter / volume",
+  "mangaIgnoredNote": "Ignored items are skipped on rescans. Files on disk are untouched.",
+  "mangaRestore": "Restore",
+  "mangaRestored": "Restored. Rescan started.",
+  "mangaDuplicateBadge": "Duplicate",
+  "mangaDuplicateHintTitle": "Duplicates can be handled",
+  "mangaDuplicateHintBody": "Identical chapters or volumes were found. Merge them into one unit or hide an extra copy from a card or chapter menu.",
+  "mangaDuplicateHintDismiss": "Got it",
+  "mangaDuplicateActions": "Duplicate actions",
+  "mangaMergeDuplicates": "Merge duplicates",
+  "mangaHideExtraCopy": "Hide extra copy",
+  "mangaMergedBadge": "Merged · {count} sources",
+  "@mangaMergedBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mangaRemoveFromLibrary": "Remove from library",
+  "mangaRemoveTitleConfirmTitle": "Remove from library?",
+  "mangaRemoveTitleConfirmBody": "This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.",
+  "mangaRemoveChapterConfirmTitle": "Remove chapter / source?",
+  "mangaRemoveChapterConfirmBody": "This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.",
+  "mangaChaptersButton": "Chapters",
+  "mangaChapterActions": "Chapter actions",
+  "mangaChapterPrevious": "Previous chapter",
+  "mangaChapterNext": "Next chapter",
+  "mangaChapterCurrent": "Current",
+  "mangaChapterProgressPage": "Saved page {page}",
+  "@mangaChapterProgressPage": {
+    "placeholders": {
+      "page": { "type": "int" }
+    }
+  },
+  "mangaDetailsTitle": "Manga details",
+  "mangaDetailsAction": "Details",
+  "mangaReadContinue": "Continue reading",
+  "mangaReadStart": "Start reading",
+  "mangaDetailsDescription": "Description",
+  "mangaDetailsAlternativeTitles": "Alternative titles",
+  "mangaDetailsAuthor": "Author",
+  "mangaDetailsGenres": "Genres",
+  "mangaDetailsStatus": "Status",
+  "mangaDetailsYear": "Year",
+  "mangaDetailsMetadata": "Metadata",
+  "mangaDetailsMetadataSource": "Source: {source} · Updated {date}",
+  "@mangaDetailsMetadataSource": {
+    "placeholders": {
+      "source": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "mangaDetailsMetadataNone": "No metadata yet. Lookup uses Shikimori and works offline once cached.",
+  "mangaMetadataFetch": "Fetch metadata",
+  "mangaMetadataSearch": "Search metadata",
+  "mangaMetadataSearchTitle": "Search Shikimori",
+  "mangaMetadataSearchHint": "Manga title",
+  "mangaMetadataSearchAction": "Search",
+  "mangaMetadataNoResults": "Nothing found on Shikimori",
+  "mangaMetadataUpdated": "Metadata updated",
+  "mangaMetadataFailed": "Unable to fetch metadata",
+  "mangaDetailsDuplicates": "Duplicates",
+  "mangaDetailsChapterCount": "{count, plural, =1{1 chapter} other{{count} chapters}}",
+  "@mangaDetailsChapterCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }
