@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../core/app_features.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
+import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
 import 'library/phone_library_header.dart';
 import 'library/scan_status_banner.dart';
@@ -12,7 +13,6 @@ import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
-import '../../core/debouncer.dart';
 import '../../core/localization/l10n.dart';
 import '../widgets/media_card.dart';
 import '../widgets/custom_title_bar.dart';
@@ -21,6 +21,7 @@ import '../theme/app_breakpoints.dart';
 import '../domain/anime.dart';
 import '../theme/app_theme_extension.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_surfaces.dart';
 import '../widgets/animated_state_icon.dart';
 
 Future<void> _addLibraryFolder(BuildContext context, WidgetRef ref) =>
@@ -32,12 +33,25 @@ class LibraryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    void revealSearch() {
+      final editing = ref.read(librarySearchEditingProvider);
+      final fieldContext = editing.focusNode.context;
+      if (fieldContext != null) {
+        final scrollable = Scrollable.maybeOf(fieldContext);
+        if (scrollable != null && scrollable.position.pixels != 0) {
+          scrollable.position.jumpTo(0);
+        }
+      }
+      editing.focusNode.canRequestFocus = true;
+      editing.focusNode.requestFocus();
+    }
+
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
-            ref.read(librarySearchFocusProvider).requestFocus(),
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
-            ref.read(librarySearchFocusProvider).requestFocus(),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            revealSearch,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+            revealSearch,
       },
       child: Focus(
         autofocus: true,
@@ -45,50 +59,52 @@ class LibraryScreen extends ConsumerWidget {
           builder: (context, constraints) {
             final compact = constraints.maxWidth < AppBreakpoints.compact;
             final phone = constraints.maxWidth < 600;
-            return Scaffold(
+            return LibraryDrawerHost(
               drawer: compact ? const LibraryDrawer() : null,
               onDrawerChanged: (open) =>
                   ref.read(libraryDrawerOpenProvider.notifier).state = open,
               // Keep the stock Back strip free, but make the pull-out target
               // comfortable instead of a 20 px guessing game.
               // A left-half pull opens the menu, not just a thin edge strip.
-              drawerEdgeDragWidth: compact ? constraints.maxWidth * .5 : null,
-              drawerScrimColor: Colors.black.withValues(alpha: .62),
-              body: SafeArea(
-                child: Column(
-                  children: [
-                    CustomTitleBar(
-                      appName: showcaseMode ? 'Hialyth Showcase' : null,
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          if (!compact)
-                            LibraryNavigation(
-                              expanded: constraints.maxWidth >= 1200,
-                            ),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                if (!phone)
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxHeight: constraints.maxHeight * .6,
-                                    ),
-                                    child: SingleChildScrollView(
-                                      child: _TopBar(
-                                        showcaseMode: showcaseMode,
+              edgeDragWidth: compact ? constraints.maxWidth * .5 : null,
+              scrimColor: Colors.black.withValues(alpha: .62),
+              child: Scaffold(
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      CustomTitleBar(
+                        appName: showcaseMode ? 'Hialyth Showcase' : null,
+                      ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (!compact)
+                              LibraryNavigation(
+                                expanded: constraints.maxWidth >= 1200,
+                              ),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  if (!phone)
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: constraints.maxHeight * .6,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: _TopBar(
+                                          showcaseMode: showcaseMode,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                Expanded(child: _ContentGrid()),
-                              ],
+                                  Expanded(child: _ContentGrid()),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -114,7 +130,7 @@ class LibraryNavigation extends ConsumerWidget {
     if (onLibrarySelected case final callback?) {
       callback();
     } else {
-      Scaffold.of(context).closeDrawer();
+      LibraryDrawerHost.close(context);
     }
   }
 
@@ -289,7 +305,7 @@ class LibraryNavigation extends ConsumerWidget {
                     onTap:
                         onSettingsSelected ??
                         () {
-                          Scaffold.of(context).closeDrawer();
+                          LibraryDrawerHost.close(context);
                           Navigator.push(
                             context,
                             AppMotion.pageRoute(
@@ -317,21 +333,14 @@ class _TopBar extends ConsumerStatefulWidget {
 }
 
 class _TopBarState extends ConsumerState<_TopBar> {
-  final _debouncer = Debouncer(milliseconds: 300);
-  final _searchController = TextEditingController();
-
   Widget _buildSearch({bool phone = false}) {
+    final editing = ref.watch(librarySearchEditingProvider);
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     return TextField(
-      controller: _searchController,
-      focusNode: ref.watch(librarySearchFocusProvider),
-      onChanged: (value) {
-        setState(() {});
-        _debouncer.run(() {
-          if (mounted) ref.read(searchQueryProvider.notifier).state = value;
-        });
-      },
+      controller: editing.controller,
+      focusNode: editing.focusNode,
+      onChanged: editing.onChanged,
       style: phone ? Theme.of(context).textTheme.bodyLarge : null,
       decoration: InputDecoration(
         hintText: context.l10n.librarySearchHint,
@@ -358,18 +367,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                 ),
               )
             : null,
-        suffixIcon: _searchController.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: context.l10n.libraryClearSearch,
-                icon: const Icon(AppIcons.close),
-                onPressed: () {
-                  _debouncer.cancel();
-                  _searchController.clear();
-                  ref.read(searchQueryProvider.notifier).state = '';
-                  setState(() {});
-                },
-              ),
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: editing.controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: context.l10n.libraryClearSearch,
+                  icon: const Icon(AppIcons.close),
+                  onPressed: editing.clear,
+                ),
+        ),
       ),
     );
   }
@@ -382,13 +389,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
         ? null
         : () => ref.read(scanProvider.notifier).scan(folders),
   );
-
-  @override
-  void dispose() {
-    _debouncer.cancel();
-    _searchController.dispose();
-    super.dispose();
-  }
 
   String _getTitle(BuildContext context, int index) {
     switch (index) {
@@ -409,9 +409,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<String>(searchQueryProvider, (_, value) {
-      if (value != _searchController.text) _searchController.text = value;
-    });
     final index = ref.watch(selectedSidebarIndexProvider);
     final allCollections = ref.watch(allCollectionsProvider);
     final selectedCollections = ref.watch(selectedCollectionProvider);
@@ -435,7 +432,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                   IconButton(
                     tooltip: context.l10n.libraryNavigation,
                     icon: const Icon(AppIcons.all),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
+                    onPressed: () => LibraryDrawerHost.open(context),
                   ),
                 Expanded(child: _buildSearch()),
                 const SizedBox(width: AppSpacing.sm),
@@ -515,7 +512,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
                     IconButton(
                       tooltip: context.l10n.libraryNavigation,
                       icon: const Icon(AppIcons.all),
-                      onPressed: () => Scaffold.of(context).openDrawer(),
+                      onPressed: () => LibraryDrawerHost.open(context),
                     ),
                   Expanded(
                     child: Column(
@@ -681,13 +678,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                               child: ChoiceChip(
                                 label: Text(collectionName),
                                 selected: isSelected,
-                                selectedColor: Theme.of(
-                                  context,
-                                ).colorScheme.primary.withValues(alpha: 0.3),
+                                selectedColor: AppSurfaces.controlSurface(
+                                  Theme.of(context).colorScheme.primary,
+                                  tokens.cardSurface,
+                                ),
                                 backgroundColor: tokens.surfaceSubtle,
                                 labelStyle: TextStyle(
                                   color: isSelected
-                                      ? Theme.of(context).colorScheme.primary
+                                      ? AppSurfaces.accentInk(
+                                          Theme.of(context).colorScheme.primary,
+                                        )
                                       : tokens.textSecondary,
                                 ),
                                 side: BorderSide(
@@ -803,6 +803,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
               ),
               onPressed: () {
                 prefs.setBool('has_seen_vpn_warning', true);
@@ -810,7 +811,9 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               },
               child: Text(
                 context.l10n.networkRecommendationGotIt,
-                style: TextStyle(color: context.appTheme.textPrimary),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                ),
               ),
             ),
           ],
@@ -866,6 +869,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           final emptyLibrary = allAnimes.isEmpty;
           final noFiles =
               emptyLibrary && ref.watch(savedFoldersProvider).isNotEmpty;
+          final activeQuery = ref.watch(searchQueryProvider).trim();
           slivers.add(
             SliverToBoxAdapter(
               child: Padding(
@@ -901,6 +905,8 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                                 ? (noFiles
                                       ? context.l10n.libraryNoFilesBody
                                       : context.l10n.libraryEmptyBody)
+                                : activeQuery.isNotEmpty
+                                ? '${context.l10n.libraryNoResultsTitle(activeQuery)}\n${context.l10n.libraryNoResultsBody}'
                                 : context.l10n.libraryNoResultsBody,
                             textAlign: TextAlign.center,
                           ),
@@ -916,8 +922,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                           else
                             TextButton(
                               onPressed: () {
-                                ref.read(searchQueryProvider.notifier).state =
-                                    '';
+                                ref.read(librarySearchEditingProvider).clear();
                                 ref
                                         .read(
                                           selectedSidebarIndexProvider.notifier,

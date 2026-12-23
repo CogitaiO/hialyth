@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/anime.dart';
 import '../../../../widgets/anime_artwork.dart';
 import '../../../../providers/repositories_provider.dart';
+import '../../../../utils/os_utils.dart';
 import '../dialogs/anime_dialogs.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
@@ -249,7 +250,9 @@ class _MoreMenu extends ConsumerWidget {
         children: [
           Icon(icon, color: tokens.textSecondary, size: 20),
           const SizedBox(width: AppSpacing.sm),
-          Text(label, style: TextStyle(color: tokens.textPrimary)),
+          Flexible(
+            child: Text(label, style: TextStyle(color: tokens.textPrimary)),
+          ),
         ],
       ),
     );
@@ -258,6 +261,11 @@ class _MoreMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
+    final platform = Theme.of(context).platform;
+    final canOpenFolder = OSUtils.canOpenFolder(
+      anime.folderPath,
+      platform: platform,
+    );
     return PopupMenuButton<String>(
       color: AppSurfaces.artworkMenu(accentColor),
       tooltip: context.l10n.detailsMoreOptions,
@@ -275,12 +283,13 @@ class _MoreMenu extends ConsumerWidget {
           AppIcons.doneAll,
           context.l10n.detailsMarkAllWatched,
         ),
-        _menuItem(
-          tokens,
-          'folder',
-          AppIcons.folderOpen,
-          context.l10n.detailsOpenFolderInManager,
-        ),
+        if (canOpenFolder)
+          _menuItem(
+            tokens,
+            'folder',
+            AppIcons.folderOpen,
+            context.l10n.detailsOpenFolderInManager,
+          ),
         const PopupMenuDivider(),
         _menuItem(
           tokens,
@@ -290,26 +299,29 @@ class _MoreMenu extends ConsumerWidget {
         ),
       ],
       onSelected: (value) async {
-        if (value == 'folder') {
-          AnimeDialogs.openFolderInOs(anime.folderPath);
-        }
-        if (value == 'edit') {
-          AnimeDialogs.showEditDialog(
-            context,
-            ref,
-            anime,
-            AppSurfaces.accentInk(accentColor),
-          );
-        }
-        if (value == 'stats') {
-          AnimeDialogs.showAnimeStatsDialog(
-            context,
-            anime,
-            AppSurfaces.accentInk(accentColor),
-          );
-        }
-        if (value == 'mark_all') {
-          await ref.read(animeRepoProvider).markAllEpisodesWatched(anime.id);
+        switch (value) {
+          case 'folder':
+            if (canOpenFolder) {
+              await AnimeDialogs.openFolderInOs(
+                anime.folderPath,
+                platform: platform,
+              );
+            }
+          case 'edit':
+            AnimeDialogs.showEditDialog(
+              context,
+              ref,
+              anime,
+              AppSurfaces.accentInk(accentColor),
+            );
+          case 'stats':
+            AnimeDialogs.showAnimeStatsDialog(
+              context,
+              anime,
+              AppSurfaces.accentInk(accentColor),
+            );
+          case 'mark_all':
+            await ref.read(animeRepoProvider).markAllEpisodesWatched(anime.id);
         }
       },
       child: _HoverButton(

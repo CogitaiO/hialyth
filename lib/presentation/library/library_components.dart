@@ -26,6 +26,8 @@ class ContinueWatchingSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final cardHeight = (64.0 + 84.0 * textScale).clamp(148.0, 260.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -55,7 +57,7 @@ class ContinueWatchingSection extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: 148,
+              height: cardHeight,
               child: ListView.separated(
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 scrollDirection: Axis.horizontal,
@@ -160,7 +162,10 @@ class ContinueWatchingCard extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       SizedBox(
-                        height: 34,
+                        height:
+                            MediaQuery.textScalerOf(context).scale(1.0) > 1.2
+                            ? null
+                            : 34,
                         child: Tooltip(
                           message: context.l10n.detailsContinue(
                             anime.sortedEpisodes.indexOf(next ?? '') + 1,

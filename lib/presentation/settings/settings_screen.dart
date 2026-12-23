@@ -344,7 +344,7 @@ class _AppearanceSettings extends ConsumerWidget {
                         ),
                       );
                     }),
-                    GestureDetector(
+                    InkResponse(
                       onTap: () => _showColorPickerDialog(
                         context,
                         currentColor,
@@ -383,10 +383,13 @@ class _AppearanceSettings extends ConsumerWidget {
     Color initialColor,
     AppSettingsNotifier notifier,
   ) {
-    Color tempColor = initialColor;
+    final pickedColor = ValueNotifier<Color>(initialColor);
+    final hexController = TextEditingController(
+      text: '#${initialColor.toHexString().substring(2)}',
+    );
     final tokens = context.appTheme;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: tokens.cardSurface,
@@ -396,18 +399,16 @@ class _AppearanceSettings extends ConsumerWidget {
         ),
         content: SingleChildScrollView(
           child: ColorPicker(
-            pickerColor: tempColor,
+            pickerColor: initialColor,
             onColorChanged: (color) {
-              tempColor = color;
+              pickedColor.value = color;
             },
             colorPickerWidth: 300,
             pickerAreaHeightPercent: 0.7,
             enableAlpha: false,
             displayThumbColor: true,
             hexInputBar: true,
-            hexInputController: TextEditingController(
-              text: '#${initialColor.toHexString().substring(2)}',
-            ),
+            hexInputController: hexController,
           ),
         ),
         actions: [
@@ -418,20 +419,32 @@ class _AppearanceSettings extends ConsumerWidget {
             ),
             onPressed: () => Navigator.pop(ctx),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: initialColor),
-            child: Text(
-              context.l10n.settingsApply,
-              style: TextStyle(color: tokens.textPrimary),
-            ),
-            onPressed: () {
-              notifier.updateAccentColor(tempColor);
-              Navigator.pop(ctx);
+          ValueListenableBuilder<Color>(
+            valueListenable: pickedColor,
+            builder: (ctx, color, _) {
+              final onApply = AppPalette.onAccent(color);
+              return ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: color,
+                  foregroundColor: onApply,
+                ),
+                child: Text(
+                  context.l10n.settingsApply,
+                  style: TextStyle(color: onApply),
+                ),
+                onPressed: () {
+                  notifier.updateAccentColor(color);
+                  Navigator.pop(ctx);
+                },
+              );
             },
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      pickedColor.dispose();
+      hexController.dispose();
+    });
   }
 }
 

@@ -69,6 +69,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/manga_documents").setMethodCallHandler(MangaDocuments(applicationContext))
     }
 
     private fun documentExists(uri: Uri): Boolean {
