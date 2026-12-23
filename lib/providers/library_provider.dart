@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/debouncer.dart';
 import 'repositories_provider.dart';
 import '../domain/anime.dart';
 
@@ -196,4 +197,61 @@ final librarySearchFocusProvider = Provider.autoDispose<FocusNode>((ref) {
   final focus = FocusNode();
   ref.onDispose(focus.dispose);
   return focus;
+});
+
+/// Owns the library search draft across layout changes.
+///
+/// The phone header and the wide top bar used to keep separate controllers and
+/// debouncers, so a resize could replace the field with an empty one and lose
+/// the edit. One controller, one debouncer and one focus node now survive the
+/// layout swap while the committed [searchQueryProvider] still filters results.
+class LibrarySearchEditing {
+  LibrarySearchEditing({
+    required this.controller,
+    required this.focusNode,
+    required void Function(String query) commit,
+  }) : _commit = commit;
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final void Function(String query) _commit;
+  final Debouncer _debouncer = Debouncer(milliseconds: 300);
+
+  void onChanged(String value) {
+    _debouncer.run(() {
+      // A newer edit, a clear or Reset filters may have replaced this draft.
+      if (controller.text == value) _commit(value);
+    });
+  }
+
+  void clear() {
+    _debouncer.cancel();
+    if (controller.text.isNotEmpty) controller.clear();
+    _commit('');
+  }
+
+  void sync(String value) {
+    if (controller.text == value) return;
+    _debouncer.cancel();
+    controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+  }
+
+  void dispose() {
+    _debouncer.cancel();
+    controller.dispose();
+  }
+}
+
+final librarySearchEditingProvider = Provider<LibrarySearchEditing>((ref) {
+  final editing = LibrarySearchEditing(
+    controller: TextEditingController(text: ref.read(searchQueryProvider)),
+    focusNode: ref.watch(librarySearchFocusProvider),
+    commit: (value) => ref.read(searchQueryProvider.notifier).state = value,
+  );
+  ref.listen<String>(searchQueryProvider, (_, next) => editing.sync(next));
+  ref.onDispose(editing.dispose);
+  return editing;
 });
