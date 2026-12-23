@@ -880,4 +880,170 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryScanCancelled =>
       'Scan cancelled. Already imported files are kept.';
+
+  @override
+  String get readerPreviewTitle => 'Manga reader preview';
+
+  @override
+  String get readerPreviewDescription =>
+      'Try reading modes and gestures on test pages.';
+
+  @override
+  String get readerReadingMode => 'Reading mode';
+
+  @override
+  String get readerModeRtl => 'Right to left (manga)';
+
+  @override
+  String get readerModeLtr => 'Left to right';
+
+  @override
+  String get readerModeVertical => 'Vertical pages';
+
+  @override
+  String get readerModeStrip => 'Webtoon';
+
+  @override
+  String get readerModeStripGaps => 'Webtoon with gaps';
+
+  @override
+  String get readerGoToPage => 'Go to page';
+
+  @override
+  String get readerNextPage => 'Next page';
+
+  @override
+  String get readerPreviousPage => 'Previous page';
+
+  @override
+  String readerSamplePage(int page) {
+    return 'Test page $page';
+  }
+
+  @override
+  String readerPageOf(int page, int total) {
+    return '$page / $total';
+  }
+
+  @override
+  String get libraryMediaSwitchLabel => 'Switch library media';
+
+  @override
+  String get libraryMediaAnime => 'Anime';
+
+  @override
+  String get libraryMediaManga => 'Manga';
+
+  @override
+  String get mangaLibraryTitle => 'Manga library';
+
+  @override
+  String get mangaEmptyTitle => 'Your manga library is empty';
+
+  @override
+  String get mangaEmptyBody =>
+      'Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.';
+
+  @override
+  String get mangaAddFolder => 'Add manga folder';
+
+  @override
+  String get mangaFolders => 'Manga folders';
+
+  @override
+  String get mangaRescan => 'Rescan manga';
+
+  @override
+  String get mangaRemoveFolder => 'Remove folder';
+
+  @override
+  String get mangaRemoveFolderTitle => 'Remove manga folder?';
+
+  @override
+  String get mangaRemoveFolderBody =>
+      'Scanned manga from this folder will be removed from Hialyth. Files on disk are not deleted.';
+
+  @override
+  String get mangaScanning => 'Scanning manga...';
+
+  @override
+  String get mangaScanFailed =>
+      'Unable to scan the manga folder. Check access and try again.';
+
+  @override
+  String get mangaFolderAdded => 'Manga folder added';
+
+  @override
+  String get mangaNoMangaFound => 'No manga found in this folder';
+
+  @override
+  String mangaScanWarnings(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count warnings during scan',
+      one: '1 warning during scan',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String mangaContinueProgress(int chapter, int page) {
+    return 'Continue: Ch. $chapter · p. $page';
+  }
+
+  @override
+  String get mangaNotStarted => 'Not started';
+
+  @override
+  String get mangaChooseChapter => 'Choose chapter';
+
+  @override
+  String get mangaChapterSheetTitle => 'Chapters';
+
+  @override
+  String mangaChapterPageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pages',
+      one: '1 page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String mangaCoverSemantics(String title) {
+    return 'Cover for $title';
+  }
+
+  @override
+  String get mangaReaderImageError => 'Page failed to load';
+
+  @override
+  String get mangaReaderLoading => 'Loading page...';
+
+  @override
+  String get mangaReaderRetry => 'Retry';
+
+  @override
+  String mangaReaderPageSemantics(int page) {
+    return 'Page $page';
+  }
+
+  @override
+  String get mangaNextChapter => 'Next chapter';
+
+  @override
+  String get mangaFinishManga => 'Finish';
+
+  @override
+  String get mangaProgressUnavailable => 'Position unavailable';
+
+  @override
+  String get mangaProgressUnavailableBody =>
+      'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.';
+
+  @override
+  String get mangaChapterNoticeClose => 'Got it';
 }
