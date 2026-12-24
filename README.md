@@ -78,6 +78,8 @@ Get the latest signed Android beta (**0.7.0-beta.2**) from the [Releases page](h
 | `armeabi-v7a` | Older 32-bit devices |
 | `x86_64` | Compatible emulators and x86 devices |
 
+CBZ archives and image folders work on all three Android builds. CBR/RAR reading requires the `arm64-v8a` build, which includes `libarchive`.
+
 The release app uses `com.example.nekaido_pre`; debug builds use `com.example.nekaido_pre.debug` and keep separate data. Installing a release build will not pick up the debug library. Back up app data before upgrading.
 
 ## Project status
