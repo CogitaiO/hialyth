@@ -78,7 +78,7 @@ void main() {
 
   test('chapter changes pin and unpin SAF archive cache keys', () async {
     final calls = <MethodCall>[];
-    const channel = MethodChannel('hialyth/manga_documents');
+    const channel = MethodChannel('hialyth/android_documents');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
