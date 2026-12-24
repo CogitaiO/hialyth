@@ -15,41 +15,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  fast:
-    name: Fast checks
+  changes:
+    name: Detect changes
     runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Classify changed files
+        id: detect
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: python3 tool/ci_changes.py
+
+  fast:
+    name: Fast checks
+    needs: changes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Skip summary
+        if: needs.changes.outputs.code != 'true'
+        run: echo "Docs or metadata-only change; skipping Flutter fast checks."
+      - uses: actions/checkout@v7
+        if: needs.changes.outputs.code == 'true'
       - uses: subosito/flutter-action@v2
+        if: needs.changes.outputs.code == 'true'
         with:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: python3 -m unittest discover -s tool -p 'test_*.py'
-      - run: flutter analyze --no-pub
-      - run: flutter test --no-pub --exclude-tags slow
+      - if: needs.changes.outputs.code == 'true'
+        run: flutter pub get --enforce-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: python3 -m unittest discover -s tool -p 'test_*.py'
+      - if: needs.changes.outputs.code == 'true'
+        run: flutter analyze --no-pub
+      - if: needs.changes.outputs.code == 'true'
+        run: flutter test --no-pub --exclude-tags slow
 
   full:
     name: Full tests and debug APK
+    needs: changes
     runs-on: ubuntu-24.04
     steps:
+      - name: Skip summary
+        if: needs.changes.outputs.code != 'true'
+        run: echo "Docs or metadata-only change; skipping full tests and debug APK."
       - uses: actions/checkout@v7
+        if: needs.changes.outputs.code == 'true'
       - uses: actions/setup-java@v6
+        if: needs.changes.outputs.code == 'true'
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
       - uses: subosito/flutter-action@v2
+        if: needs.changes.outputs.code == 'true'
         with:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter test --no-pub
+      - if: needs.changes.outputs.code == 'true'
+        run: flutter pub get --enforce-lockfile
+      - if: needs.changes.outputs.code == 'true'
+        run: flutter test --no-pub
       - name: Build debug APK
+        if: needs.changes.outputs.code == 'true'
         run: .github/scripts/retry-transient.sh flutter build apk --debug --no-pub --target-platform android-arm64
       - uses: actions/upload-artifact@v7
+        if: needs.changes.outputs.code == 'true'
         with:
           name: Hialyth-debug-android-arm64-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
