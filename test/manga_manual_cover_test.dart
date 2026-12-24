@@ -136,7 +136,10 @@ Future<void> _pumpUntil(
 
 String? _displayedCoverPath(WidgetTester tester) {
   for (final image in tester.widgetList<Image>(find.byType(Image))) {
-    final provider = image.image;
+    final provider = switch (image.image) {
+      ResizeImage(:final imageProvider) => imageProvider,
+      final source => source,
+    };
     if (provider is FileImage) return provider.file.path;
   }
   return null;
@@ -195,7 +198,7 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('hialyth/manga_documents'),
+          const MethodChannel('hialyth/android_documents'),
           (call) async => null,
         );
   });
@@ -203,7 +206,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('hialyth/manga_documents'),
+          const MethodChannel('hialyth/android_documents'),
           null,
         );
   });

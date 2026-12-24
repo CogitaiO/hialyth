@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import 'document_access.dart';
 import 'manga_archive_types.dart';
 import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
@@ -13,23 +14,18 @@ class MangaDocumentsException implements Exception {
   String toString() => message;
 }
 
-/// Dart side of the `hialyth/manga_documents` SAF channel. Reads manga trees
+/// Manga adapter for the shared SAF channel. Reads manga trees
 /// and copies selected files (cover/page images or archives) into the app
 /// cache so Flutter's image loader and libarchive can open them as files.
 class MangaDocuments {
   const MangaDocuments();
 
-  static const channel = MethodChannel('hialyth/manga_documents');
-
   static bool isDocumentUri(String value) =>
-      Uri.tryParse(value)?.scheme == 'content';
+      DocumentAccess.isDocumentUri(value);
 
   Future<MangaDocumentTree> scanTree(String uri) async {
     try {
-      final result = await channel.invokeMapMethod<String, dynamic>(
-        'scanTree',
-        {'uri': uri},
-      );
+      final result = await DocumentAccess.scanTree(uri);
       if (result == null) {
         throw const MangaDocumentsException(
           'Could not read the selected manga folder',
@@ -37,27 +33,31 @@ class MangaDocuments {
       }
       final entries = <MangaDocumentNode>[];
       final rawEntries = result['entries'];
-      if (rawEntries is List) {
-        for (final raw in rawEntries) {
-          if (raw is! Map) continue;
-          final map = Map<String, dynamic>.from(raw);
-          final relativePath = (map['relativePath'] as String? ?? '').trim();
-          final name = (map['name'] as String? ?? '').trim();
-          final entryUri = map['uri'] as String?;
-          if (relativePath.isEmpty || name.isEmpty || entryUri == null) {
-            continue;
-          }
-          entries.add(
-            MangaDocumentNode(
-              relativePath: relativePath.replaceAll('\\', '/'),
-              name: name,
-              isDirectory: map['isDirectory'] == true,
-              uri: entryUri,
-              size: (map['size'] as num?)?.toInt(),
-              lastModified: (map['lastModified'] as num?)?.toInt(),
-            ),
-          );
+      // An incomplete platform response must never reconcile as an empty scan.
+      const invalid = MangaDocumentsException('Incomplete manga folder scan');
+      if (rawEntries is! List) throw invalid;
+      for (final raw in rawEntries) {
+        if (raw is! Map) throw invalid;
+        final map = Map<String, dynamic>.from(raw);
+        final relativePath = (map['relativePath'] as String? ?? '').trim();
+        final name = (map['name'] as String? ?? '').trim();
+        final entryUri = map['uri'] as String?;
+        if (relativePath.isEmpty ||
+            name.isEmpty ||
+            entryUri == null ||
+            entryUri.isEmpty) {
+          throw invalid;
         }
+        entries.add(
+          MangaDocumentNode(
+            relativePath: relativePath.replaceAll('\\', '/'),
+            name: name,
+            isDirectory: map['isDirectory'] == true,
+            uri: entryUri,
+            size: (map['size'] as num?)?.toInt(),
+            lastModified: (map['lastModified'] as num?)?.toInt(),
+          ),
+        );
       }
       final rawName = (result['name'] as String? ?? '').trim();
       return MangaDocumentTree(
@@ -81,11 +81,11 @@ class MangaDocuments {
     bool overwrite = false,
   }) async {
     try {
-      final path = await channel.invokeMethod<String>('materialize', {
-        'uri': uri,
-        'cacheKey': cacheKey,
-        'overwrite': overwrite,
-      });
+      final path = await DocumentAccess.materialize(
+        uri,
+        cacheKey: cacheKey,
+        overwrite: overwrite,
+      );
       if (path == null || path.isEmpty) {
         throw const MangaDocumentsException(
           'Could not copy the selected file into app cache',
@@ -107,9 +107,7 @@ class MangaDocuments {
   /// in `manga_cache` (used for loose page/cover images).
   Future<Uint8List> readBytes(String uri) async {
     try {
-      final bytes = await channel.invokeMethod<Uint8List>('readBytes', {
-        'uri': uri,
-      });
+      final bytes = await DocumentAccess.readBytes(uri);
       if (bytes == null) {
         throw const MangaDocumentsException(
           'Could not read the selected document',
@@ -129,11 +127,11 @@ class MangaDocuments {
 
   /// Replaces the set of archive cache keys pinned by the active chapter.
   Future<void> setCachePins(List<String> cacheKeys) async {
-    await channel.invokeMethod<void>('setCachePins', {'keys': cacheKeys});
+    await DocumentAccess.setCachePins(cacheKeys);
   }
 
   Future<void> trimCache() async {
-    await channel.invokeMethod<void>('trimCache');
+    await DocumentAccess.trimCache();
   }
 }
 

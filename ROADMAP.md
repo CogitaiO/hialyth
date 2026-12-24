@@ -4,8 +4,8 @@ Android-first, local-first anime and manga library, video player, and reader bui
 
 ## Current state
 
-- **0.6.0 (stable):** Completed the Android M1–M10 reliability and UX pass, and shipped the local-first manga library and reader MVP (`manga.isar`, CBZ/CBR/RAR archives, Android SAF support, duplicate detection, and optional Shikimori metadata).
-- **0.7.0-beta.2 (pre-release):** Upgraded to Flutter 3.50.4 / Dart 3.14 / AGP 9.1.1, migrated to Riverpod 3 `Notifier`, added cooperative scan cancellation, manga volume/series grouping (`ComicInfo.xml`), copy grouping with manual cover selection, and shared persisted SAF folder selection.
+- **0.6.0 (historical stable):** Completed the Android M1–M10 reliability and UX pass, and shipped the local-first manga library and reader MVP (`manga.isar`, CBZ/CBR/RAR archives, Android SAF support, duplicate detection, and optional Shikimori metadata).
+- **0.7.0 (stable):** Finalized the modernization pass: Flutter 3.50.4 / Dart 3.14 / AGP 9.1.1, Riverpod 3 `Notifier`, `material_ui` with verified compatibility wrappers, cooperative scan cancellation, viewport/DPR-sized cover decodes, manga volume/series grouping (`ComicInfo.xml`), copy grouping with manual covers, shared persisted SAF selection and one unified Android document channel. Releases use `MAJOR.MINOR.PATCH` via `tool/android_release.py`; see [M9 checks](test/fixtures/modernization-m9.md) and [M8 upgrade checks](test/fixtures/modernization-m8.md).
 
 ## Product principles
 
@@ -31,7 +31,6 @@ Dedicated UI overhaul preserving existing playback behavior, Riverpod state, and
 The local-first manga reader MVP is shipped; the following integration and UX improvements remain planned:
 
 - **Integrate the Anime/Manga switch into the library header.** Move the switch out of `MediaLibraryShell` (`lib/presentation/library/media_library_shell.dart`) into the library header to eliminate double chrome while preserving `library_media_mode` persistence and `IndexedStack` state.
-- **Unify Android document-access channels.** Consolidate `hialyth/android_documents` and `hialyth/manga_documents` into a single shared SAF document/cache channel.
 - **Reader UI & metadata sources.** Evolve the reader overlay and chapter panel (dock, chapter rail with progress) and add selectable metadata sources.
 
 ### Additional backlog
