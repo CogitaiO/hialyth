@@ -13,6 +13,7 @@ import '../../providers/manga_metadata_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/cover_image.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
 
@@ -581,14 +582,7 @@ class _MangaDetailsCover extends StatelessWidget {
     );
     final path = _coverPath(manga);
     if (path == null) return placeholder;
-    return Image.file(
-      File(path),
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
-          wasSynchronouslyLoaded || frame != null ? child : placeholder,
-      errorBuilder: (context, error, stackTrace) => placeholder,
-    );
+    return CoverImage(source: FileImage(File(path)), placeholder: placeholder);
   }
 
   static String? _coverPath(Manga manga) {
