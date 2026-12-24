@@ -44,7 +44,7 @@ typedef _OrderEntry = ({
   int id,
   String title,
   DateTime? date,
-  double? progress
+  double? progress,
 });
 
 class _OrderEntries {
@@ -88,7 +88,9 @@ final _sortedAnimeIdsProvider = Provider<List<int>>((ref) {
     }
   }
 
-  final entries = ref.watch(libraryProvider.select((library) => _OrderEntries([
+  final entries = ref.watch(
+    libraryProvider.select(
+      (library) => _OrderEntries([
         for (final anime in library.value ?? <Anime>[])
           if (matches(anime))
             (
@@ -99,19 +101,22 @@ final _sortedAnimeIdsProvider = Provider<List<int>>((ref) {
                 LibrarySort.lastWatched => anime.lastWatchedAt,
                 _ => null,
               },
-              progress:
-                  sort == LibrarySort.progress ? anime.watchProgress : null,
+              progress: sort == LibrarySort.progress
+                  ? anime.watchProgress
+                  : null,
             ),
-      ])));
+      ]),
+    ),
+  );
   final result = entries.entries.toList();
   final epoch = DateTime(1970);
   result.sort((a, b) {
     final comparison = switch (sort) {
-      LibrarySort.title =>
-        a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      LibrarySort.title => a.title.toLowerCase().compareTo(
+        b.title.toLowerCase(),
+      ),
       LibrarySort.dateAdded ||
-      LibrarySort.lastWatched =>
-        (b.date ?? epoch).compareTo(a.date ?? epoch),
+      LibrarySort.lastWatched => (b.date ?? epoch).compareTo(a.date ?? epoch),
       LibrarySort.progress => b.progress!.compareTo(a.progress!),
     };
     return comparison == 0 ? a.title.compareTo(b.title) : comparison;
@@ -125,7 +130,7 @@ final filteredAnimeProvider = Provider<List<Anime>>((ref) {
   final byId = {for (final anime in allAnime) anime.id: anime};
   return [
     for (final id in ids)
-      if (byId[id] case final Anime anime) anime
+      if (byId[id] case final Anime anime) anime,
   ];
 });
 
@@ -133,20 +138,26 @@ final continueWatchingProvider = Provider<List<Anime>>((ref) {
   final allAnime = ref.watch(libraryProvider).value ?? [];
   final epoch = DateTime(1970);
   return allAnime
-      .where((anime) =>
-          anime.episodePaths.isNotEmpty &&
-          (anime.lastWatchedAt != null ||
-              anime.watchedEpisodes.isNotEmpty ||
-              anime.playbackPositions
-                  .any((entry) => (entry.position ?? 0) > 0)) &&
-          anime.watchProgress < 1)
+      .where(
+        (anime) =>
+            anime.episodePaths.isNotEmpty &&
+            (anime.lastWatchedAt != null ||
+                anime.watchedEpisodes.isNotEmpty ||
+                anime.playbackPositions.any(
+                  (entry) => (entry.position ?? 0) > 0,
+                )) &&
+            anime.watchProgress < 1,
+      )
       .toList()
-    ..sort((a, b) =>
-        (b.lastWatchedAt ?? epoch).compareTo(a.lastWatchedAt ?? epoch));
+    ..sort(
+      (a, b) => (b.lastWatchedAt ?? epoch).compareTo(a.lastWatchedAt ?? epoch),
+    );
 });
 
-final animeDetailsProvider =
-    StreamProvider.autoDispose.family<Anime?, int>((ref, id) {
+final animeDetailsProvider = StreamProvider.autoDispose.family<Anime?, int>((
+  ref,
+  id,
+) {
   final repo = ref.watch(animeRepoProvider);
   return repo.watchAnimeById(id);
 });
@@ -170,17 +181,21 @@ class LibraryView {
 
 final libraryViewProvider =
     StateNotifierProvider<LibraryViewController, LibraryView>(
-        (ref) => LibraryViewController(ref.watch(sharedPrefsProvider)));
+      (ref) => LibraryViewController(ref.watch(sharedPrefsProvider)),
+    );
 
 class LibraryViewController extends StateNotifier<LibraryView> {
   LibraryViewController(this.prefs)
-      : super(LibraryView(
-          sort: LibrarySort.values
+    : super(
+        LibraryView(
+          sort:
+              LibrarySort.values
                   .where((s) => s.name == prefs.getString('library_sort'))
                   .firstOrNull ??
               LibrarySort.title,
           list: prefs.getBool('library_list') ?? false,
-        ));
+        ),
+      );
   final SharedPreferences prefs;
   void sortBy(LibrarySort value) {
     state = LibraryView(sort: value, list: state.list);
@@ -209,8 +224,8 @@ class LibrarySearchEditing {
   LibrarySearchEditing({
     required this.controller,
     required this.focusNode,
-    required void Function(String query) commit,
-  }) : _commit = commit;
+    required this._commit,
+  });
 
   final TextEditingController controller;
   final FocusNode focusNode;

@@ -78,14 +78,11 @@ class MangaScanResult {
 
 class MangaScanner {
   MangaScanner({
-    required MangaCoverCache coverCache,
-    MangaSourceAccess Function(String root)? sourceAccessFactory,
-    bool background = true,
-    MangaScanOptions scanOptions = const MangaScanOptions(),
-  }) : _coverCache = coverCache,
-       _sourceAccessFactory = sourceAccessFactory,
-       _background = background,
-       _scanOptions = scanOptions;
+    required this._coverCache,
+    this._sourceAccessFactory,
+    this._background = true,
+    this._scanOptions = const MangaScanOptions(),
+  });
 
   final MangaCoverCache _coverCache;
   final MangaSourceAccess Function(String root)? _sourceAccessFactory;
@@ -1101,14 +1098,13 @@ class MangaScanner {
     caseSensitive: false,
   );
   static bool _isVolumeName(String name) =>
-      RegExp(
-        r'^(?:volume|vol|tom|том|tome|книга|book)(?:[\s._-]*\d.*)?$',
-      ).hasMatch(name.trim().toLowerCase()) ||
+      RegExp(r'^(?:volume|vol|tom|том|tome|книга|book)(?:[\s._-]*\d.*)?$')
+          .hasMatch(name.trim().toLowerCase()) ||
       parseMangaFilename(name).volumeNumber != null;
 
-  static bool _isChapterDirectoryName(String name) => RegExp(
-    r'^(?:chapter|ch|глава|гл|episode|ep)(?:[\s._-]*\d.*)?$',
-  ).hasMatch(name.trim().toLowerCase());
+  static bool _isChapterDirectoryName(String name) =>
+      RegExp(r'^(?:chapter|ch|глава|гл|episode|ep)(?:[\s._-]*\d.*)?$')
+          .hasMatch(name.trim().toLowerCase());
 
   Future<void> _cacheCover(
     Manga manga, {

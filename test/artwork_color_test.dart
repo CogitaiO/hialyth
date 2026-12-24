@@ -4,7 +4,7 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -294,9 +294,8 @@ void main() {
         overrides: [
           sharedPrefsProvider.overrideWithValue(prefs),
           animeRepoProvider.overrideWithValue(_ColorCache()),
-          animeDetailsProvider(
-            21,
-          ).overrideWith((ref) => Stream.fromIterable([first, updated])),
+          animeDetailsProvider(21)
+              .overrideWith((ref) => Stream.fromIterable([first, updated])),
         ],
       );
       addTearDown(container.dispose);
@@ -305,9 +304,8 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: AppTheme.dark(
-              accent: appAccent,
-            ).copyWith(platform: TargetPlatform.android),
+            theme: AppTheme.dark(accent: appAccent)
+                .copyWith(platform: TargetPlatform.android),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: const AnimeDetailsScreen(
@@ -372,33 +370,27 @@ void main() {
           overrides: [
             sharedPrefsProvider.overrideWithValue(prefs),
             animeRepoProvider.overrideWithValue(_ColorCache()),
-            animeDetailsProvider(
-              31,
-            ).overrideWith((ref) => Stream.value(animeA)),
-            animeDetailsProvider(
-              32,
-            ).overrideWith((ref) => Stream.value(animeB)),
-            animeDetailsProvider(
-              33,
-            ).overrideWith((ref) => Stream.value(animeC)),
-            animeColorProvider(animeColorTarget(animeA)).overrideWith((
-              ref,
-            ) async {
-              await Future<void>.delayed(const Duration(milliseconds: 900));
-              releaseA = true;
-              return colorA;
-            }),
-            animeColorProvider(animeColorTarget(animeB)).overrideWith((
-              ref,
-            ) async {
-              await Future<void>.delayed(const Duration(milliseconds: 300));
-              return const Color(0xFFF59E0B);
-            }),
+            animeDetailsProvider(31)
+                .overrideWith((ref) => Stream.value(animeA)),
+            animeDetailsProvider(32)
+                .overrideWith((ref) => Stream.value(animeB)),
+            animeDetailsProvider(33)
+                .overrideWith((ref) => Stream.value(animeC)),
+            animeColorProvider(animeColorTarget(animeA))
+                .overrideWith((ref) async {
+                  await Future<void>.delayed(const Duration(milliseconds: 900));
+                  releaseA = true;
+                  return colorA;
+                }),
+            animeColorProvider(animeColorTarget(animeB))
+                .overrideWith((ref) async {
+                  await Future<void>.delayed(const Duration(milliseconds: 300));
+                  return const Color(0xFFF59E0B);
+                }),
           ],
           child: MaterialApp(
-            theme: AppTheme.dark(
-              accent: appAccent,
-            ).copyWith(platform: TargetPlatform.android),
+            theme: AppTheme.dark(accent: appAccent)
+                .copyWith(platform: TargetPlatform.android),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Builder(
@@ -591,15 +583,13 @@ void main() {
           animeRepoProvider.overrideWithValue(repo),
         ],
         child: MaterialApp(
-          theme: AppTheme.dark(
-            accent: accent,
-          ).copyWith(platform: TargetPlatform.android),
+          theme: AppTheme.dark(accent: accent)
+              .copyWith(platform: TargetPlatform.android),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
             child: child!,
           ),
           home: const SettingsScreen(),
@@ -699,6 +689,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.cleared, 0);
       expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('View application logs'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('View application logs'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -768,15 +767,13 @@ void main() {
             animeDetailsProvider(50).overrideWith((ref) => Stream.value(anime)),
           ],
           child: MaterialApp(
-            theme: AppTheme.dark(
-              accent: appAccent,
-            ).copyWith(platform: TargetPlatform.android),
+            theme: AppTheme.dark(accent: appAccent)
+                .copyWith(platform: TargetPlatform.android),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(1.3)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.3)),
               child: child!,
             ),
             home: const LibraryScreen(),

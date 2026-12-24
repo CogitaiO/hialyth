@@ -62,12 +62,10 @@ final mangaMetadataProvider = Provider<MangaMetadataController>((ref) {
 /// clear already cached metadata, and local files/cover.* are never touched.
 class MangaMetadataController {
   MangaMetadataController({
-    required MangaRepository repository,
-    required MangaMetadataService service,
-    required MangaCoverCache coverCache,
-  }) : _repository = repository,
-       _service = service,
-       _coverCache = coverCache;
+    required this._repository,
+    required this._service,
+    required this._coverCache,
+  });
 
   final MangaRepository _repository;
   final MangaMetadataService _service;
