@@ -177,7 +177,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          playerProvider.overrideWith((ref) => notifier),
+          playerProvider.overrideWith(() => notifier),
           sharedPrefsProvider.overrideWithValue(prefs),
         ],
         child: _app(
@@ -222,7 +222,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          playerProvider.overrideWith((ref) => notifier),
+          playerProvider.overrideWith(() => notifier),
           sharedPrefsProvider.overrideWithValue(prefs),
         ],
         child: _app(
@@ -341,7 +341,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            playerProvider.overrideWith((ref) => notifier),
+            playerProvider.overrideWith(() => notifier),
             sharedPrefsProvider.overrideWithValue(prefs),
           ],
           child: MaterialApp(
@@ -451,7 +451,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            playerProvider.overrideWith((ref) => notifier),
+            playerProvider.overrideWith(() => notifier),
             sharedPrefsProvider.overrideWithValue(prefs),
             animeDetailsProvider(1).overrideWith((ref) => Stream.value(anime)),
           ],

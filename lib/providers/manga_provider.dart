@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 
 import '../core/logger.dart';
 import '../data/repositories/manga_repository.dart';
@@ -19,6 +18,7 @@ import '../data/services/manga_scanner.dart';
 import '../domain/manga.dart';
 import '../presentation/manga_reader/reader_behavior.dart';
 import 'library_provider.dart';
+import 'standalone_notifier.dart';
 
 final mangaRepoProvider = Provider<MangaRepository>((ref) {
   throw UnimplementedError(
@@ -57,14 +57,26 @@ final mangaFolderPickerProvider = Provider<MangaFolderPicker>((ref) {
 });
 
 final mangaFoldersProvider =
-    StateNotifierProvider<MangaFoldersNotifier, List<String>>((ref) {
-      return MangaFoldersNotifier(ref.watch(mangaPreferencesProvider));
-    });
+    NotifierProvider<MangaFoldersNotifier, List<String>>(
+      MangaFoldersNotifier.fromProvider,
+    );
 
-class MangaFoldersNotifier extends StateNotifier<List<String>> {
-  MangaFoldersNotifier(this._preferences) : super(_preferences.readFolders());
+class MangaFoldersNotifier extends StandaloneNotifier<List<String>> {
+  MangaFoldersNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readFolders());
+  }
 
-  final MangaPreferences _preferences;
+  MangaFoldersNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  List<String> build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readFolders());
+  }
 
   Future<bool> addRoot(String root) async {
     if (!mounted) return false;
@@ -99,16 +111,26 @@ class MangaFoldersNotifier extends StateNotifier<List<String>> {
   }
 }
 
-final mangaAutoMergeProvider =
-    StateNotifierProvider<MangaAutoMergeNotifier, bool>((ref) {
-      return MangaAutoMergeNotifier(ref.watch(mangaPreferencesProvider));
-    });
+final mangaAutoMergeProvider = NotifierProvider<MangaAutoMergeNotifier, bool>(
+  MangaAutoMergeNotifier.fromProvider,
+);
 
-class MangaAutoMergeNotifier extends StateNotifier<bool> {
-  MangaAutoMergeNotifier(this._preferences)
-    : super(_preferences.readAutoMerge());
+class MangaAutoMergeNotifier extends StandaloneNotifier<bool> {
+  MangaAutoMergeNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readAutoMerge());
+  }
 
-  final MangaPreferences _preferences;
+  MangaAutoMergeNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  bool build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readAutoMerge());
+  }
 
   Future<void> setAutoMerge(bool enabled) async {
     if (state == enabled) return;
@@ -120,17 +142,26 @@ class MangaAutoMergeNotifier extends StateNotifier<bool> {
 }
 
 final mangaCollapseDownloadCopiesProvider =
-    StateNotifierProvider<MangaCollapseDownloadCopiesNotifier, bool>((ref) {
-      return MangaCollapseDownloadCopiesNotifier(
-        ref.watch(mangaPreferencesProvider),
-      );
-    });
+    NotifierProvider<MangaCollapseDownloadCopiesNotifier, bool>(
+      MangaCollapseDownloadCopiesNotifier.fromProvider,
+    );
 
-class MangaCollapseDownloadCopiesNotifier extends StateNotifier<bool> {
-  MangaCollapseDownloadCopiesNotifier(this._preferences)
-    : super(_preferences.readCollapseDownloadCopies());
+class MangaCollapseDownloadCopiesNotifier extends StandaloneNotifier<bool> {
+  MangaCollapseDownloadCopiesNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readCollapseDownloadCopies());
+  }
 
-  final MangaPreferences _preferences;
+  MangaCollapseDownloadCopiesNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  bool build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readCollapseDownloadCopies());
+  }
 
   Future<void> setCollapseDownloadCopies(bool enabled) async {
     if (state == enabled) return;
@@ -142,20 +173,30 @@ class MangaCollapseDownloadCopiesNotifier extends StateNotifier<bool> {
 }
 
 final mangaIgnoredEntriesProvider =
-    StateNotifierProvider<MangaIgnoredEntriesNotifier, List<MangaIgnoredEntry>>(
-      (ref) {
-        return MangaIgnoredEntriesNotifier(ref.watch(mangaPreferencesProvider));
-      },
+    NotifierProvider<MangaIgnoredEntriesNotifier, List<MangaIgnoredEntry>>(
+      MangaIgnoredEntriesNotifier.fromProvider,
     );
 
 class MangaIgnoredEntriesNotifier
-    extends StateNotifier<List<MangaIgnoredEntry>> {
-  MangaIgnoredEntriesNotifier(this._preferences)
-    : super(_preferences.readIgnoredEntries());
+    extends StandaloneNotifier<List<MangaIgnoredEntry>> {
+  MangaIgnoredEntriesNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readIgnoredEntries());
+  }
 
-  final MangaPreferences _preferences;
+  MangaIgnoredEntriesNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  List<MangaIgnoredEntry> build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readIgnoredEntries());
+  }
 
   void reload() {
+    if (!mounted) return;
     state = _preferences.readIgnoredEntries();
   }
 
@@ -166,17 +207,26 @@ class MangaIgnoredEntriesNotifier
 }
 
 final mangaDuplicateHintDismissedProvider =
-    StateNotifierProvider<MangaDuplicateHintDismissedNotifier, bool>((ref) {
-      return MangaDuplicateHintDismissedNotifier(
-        ref.watch(mangaPreferencesProvider),
-      );
-    });
+    NotifierProvider<MangaDuplicateHintDismissedNotifier, bool>(
+      MangaDuplicateHintDismissedNotifier.fromProvider,
+    );
 
-class MangaDuplicateHintDismissedNotifier extends StateNotifier<bool> {
-  MangaDuplicateHintDismissedNotifier(this._preferences)
-    : super(_preferences.readDuplicateHintSeen());
+class MangaDuplicateHintDismissedNotifier extends StandaloneNotifier<bool> {
+  MangaDuplicateHintDismissedNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readDuplicateHintSeen());
+  }
 
-  final MangaPreferences _preferences;
+  MangaDuplicateHintDismissedNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  bool build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readDuplicateHintSeen());
+  }
 
   Future<void> dismiss() async {
     if (state) return;
@@ -239,19 +289,9 @@ class MangaScanState {
   }
 }
 
-final mangaScanProvider =
-    StateNotifierProvider<MangaScanController, MangaScanState>((ref) {
-      final preferences = ref.watch(mangaPreferencesProvider);
-      final ignoredNotifier = ref.read(mangaIgnoredEntriesProvider.notifier);
-      return MangaScanController(
-        repository: ref.watch(mangaRepoProvider),
-        scanner: ref.watch(mangaScannerProvider),
-        folders: ref.read(mangaFoldersProvider.notifier),
-        preferences: preferences,
-        coverDirectory: ref.watch(mangaCoverDirectoryProvider),
-        onPolicyChanged: ignoredNotifier.reload,
-      );
-    });
+final mangaScanProvider = NotifierProvider<MangaScanController, MangaScanState>(
+  MangaScanController.fromProvider,
+);
 
 class _OperationLease {
   _OperationLease(this._onAbandon);
@@ -385,7 +425,7 @@ class _RootScanOutcome {
   final String? error;
 }
 
-class MangaScanController extends StateNotifier<MangaScanState> {
+class MangaScanController extends StandaloneNotifier<MangaScanState> {
   MangaScanController({
     required this._repository,
     required this._scanner,
@@ -393,17 +433,35 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     this._preferences,
     this._coverDirectory,
     this._onPolicyChanged,
-  }) : super(const MangaScanState());
+  }) {
+    initDetached(const MangaScanState());
+  }
+
+  MangaScanController.fromProvider();
+
+  late MangaRepository _repository;
+  late MangaScanner _scanner;
+  late MangaFoldersNotifier _folders;
+  MangaPreferences? _preferences;
+  Directory? _coverDirectory;
+  void Function()? _onPolicyChanged;
+
+  @override
+  MangaScanState build() {
+    // Dependencies are stable overrides. Reading rather than watching keeps
+    // the long-lived coordinator instance and its queued operations intact.
+    _repository = ref.read(mangaRepoProvider);
+    _scanner = ref.read(mangaScannerProvider);
+    _folders = ref.read(mangaFoldersProvider.notifier);
+    _preferences = ref.read(mangaPreferencesProvider);
+    _coverDirectory = ref.read(mangaCoverDirectoryProvider);
+    _onPolicyChanged = ref.read(mangaIgnoredEntriesProvider.notifier).reload;
+    ref.onDispose(_disposeFromProvider);
+    return attach(const MangaScanState());
+  }
 
   static final Expando<_MangaOperationCoordinator> _coordinators =
       Expando<_MangaOperationCoordinator>('mangaScanCoordinator');
-
-  final MangaRepository _repository;
-  final MangaScanner _scanner;
-  final MangaFoldersNotifier _folders;
-  final MangaPreferences? _preferences;
-  final Directory? _coverDirectory;
-  final void Function()? _onPolicyChanged;
 
   bool _disposed = false;
   _ScanOperation? _activeScan;
@@ -425,9 +483,18 @@ class MangaScanController extends StateNotifier<MangaScanState> {
     return true;
   }
 
-  @override
   void dispose() {
     if (_disposed) return;
+    _disposeResources();
+    markDetachedDisposed();
+  }
+
+  void _disposeFromProvider() {
+    if (_disposed) return;
+    _disposeResources();
+  }
+
+  void _disposeResources() {
     _disposed = true;
     final operation = _activeScan;
     if (operation != null) {
@@ -435,7 +502,6 @@ class MangaScanController extends StateNotifier<MangaScanState> {
       if (!operation.committing) operation.lease?.abandon();
     }
     _activeScan = null;
-    super.dispose();
   }
 
   /// Requests cooperative cancellation of the active scan. A commit already
@@ -1258,19 +1324,31 @@ String mangaDisplayName(String location) {
 enum MediaLibraryMode { anime, manga }
 
 final mediaLibraryModeProvider =
-    StateNotifierProvider<MediaLibraryModeNotifier, MediaLibraryMode>((ref) {
-      return MediaLibraryModeNotifier(ref.watch(mangaPreferencesProvider));
-    });
+    NotifierProvider<MediaLibraryModeNotifier, MediaLibraryMode>(
+      MediaLibraryModeNotifier.fromProvider,
+    );
 
-class MediaLibraryModeNotifier extends StateNotifier<MediaLibraryMode> {
-  MediaLibraryModeNotifier(this._preferences)
-    : super(
-        _preferences.readMediaMode() == MediaLibraryMode.manga.name
-            ? MediaLibraryMode.manga
-            : MediaLibraryMode.anime,
-      );
+class MediaLibraryModeNotifier extends StandaloneNotifier<MediaLibraryMode> {
+  MediaLibraryModeNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(_modeFrom(preferences));
+  }
 
-  final MangaPreferences _preferences;
+  MediaLibraryModeNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  static MediaLibraryMode _modeFrom(MangaPreferences preferences) =>
+      preferences.readMediaMode() == MediaLibraryMode.manga.name
+      ? MediaLibraryMode.manga
+      : MediaLibraryMode.anime;
+
+  @override
+  MediaLibraryMode build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(_modeFrom(preferences));
+  }
 
   void setMode(MediaLibraryMode mode) {
     if (state == mode) return;
@@ -1280,19 +1358,34 @@ class MediaLibraryModeNotifier extends StateNotifier<MediaLibraryMode> {
 }
 
 final mangaReaderModeProvider =
-    StateNotifierProvider<MangaReaderModeNotifier, ReadingMode>((ref) {
-      final preferences = ref.watch(mangaPreferencesProvider);
-      final stored = preferences.readReaderMode();
-      final initial =
-          ReadingMode.values.where((mode) => mode.name == stored).firstOrNull ??
-          ReadingMode.pagedRtl;
-      return MangaReaderModeNotifier(preferences, initial);
-    });
+    NotifierProvider<MangaReaderModeNotifier, ReadingMode>(
+      MangaReaderModeNotifier.fromProvider,
+    );
 
-class MangaReaderModeNotifier extends StateNotifier<ReadingMode> {
-  MangaReaderModeNotifier(this._preferences, super.initial);
+class MangaReaderModeNotifier extends StandaloneNotifier<ReadingMode> {
+  MangaReaderModeNotifier(MangaPreferences preferences, ReadingMode initial)
+    : _preferences = preferences {
+    initDetached(initial);
+  }
 
-  final MangaPreferences _preferences;
+  MangaReaderModeNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  static ReadingMode _initialFrom(MangaPreferences preferences) {
+    final stored = preferences.readReaderMode();
+    return ReadingMode.values
+            .where((mode) => mode.name == stored)
+            .firstOrNull ??
+        ReadingMode.pagedRtl;
+  }
+
+  @override
+  ReadingMode build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(_initialFrom(preferences));
+  }
 
   void setMode(ReadingMode mode) {
     if (state == mode) return;
@@ -1302,15 +1395,26 @@ class MangaReaderModeNotifier extends StateNotifier<ReadingMode> {
 }
 
 final mangaLibraryListProvider =
-    StateNotifierProvider<MangaLibraryListNotifier, bool>((ref) {
-      return MangaLibraryListNotifier(ref.watch(mangaPreferencesProvider));
-    });
+    NotifierProvider<MangaLibraryListNotifier, bool>(
+      MangaLibraryListNotifier.fromProvider,
+    );
 
-class MangaLibraryListNotifier extends StateNotifier<bool> {
-  MangaLibraryListNotifier(this._preferences)
-    : super(_preferences.readLibraryList());
+class MangaLibraryListNotifier extends StandaloneNotifier<bool> {
+  MangaLibraryListNotifier(MangaPreferences preferences)
+    : _preferences = preferences {
+    initDetached(preferences.readLibraryList());
+  }
 
-  final MangaPreferences _preferences;
+  MangaLibraryListNotifier.fromProvider();
+
+  late MangaPreferences _preferences;
+
+  @override
+  bool build() {
+    final preferences = ref.watch(mangaPreferencesProvider);
+    _preferences = preferences;
+    return attach(preferences.readLibraryList());
+  }
 
   void setList(bool list) {
     if (state == list) return;

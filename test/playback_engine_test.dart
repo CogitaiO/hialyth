@@ -282,7 +282,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            playerProvider.overrideWith((ref) => notifier),
+            playerProvider.overrideWith(() => notifier),
             sharedPrefsProvider.overrideWithValue(
               await SharedPreferences.getInstance(),
             ),
