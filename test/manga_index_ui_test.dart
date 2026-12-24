@@ -498,12 +498,23 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Ignored Title'), findsOneWidget);
+      final collapseToggle = find.byKey(
+        const ValueKey('manga-collapse-download-copies'),
+      );
+      expect(tester.widget<SwitchListTile>(collapseToggle).value, isTrue);
+      await tester.tap(collapseToggle);
+      await tester.pumpAndSettle();
+      expect(prefs.getBool('manga_collapse_download_copies'), isFalse);
+      expect(tester.widget<SwitchListTile>(collapseToggle).value, isFalse);
+      expect(prefs.getBool('manga_auto_merge'), isNull);
+
       final toggle = find.byKey(const ValueKey('manga-auto-merge'));
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(prefs.getBool('manga_auto_merge'), isTrue);
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(prefs.getBool('manga_collapse_download_copies'), isFalse);
 
       await tester.tap(
         find.byKey(const ValueKey('manga-restore-title:/library::Ignored')),
