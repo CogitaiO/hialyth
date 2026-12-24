@@ -1,7 +1,7 @@
 @Tags(['slow'])
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -227,7 +227,7 @@ void main() {
     tester,
   ) async {
     final container = await mount(tester, animes: _library());
-    container.read(selectedSidebarIndexProvider.notifier).state = 1;
+    container.read(selectedSidebarIndexProvider.notifier).select(1);
     container.read(libraryViewProvider.notifier).showList(true);
     container.read(libraryViewProvider.notifier).sortBy(LibrarySort.progress);
     await tester.pumpAndSettle();

@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1018,6 +1019,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get mangaSetCover => 'Set cover';
+
+  @override
+  String get mangaResetCover => 'Reset cover';
+
+  @override
+  String get mangaCoverPage => 'Page number';
+
+  @override
+  String get mangaCoverError => 'Could not load this cover';
+
+  @override
   String get mangaReaderImageError => 'Page failed to load';
 
   @override
@@ -1052,7 +1065,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMangaIndexingDescription =>
-      'Manga auto-merge duplicates and ignored titles';
+      'Manga duplicate handling and ignored titles';
+
+  @override
+  String get mangaCollapseDownloadCopiesTitle =>
+      'Collapse identical download copies';
+
+  @override
+  String get mangaCollapseDownloadCopiesDescription =>
+      'Show files such as Volume 1.cbz and Volume 1 (1).cbz together when all pages match. Separate from auto-merge; applies on the next scan. On by default.';
 
   @override
   String get mangaAutoMergeTitle => 'Auto-merge duplicate manga';

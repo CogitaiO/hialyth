@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Fades player controls while keeping fully transparent or hidden controls
 /// out of hit testing and semantics. Reversing the controller retargets from

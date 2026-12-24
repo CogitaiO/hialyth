@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -329,6 +330,31 @@ void main() {
       expect(backend.transport, ['seek 25', 'play']);
       expect(notifier.state.videoPath, two);
       expect(notifier.state.isPlaying, isTrue);
+    },
+  );
+
+  test(
+    'autoDispose provider cleanup disposes the migrated notifier exactly once',
+    () async {
+      final container = ProviderContainer(
+        overrides: [playerProvider.overrideWith(() => notifier)],
+      );
+      final sub = container.listen(playerProvider, (_, _) {});
+      await Future<void>.delayed(Duration.zero);
+      expect(notifier.mounted, isTrue);
+      expect(backend.disposed, isFalse);
+
+      sub.close();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(notifier.mounted, isFalse);
+      expect(presence.disposals, 1);
+      expect(backend.disposed, isTrue);
+
+      // A late manual disposal after provider cleanup is a no-op.
+      notifier.dispose();
+      expect(presence.disposals, 1);
+      container.dispose();
     },
   );
 }

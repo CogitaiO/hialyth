@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'manga_archive_types.dart';
+import 'manga_comic_info.dart';
 
 class MangaZipException implements Exception {
   const MangaZipException(this.message);
@@ -189,8 +190,13 @@ class MangaZipArchive {
 
   List<String> listImagePages() => sortedMangaImagePages(entries.keys);
 
+  String? get comicInfoEntryName => findComicInfoEntryName(entries.keys);
+
+  bool get hasComicInfo => comicInfoEntryName != null;
+
   List<MangaArchiveEntry> listImageEntries() {
     final result = <MangaArchiveEntry>[];
+    final hasComicInfo = this.hasComicInfo;
     for (final name in sortedMangaImagePages(entries.keys)) {
       final entry = entries[name];
       if (entry == null) continue;
@@ -199,13 +205,38 @@ class MangaZipArchive {
           name: name,
           size: entry.uncompressedSize,
           crc32: entry.crc32,
+          hasComicInfo: hasComicInfo,
         ),
       );
     }
     return result;
   }
 
-  Future<Uint8List> readEntry(String entryName) async {
+  /// Reads and parses `ComicInfo.xml` if present and within the size cap.
+  /// Oversized, encrypted, missing, corrupt, or malformed metadata yields
+  /// `null` (fail closed).
+  Future<MangaComicInfo?> readComicInfo() async {
+    final name = comicInfoEntryName;
+    if (name == null) return null;
+    final entry = entries[name];
+    if (entry == null) return null;
+    if ((entry.flags & 0x1) != 0 || (entry.flags & 0x40) != 0) return null;
+    if (entry.uncompressedSize > maxMangaComicInfoBytes ||
+        entry.compressedSize > maxMangaComicInfoBytes) {
+      return null;
+    }
+    final Uint8List bytes;
+    try {
+      bytes = await readEntry(name, maxBytes: maxMangaComicInfoBytes);
+    } on MangaZipException {
+      return null;
+    }
+    if (bytes.length > maxMangaComicInfoBytes) return null;
+    return parseMangaComicInfoBytes(bytes);
+  }
+
+  Future<Uint8List> readEntry(String entryName, {int? maxBytes}) async {
+    final limit = maxBytes ?? maxEntryBytes;
     final target = normalizeArchivePath(entryName);
     final entry = entries[target];
     if (entry == null) {
@@ -218,10 +249,7 @@ class MangaZipArchive {
         'Encrypted ZIP entries are not supported ("$entryName").',
       );
     }
-    if (entry.uncompressedSize > maxEntryBytes) {
-      throw MangaZipException('Archive entry "$entryName" is too large.');
-    }
-    if (entry.compressedSize > maxEntryBytes) {
+    if (entry.uncompressedSize > limit || entry.compressedSize > limit) {
       throw MangaZipException('Archive entry "$entryName" is too large.');
     }
     final length = await _random.length();
@@ -247,11 +275,15 @@ class MangaZipArchive {
         if (entry.compressedSize != entry.uncompressedSize) {
           throw MangaZipException('Corrupt ZIP entry "$entryName".');
         }
+        if (compressed.length > limit) {
+          throw MangaZipException('Archive entry "$entryName" is too large.');
+        }
         output = compressed;
       case 8:
         try {
-          final decoded = ZLibDecoder(raw: true).convert(compressed);
-          output = Uint8List.fromList(decoded);
+          output = _inflateRawBounded(compressed, limit, entryName);
+        } on MangaZipException {
+          rethrow;
         } catch (error) {
           throw MangaZipException(
             'Unable to extract "$entryName" from ZIP archive: $error',
@@ -276,6 +308,52 @@ class MangaZipArchive {
       b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24);
   static int _readU64(Uint8List b, int o) =>
       _readU32(b, o) + (_readU32(b, o + 4) * 0x100000000);
+}
+
+Uint8List _inflateRawBounded(
+  Uint8List compressed,
+  int limit,
+  String entryName,
+) {
+  final builder = BytesBuilder(copy: true);
+  var total = 0;
+  final sink = _BoundedByteConversionSink((chunk) {
+    total += chunk.length;
+    if (total > limit) {
+      throw MangaZipException('Archive entry "$entryName" is too large.');
+    }
+    builder.add(chunk);
+  });
+  final conversion = ZLibDecoder(raw: true).startChunkedConversion(sink);
+  const chunkSize = 64 * 1024;
+  for (var offset = 0; offset < compressed.length; offset += chunkSize) {
+    final end = offset + chunkSize < compressed.length
+        ? offset + chunkSize
+        : compressed.length;
+    conversion.add(Uint8List.sublistView(compressed, offset, end));
+  }
+  conversion.close();
+  return builder.takeBytes();
+}
+
+class _BoundedByteConversionSink extends ByteConversionSink {
+  _BoundedByteConversionSink(this._onData);
+
+  final void Function(List<int> chunk) _onData;
+
+  @override
+  void add(List<int> chunk) {
+    if (chunk.isNotEmpty) _onData(chunk);
+  }
+
+  @override
+  void addSlice(List<int> chunk, int start, int end, bool isLast) {
+    if (end > start) _onData(chunk.sublist(start, end));
+    if (isLast) close();
+  }
+
+  @override
+  void close() {}
 }
 
 abstract class _ZipRandomAccess {
