@@ -429,7 +429,7 @@ void main() {
     // deterministically after the snapshot.
     final hashStarted = Completer<void>();
     final releaseHash = Completer<void>();
-    const channel = MethodChannel('hialyth/manga_documents');
+    const channel = MethodChannel('hialyth/android_documents');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {

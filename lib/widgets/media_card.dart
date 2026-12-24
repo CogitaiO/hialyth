@@ -230,7 +230,6 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
                               cover: widget.anime.coverUrl,
                               title: widget.anime.title,
                               radius: 0,
-                              cacheWidth: 440,
                             ),
                             Positioned(
                               left: 0,
