@@ -120,7 +120,6 @@ class ContinueWatchingCard extends StatelessWidget {
                   cover: anime.coverUrl,
                   title: anime.title,
                   radius: 0,
-                  cacheWidth: 240,
                 ),
               ),
               Expanded(
@@ -260,7 +259,6 @@ class AnimeListTile extends StatelessWidget {
                     cover: anime.coverUrl,
                     title: anime.title,
                     radius: 10,
-                    cacheWidth: 140,
                   ),
                 ),
                 const SizedBox(width: 12),

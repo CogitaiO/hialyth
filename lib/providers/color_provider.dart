@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:palette_generator/palette_generator.dart';
 
+import '../core/artwork_source.dart';
 import '../domain/anime.dart';
 import 'repositories_provider.dart';
 
@@ -26,22 +25,14 @@ final animeColorProvider = FutureProvider.autoDispose
       final cached = target.ambientColorValue;
       if (cached != null) return cached == 0 ? null : Color(cached);
 
-      var disposed = false;
-      ref.onDispose(() => disposed = true);
-      final ImageProvider provider = cover.startsWith('http')
-          ? CachedNetworkImageProvider(cover)
-          : cover.startsWith('asset:')
-          ? AssetImage(cover.substring('asset:'.length))
-          : FileImage(File(cover));
-
       final int? argb;
       try {
-        argb = await _extractArtworkColor(provider);
+        argb = await _extractArtworkColor(ref, artworkSource(cover));
       } catch (_) {
         return null;
       }
 
-      if (!disposed) {
+      if (ref.mounted) {
         try {
           await ref
               .read(animeRepoProvider)
@@ -53,14 +44,14 @@ final animeColorProvider = FutureProvider.autoDispose
       return argb == null ? null : Color(argb);
     });
 
-Future<int?> _extractArtworkColor(ImageProvider image) async {
+Future<int?> _extractArtworkColor(Ref ref, ImageProvider image) async {
   final stream = ResizeImage(
     image,
     width: 48,
     height: 72,
     policy: ResizeImagePolicy.fit,
   ).resolve(ImageConfiguration.empty);
-  final ready = Completer<ImageInfo>();
+  final ready = Completer<ImageInfo?>();
   final listener = ImageStreamListener(
     (info, _) {
       if (ready.isCompleted) {
@@ -74,18 +65,24 @@ Future<int?> _extractArtworkColor(ImageProvider image) async {
     },
   );
   stream.addListener(listener);
-  final ImageInfo info;
+  // Release this consumer without cancelling a download shared with a poster.
+  ref.onDispose(() {
+    if (!ready.isCompleted) ready.complete(null);
+  });
+  final ImageInfo? info;
   try {
     info = await ready.future.timeout(const Duration(seconds: 15));
   } finally {
     stream.removeListener(listener);
   }
+  if (info == null) return null;
   final EncodedImage sample;
   try {
+    if (!ref.mounted) return null;
     final pixels = await info.image.toByteData(
       format: ImageByteFormat.rawStraightRgba,
     );
-    if (pixels == null) return null;
+    if (pixels == null || !ref.mounted) return null;
     sample = EncodedImage(
       pixels,
       width: info.image.width,
