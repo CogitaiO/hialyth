@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'manga_archive_types.dart';
 import 'manga_cbr_archive.dart';
 import 'manga_cbz_archive.dart';
+import 'manga_comic_info.dart';
 import 'manga_libarchive.dart';
 import 'manga_source.dart';
 
 export 'manga_archive_types.dart';
+export 'manga_comic_info.dart';
 
 /// Dispatches archive locations to a reader by extension. Unknown or damaged
 /// archives produce a readable [MangaArchiveException], never a crash.
@@ -112,6 +114,26 @@ class MangaArchiveRegistry {
     } catch (error) {
       throw MangaArchiveException(
         'Unable to read "$entryName" from archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
+    }
+  }
+
+  /// Reads optional `ComicInfo.xml` metadata. CBZ archives are supported;
+  /// other formats and archives without valid metadata return `null`.
+  Future<MangaComicInfo?> readComicInfo(
+    String archiveLocation, {
+    required String cacheKey,
+  }) async {
+    final reader = _requireReader(archiveLocation);
+    if (reader is! CbzMangaArchiveReader) return null;
+    try {
+      return await reader.readComicInfo(archiveLocation, cacheKey: cacheKey);
+    } on MangaArchiveException {
+      rethrow;
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read archive '
         '"${mangaLocationLeafName(archiveLocation)}": $error',
       );
     }

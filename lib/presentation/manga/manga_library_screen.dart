@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
@@ -26,6 +26,7 @@ class MangaLibraryScreen extends ConsumerWidget {
       final ok = await ref.read(mangaScanProvider.notifier).addFolder(path);
       if (!context.mounted) return;
       final scan = ref.read(mangaScanProvider);
+      if (!ok && scan.cancelled) return;
       final message = ok
           ? scan.warnings.isNotEmpty
                 ? context.l10n.mangaScanWarnings(scan.warnings.length)
@@ -384,23 +385,48 @@ class MangaLibraryScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            if (scan.running)
+            if (scan.running || scan.cancelling)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const LinearProgressIndicator(value: 0.4, minHeight: 2),
+                  const LinearProgressIndicator(minHeight: 2),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md,
                       AppSpacing.xs,
-                      AppSpacing.md,
+                      AppSpacing.xs,
                       AppSpacing.xs,
                     ),
-                    child: Text(
-                      scan.scanningRoot == null
-                          ? l10n.mangaScanning
-                          : '${l10n.mangaScanning} ${mangaDisplayName(scan.scanningRoot!)}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            scan.scanningRoot == null
+                                ? l10n.mangaScanning
+                                : '${l10n.mangaScanning} ${mangaDisplayName(scan.scanningRoot!)}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        if (scan.canCancel || scan.cancelling)
+                          TextButton(
+                            key: const ValueKey('manga-scan-cancel'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(64, 48),
+                            ),
+                            onPressed: scan.cancelling
+                                ? null
+                                : () => ref
+                                      .read(mangaScanProvider.notifier)
+                                      .cancel(),
+                            child: Text(
+                              MaterialLocalizations.of(
+                                context,
+                              ).cancelButtonLabel,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ],

@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../core/app_features.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
@@ -7,9 +8,11 @@ import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
 import 'library/phone_library_header.dart';
 import 'library/scan_status_banner.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
+
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
@@ -62,7 +65,7 @@ class LibraryScreen extends ConsumerWidget {
             return LibraryDrawerHost(
               drawer: compact ? const LibraryDrawer() : null,
               onDrawerChanged: (open) =>
-                  ref.read(libraryDrawerOpenProvider.notifier).state = open,
+                  ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
               // Keep the stock Back strip free, but make the pull-out target
               // comfortable instead of a 20 px guessing game.
               // A left-half pull opens the menu, not just a thin edge strip.
@@ -139,7 +142,7 @@ class LibraryNavigation extends ConsumerWidget {
     final colors = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final destinations = [
       (context.l10n.libraryAllTitles, AppIcons.all),
       (context.l10n.libraryWatching, AppIcons.watching),
@@ -232,19 +235,17 @@ class LibraryNavigation extends ConsumerWidget {
                                 trailing: expanded
                                     ? Text(
                                         '${counts[i]}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelMedium,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium,
                                       )
                                     : null,
                                 onTap: () {
                                   ref
-                                          .read(
-                                            selectedSidebarIndexProvider
-                                                .notifier,
-                                          )
-                                          .state =
-                                      i;
+                                      .read(
+                                        selectedSidebarIndexProvider.notifier,
+                                      )
+                                      .select(i);
                                   if (i == 5 &&
                                       ref.read(selectedCollectionProvider) ==
                                           null) {
@@ -256,8 +257,7 @@ class LibraryNavigation extends ConsumerWidget {
                                           .read(
                                             selectedCollectionProvider.notifier,
                                           )
-                                          .state = collections
-                                          .first;
+                                          .select(collections.first);
                                     }
                                   }
                                   _openLibrary(context);
@@ -284,9 +284,8 @@ class LibraryNavigation extends ConsumerWidget {
                               collection,
                           onTap: () {
                             ref
-                                    .read(selectedCollectionProvider.notifier)
-                                    .state =
-                                collection;
+                                .read(selectedCollectionProvider.notifier)
+                                .select(collection);
                             _openLibrary(context);
                           },
                         ),
@@ -481,9 +480,9 @@ class _TopBarState extends ConsumerState<_TopBar> {
                     tooltip:
                         selectedCollections ?? context.l10n.libraryCollections,
                     initialValue: selectedCollections,
-                    onSelected: (value) =>
-                        ref.read(selectedCollectionProvider.notifier).state =
-                            value,
+                    onSelected: (value) => ref
+                        .read(selectedCollectionProvider.notifier)
+                        .select(value),
                     itemBuilder: (_) => [
                       for (final name in allCollections)
                         PopupMenuItem(value: name, child: Text(name)),
@@ -698,20 +697,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                                 onSelected: (selected) {
                                   if (selected) {
                                     ref
-                                            .read(
-                                              selectedCollectionProvider
-                                                  .notifier,
-                                            )
-                                            .state =
-                                        collectionName;
+                                        .read(
+                                          selectedCollectionProvider.notifier,
+                                        )
+                                        .select(collectionName);
                                   } else {
                                     ref
-                                            .read(
-                                              selectedCollectionProvider
-                                                  .notifier,
-                                            )
-                                            .state =
-                                        null;
+                                        .read(
+                                          selectedCollectionProvider.notifier,
+                                        )
+                                        .select(null);
                                   }
                                 },
                               ),
@@ -924,17 +919,11 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                               onPressed: () {
                                 ref.read(librarySearchEditingProvider).clear();
                                 ref
-                                        .read(
-                                          selectedSidebarIndexProvider.notifier,
-                                        )
-                                        .state =
-                                    0;
+                                    .read(selectedSidebarIndexProvider.notifier)
+                                    .select(0);
                                 ref
-                                        .read(
-                                          selectedCollectionProvider.notifier,
-                                        )
-                                        .state =
-                                    null;
+                                    .read(selectedCollectionProvider.notifier)
+                                    .select(null);
                               },
                               child: Text(context.l10n.libraryResetFilters),
                             ),

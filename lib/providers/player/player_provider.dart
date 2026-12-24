@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+
 import '../../data/services/android_documents.dart';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../domain/anime.dart';
 import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';
@@ -21,38 +24,26 @@ import 'anime_track_preferences.dart';
 import '../../core/logger.dart';
 import '../library_provider.dart';
 import '../settings_provider.dart';
+import '../standalone_notifier.dart';
 import '../../data/services/discord_service.dart';
 
 final playerProvider =
-    StateNotifierProvider.autoDispose<PlayerNotifier, AppPlayerState>((ref) {
-      final repo = ref.watch(animeRepoProvider);
-      // SharedPreferences is stable, so watching it is safe.
-      final prefs = ref.watch(sharedPrefsProvider);
-      final notifier = PlayerNotifier(repo, prefs);
-      ref.listen(
-        settingsProvider.select(
-          (s) => (s.audioLanguage, s.subLanguage, s.discordRpcEnabled),
-        ),
-        (_, next) {
-          notifier.applyPreferences(
-            audioLanguage: next.$1,
-            subtitleLanguage: next.$2,
-            discordEnabled: next.$3,
-          );
-        },
-      );
-      return notifier;
-    });
+    NotifierProvider.autoDispose<PlayerNotifier, AppPlayerState>(
+      PlayerNotifier.fromProvider,
+    );
 
-class PlayerNotifier extends StateNotifier<AppPlayerState> {
-  final SharedPreferences _prefs;
-  final AnimeRepository _repository;
-  final PlaybackProgressTracker _progress;
-  final PlaybackBackend _engine;
-  late final PlayerLifecycle _lifecycle;
-  final DiscordService _discordService;
-  final ExternalMediaDiscovery _externalMedia;
+class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
+  late SharedPreferences _prefs;
+  late AnimeRepository _repository;
+  late PlaybackProgressTracker _progress;
+  late PlaybackBackend _engine;
+  late PlayerLifecycle _lifecycle;
+  late DiscordService _discordService;
+  late ExternalMediaDiscovery _externalMedia;
   late bool _rpcEnabled;
+  bool _initialized = false;
+  bool _disposed = false;
+  final bool _providerCreated;
   int _loadGeneration = 0;
   Future<void> _loadQueue = Future.value();
   Completer<void>? _durationWaitCancelled;
@@ -75,6 +66,9 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
 
   Player get player => _engine.player;
 
+  @override
+  bool get mounted => !_disposed && super.mounted;
+
   PlayerNotifier(
     AnimeRepository repository,
     SharedPreferences prefs, {
@@ -82,21 +76,47 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
     PlaybackBackend? engine,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
-  }) : _repository = repository,
-       _prefs = prefs,
-       _progress =
-           progress ??
-           PlaybackProgressTracker(PlaybackProgressService(repository)),
-       _engine = engine ?? PlaybackEngine(),
-       _discordService = discordService ?? DiscordService(),
-       _externalMedia = externalMedia ?? ExternalMediaDiscovery(),
-       super(
-         AppPlayerState(
-           tracks: PlayerTracksState(
-             volume: prefs.getDouble('player_volume') ?? 100.0,
-           ),
-         ),
-       ) {
+  }) : _providerCreated = false {
+    _configure(
+      repository,
+      prefs,
+      progress: progress,
+      engine: engine,
+      discordService: discordService,
+      externalMedia: externalMedia,
+    );
+    initDetached(_initialState(prefs));
+    _startPlayer();
+    _initialized = true;
+  }
+
+  PlayerNotifier.fromProvider() : _providerCreated = true;
+
+  AppPlayerState _initialState(SharedPreferences prefs) => AppPlayerState(
+    tracks: PlayerTracksState(
+      volume: prefs.getDouble('player_volume') ?? 100.0,
+    ),
+  );
+
+  void _configure(
+    AnimeRepository repository,
+    SharedPreferences prefs, {
+    PlaybackProgressTracker? progress,
+    PlaybackBackend? engine,
+    DiscordService? discordService,
+    ExternalMediaDiscovery? externalMedia,
+  }) {
+    _repository = repository;
+    _prefs = prefs;
+    _progress =
+        progress ??
+        PlaybackProgressTracker(PlaybackProgressService(repository));
+    _engine = engine ?? PlaybackEngine();
+    _discordService = discordService ?? DiscordService();
+    _externalMedia = externalMedia ?? ExternalMediaDiscovery();
+  }
+
+  void _startPlayer() {
     _lifecycle = PlayerLifecycle(
       positionStream: _engine.positionStream,
       durationStream: _engine.durationStream,
@@ -118,6 +138,55 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
       ),
     );
     _initPlayer();
+  }
+
+  @override
+  AppPlayerState build() {
+    if (_providerCreated) {
+      final repository = ref.watch(animeRepoProvider);
+      final prefs = ref.watch(sharedPrefsProvider);
+      if (!_initialized || _disposed) {
+        if (_initialized) _resetForRebuild();
+        _disposed = false;
+        _configure(repository, prefs);
+        initDetached(_initialState(prefs));
+        _startPlayer();
+        _initialized = true;
+      }
+      ref.listen(
+        settingsProvider.select(
+          (s) => (s.audioLanguage, s.subLanguage, s.discordRpcEnabled),
+        ),
+        (_, next) {
+          applyPreferences(
+            audioLanguage: next.$1,
+            subtitleLanguage: next.$2,
+            discordEnabled: next.$3,
+          );
+        },
+      );
+    }
+    ref.onDispose(_disposeFromProvider);
+    return attach(latestState);
+  }
+
+  void _resetForRebuild() {
+    _loadGeneration++;
+    _loadQueue = Future.value();
+    _durationWaitCancelled = null;
+    _volumeSaveTimer?.cancel();
+    _volumeSaveTimer = null;
+    _pendingVolume = null;
+    _audioRestored = false;
+    _subtitleRestored = false;
+    _acceptTrackEvents = false;
+    _mediaOpened = false;
+    _lastStateSeconds = -1;
+    _isAutoSkipping = false;
+    _activeUiInteractions = 0;
+    _wasFullScreen = false;
+    _wasMaximized = false;
+    _lastVolume = 100.0;
   }
 
   void _initPlayer() {
@@ -756,16 +825,29 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
     }
   }
 
-  @override
   void dispose() {
+    if (_disposed || !_initialized) return;
+    _disposed = true;
+    _cleanup();
+    markDetachedDisposed();
+  }
+
+  void _disposeFromProvider() {
+    if (_disposed || !_initialized) return;
+    _disposed = true;
+    _cleanup();
+  }
+
+  void _cleanup() {
     cancelPendingLoad();
     _saveVolume();
     _lifecycle.dispose();
     _discordService.dispose();
-    final finalSeconds = state.position.inSeconds;
-    final finalPath = state.videoPath;
-    final finalId = state.animeId;
-    final duration = state.duration.inSeconds;
+    final finalState = latestState;
+    final finalSeconds = finalState.position.inSeconds;
+    final finalPath = finalState.videoPath;
+    final finalId = finalState.animeId;
+    final duration = finalState.duration.inSeconds;
 
     if (finalId != null && finalPath != null && finalSeconds > 5) {
       if (duration > 0 && (duration - finalSeconds) < 5) {
@@ -784,16 +866,15 @@ class PlayerNotifier extends StateNotifier<AppPlayerState> {
       );
     }
 
-    if (state.isPiP) {
+    if (finalState.isPiP) {
       windowManager.setAlwaysOnTop(false);
       windowManager.setMinimumSize(const Size(840, 560));
       windowManager.setSize(_previousSize);
       windowManager.setPosition(_previousPosition);
     }
 
-    unawaited(_loadQueue.whenComplete(() => _engine.dispose()));
-
-    super.dispose();
+    final queue = _loadQueue;
+    unawaited(queue.whenComplete(() => _engine.dispose()));
   }
 
   void setPlaybackSpeed(double speed) {

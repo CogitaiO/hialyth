@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Motion tokens: durations and curves.
 /// Respects the `disableAnimations` accessibility setting — all visual

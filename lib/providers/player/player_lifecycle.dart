@@ -31,23 +31,16 @@ class PlayerLifecycleHandlers {
 /// class makes sure none of those resources outlive the player session.
 class PlayerLifecycle {
   PlayerLifecycle({
-    required Stream<Duration> positionStream,
-    required Stream<Duration> durationStream,
-    required Stream<bool> playingStream,
-    required Stream<double> volumeStream,
-    required Stream<Tracks> tracksStream,
-    required Stream<Track> trackStream,
-    required Stream<bool> completedStream,
-    required Stream<PlayerLog> logStream,
+    required this._positionStream,
+    required this._durationStream,
+    required this._playingStream,
+    required this._volumeStream,
+    required this._tracksStream,
+    required this._trackStream,
+    required this._completedStream,
+    required this._logStream,
     required this.handlers,
-  })  : _positionStream = positionStream,
-        _durationStream = durationStream,
-        _playingStream = playingStream,
-        _volumeStream = volumeStream,
-        _tracksStream = tracksStream,
-        _trackStream = trackStream,
-        _completedStream = completedStream,
-        _logStream = logStream;
+  });
 
   final Stream<Duration> _positionStream;
   final Stream<Duration> _durationStream;

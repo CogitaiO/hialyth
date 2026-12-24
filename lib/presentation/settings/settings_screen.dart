@@ -1,11 +1,19 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+
+// Temporary legacy Material wrapper for flutter_colorpicker inside a
+// material_ui AlertDialog until flutter_colorpicker adopts package:material_ui.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../widgets/escapable.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../providers/repositories_provider.dart';
+
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_palette.dart';
@@ -18,7 +26,9 @@ import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
+
 import 'package:talker_flutter/talker_flutter.dart';
+
 import 'manga_indexing_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -399,17 +409,23 @@ class _AppearanceSettings extends ConsumerWidget {
           style: TextStyle(color: tokens.textPrimary),
         ),
         content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: initialColor,
-            onColorChanged: (color) {
-              pickedColor.value = color;
-            },
-            colorPickerWidth: 300,
-            pickerAreaHeightPercent: 0.7,
-            enableAlpha: false,
-            displayThumbColor: true,
-            hexInputBar: true,
-            hexInputController: hexController,
+          // ignore: deprecated_member_use
+          child: MaterialUiCompatibilityBridge(
+            child: legacy.Material(
+              type: legacy.MaterialType.transparency,
+              child: ColorPicker(
+                pickerColor: initialColor,
+                onColorChanged: (color) {
+                  pickedColor.value = color;
+                },
+                colorPickerWidth: 300,
+                pickerAreaHeightPercent: 0.7,
+                enableAlpha: false,
+                displayThumbColor: true,
+                hexInputBar: true,
+                hexInputController: hexController,
+              ),
+            ),
           ),
         ),
         actions: [
@@ -848,7 +864,10 @@ class _AdvancedSettings extends ConsumerWidget {
               context,
               AppMotion.pageRoute(
                 context,
-                builder: (_) => TalkerScreen(talker: talker),
+                // ignore: deprecated_member_use
+                builder: (_) => MaterialUiCompatibilityBridge(
+                  child: TalkerScreen(talker: talker),
+                ),
               ),
             ),
           ),

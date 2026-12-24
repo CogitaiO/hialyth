@@ -10,11 +10,7 @@ typedef MangaChapterHasher = Future<String?> Function(MangaChapter chapter);
 /// algorithm, returns null on any read error, and never produces a fallback
 /// hash that could confirm a merge.
 class MangaContentHashService {
-  MangaContentHashService({
-    MangaSourceAccess? source,
-    MangaArchiveRegistry? archives,
-  }) : _source = source,
-       _archives = archives;
+  MangaContentHashService({this._source, this._archives});
 
   final MangaSourceAccess? _source;
   final MangaArchiveRegistry? _archives;

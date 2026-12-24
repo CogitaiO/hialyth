@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
@@ -25,7 +25,7 @@ class LibraryDrawer extends ConsumerWidget {
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final collections = ref.watch(allCollectionsProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
@@ -52,11 +52,12 @@ class LibraryDrawer extends ConsumerWidget {
     ];
 
     void select(int index) {
-      ref.read(selectedSidebarIndexProvider.notifier).state = index;
+      ref.read(selectedSidebarIndexProvider.notifier).select(index);
       if (index == 5 && ref.read(selectedCollectionProvider) == null) {
         if (collections.isNotEmpty) {
-          ref.read(selectedCollectionProvider.notifier).state =
-              collections.first;
+          ref
+              .read(selectedCollectionProvider.notifier)
+              .select(collections.first);
         }
       }
       LibraryDrawerHost.close(context);
@@ -118,9 +119,8 @@ class LibraryDrawer extends ConsumerWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
+                      tooltip: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
                       icon: const Icon(AppIcons.close, size: 20),
                       onPressed: () => LibraryDrawerHost.close(context),
                     ),
@@ -163,9 +163,8 @@ class LibraryDrawer extends ConsumerWidget {
                               collection,
                           onTap: () {
                             ref
-                                    .read(selectedCollectionProvider.notifier)
-                                    .state =
-                                collection;
+                                .read(selectedCollectionProvider.notifier)
+                                .select(collection);
                             LibraryDrawerHost.close(context);
                           },
                         ),
