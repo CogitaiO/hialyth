@@ -7,8 +7,10 @@ import '../repositories/manga_repository.dart';
 import 'manga_archive_reader.dart';
 import 'manga_content_hash.dart';
 import 'manga_cover_cache.dart';
+import 'manga_cover_selector.dart';
 import 'manga_documents.dart';
 import 'manga_duplicates.dart';
+import 'manga_filename_parser.dart';
 import 'manga_fingerprints.dart';
 import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
@@ -59,6 +61,7 @@ class MangaScanResult {
     this.failures = const [],
     this.hashMismatches = const {},
     this.decisionMigrations = const {},
+    this.readingDirections = const {},
   });
 
   final List<Manga> mangas;
@@ -66,6 +69,7 @@ class MangaScanResult {
   final List<MangaScanFailure> failures;
   final Set<String> hashMismatches;
   final Map<String, String> decisionMigrations;
+  final Map<String, String> readingDirections;
 
   Set<String> get failedLocations => {
     for (final failure in failures) failure.location,
@@ -155,6 +159,7 @@ class MangaScanner {
       _throwIfCancelled(isCancelled);
       final archives = MangaArchiveRegistry(source);
       final cache = _ScanChapterCache(cachedLibrary);
+      final directions = <String, String>{};
       final mangas = <Manga>[];
 
       final subfolders = _sorted(
@@ -168,7 +173,8 @@ class MangaScanner {
       if (volumeCollection) {
         // A folder such as `Vagabond` mixing archive volumes and extracted
         // volume folders is one series; each volume contributes its chapters.
-        final series = await _buildManga(
+        final series = await _buildMangas(
+          directions: directions,
           node: rootNode,
           rootPath: normalizedRoot,
           relativePath: '',
@@ -180,11 +186,12 @@ class MangaScanner {
           failures: failures,
           isCancelled: isCancelled,
         );
-        if (series != null) mangas.add(series);
+        mangas.addAll(series);
       } else {
         var hasSubfolderManga = false;
         for (final folder in subfolders) {
-          final manga = await _buildManga(
+          final titles = await _buildMangas(
+            directions: directions,
             node: folder,
             rootPath: normalizedRoot,
             relativePath: folder.relativePath,
@@ -197,15 +204,16 @@ class MangaScanner {
             isCancelled: isCancelled,
           );
           _throwIfCancelled(isCancelled);
-          if (manga != null) {
-            mangas.add(manga);
+          if (titles.isNotEmpty) {
+            mangas.addAll(titles);
             hasSubfolderManga = true;
           }
         }
 
         final hasRootLooseContent = _hasLooseRootContent(rootNode);
         if (!hasSubfolderManga || hasRootLooseContent) {
-          final rootManga = await _buildManga(
+          final rootTitles = await _buildMangas(
+            directions: directions,
             node: rootNode,
             rootPath: normalizedRoot,
             relativePath: '',
@@ -217,7 +225,7 @@ class MangaScanner {
             failures: failures,
             isCancelled: isCancelled,
           );
-          if (rootManga != null) mangas.add(rootManga);
+          mangas.addAll(rootTitles);
         }
       }
 
@@ -231,8 +239,19 @@ class MangaScanner {
         options,
         hashChapter: (chapter) async {
           _throwIfCancelled(isCancelled);
+          // A collapsed copy has no separate Isar chapter on the next scan.
+          // Only reuse its verified page hashes for the same stamped source.
+          final stamp = chapter.sourceStamp;
+          final copy =
+              chapter.isArchive &&
+              stamp != null &&
+              parseMangaFilename(_leafName(chapter.stableKey)).isDuplicateCopy;
+          if (copy && await _restoreCopyHashes(chapter)) {
+            return chapter.contentHash;
+          }
           final hash = await contentHasher.hashChapter(chapter);
           _throwIfCancelled(isCancelled);
+          if (copy && hash != null) await _rememberCopyHashes(chapter);
           return hash;
         },
       );
@@ -250,6 +269,7 @@ class MangaScanner {
         failures: failures,
         hashMismatches: resolution.newMismatches,
         decisionMigrations: resolution.decisionMigrations,
+        readingDirections: directions,
       );
     } on MangaScanCancelled {
       rethrow;
@@ -450,7 +470,8 @@ class MangaScanner {
     return false;
   }
 
-  Future<Manga?> _buildManga({
+  Future<List<Manga>> _buildMangas({
+    required Map<String, String> directions,
     required _Node node,
     required String rootPath,
     required String relativePath,
@@ -463,6 +484,12 @@ class MangaScanner {
     required bool Function()? isCancelled,
   }) async {
     final candidates = <_ChapterCandidate>[];
+    final names = <String, MangaFilename>{};
+    final comicInfo = <String, MangaComicInfo>{};
+    final generic = _genericFolder.hasMatch(node.name.trim());
+    final mixed = node.children.any(
+      (child) => child.isDirectory || isMangaArchiveName(child.name),
+    );
 
     final rootImages = _sorted(
       node.children
@@ -471,6 +498,8 @@ class MangaScanner {
                 !child.isDirectory &&
                 isMangaImageName(child.name) &&
                 !_isCoverName(child.name) &&
+                !(mixed && generic) &&
+                !(mixed && _unrelatedImage.hasMatch(child.name)) &&
                 !isIgnoredMangaPath(child.relativePath),
           )
           .toList(),
@@ -506,6 +535,7 @@ class MangaScanner {
       _throwIfCancelled(isCancelled);
       final location = archive.location;
       if (location == null) continue;
+      names[location] = parseMangaFilename(archive.name);
       final sourceStamp = mangaArchiveSourceStamp(
         size: archive.size,
         lastModified: archive.lastModified,
@@ -533,11 +563,25 @@ class MangaScanner {
           warnings.add('No images found in archive "${archive.name}"');
           continue;
         }
+        if (entries.first.hasComicInfo) {
+          MangaComicInfo? info;
+          try {
+            info = await archives.readComicInfo(
+              location,
+              cacheKey: mangaStableHash('archive:$location'),
+            );
+          } on MangaArchiveException {
+            warnings.add('Could not read ComicInfo.xml in "${archive.name}"');
+          }
+          _throwIfCancelled(isCancelled);
+          if (info != null) comicInfo[location] = info;
+        }
         _appendArchiveChapters(
           archive: archive,
           location: location,
           entries: entries,
-          sourceStamp: sourceStamp,
+          // A cached page list alone cannot reproduce embedded metadata.
+          sourceStamp: entries.first.hasComicInfo ? null : sourceStamp,
           candidates: candidates,
         );
       } on MangaScanCancelled {
@@ -576,6 +620,9 @@ class MangaScanner {
       );
       for (final folder in subfolders) {
         if (_isVolumeName(folder.name)) {
+          names[folder.location ?? folder.relativePath] = parseMangaFilename(
+            folder.name,
+          );
           _appendFolderVolumeChapters(folder: folder, candidates: candidates);
           continue;
         }
@@ -597,54 +644,189 @@ class MangaScanner {
       }
     }
 
-    if (candidates.isEmpty) return null;
-    candidates.sort((a, b) {
-      final byVolume = compareMangaNames(a.orderVolume, b.orderVolume);
-      if (byVolume != 0) return byVolume;
-      final byChapter = compareMangaNames(a.sortChapter, b.sortChapter);
-      if (byChapter != 0) return byChapter;
-      final byTitle = compareMangaNames(a.title, b.title);
-      return byTitle != 0 ? byTitle : compareMangaNames(a.source, b.source);
-    });
-
-    final title = node.name;
-    final sourceKey = sourceKeyFor(rootPath, relativePath);
-    final chapters = <MangaChapter>[];
+    if (candidates.isEmpty) return [];
+    final groups = <String, List<_ChapterCandidate>>{};
+    final seriesNames = <String, String>{};
     for (final candidate in candidates) {
-      final chapter = MangaChapter.from(
-        title: candidate.title,
-        source: candidate.source,
-        isArchive: candidate.isArchive,
-        stableKey: candidate.stableKey,
-        pages: candidate.pages,
-      );
-      chapter.sourceStamp = candidate.sourceStamp;
-      applyMangaChapterFingerprints(chapter);
-      if (candidate.cachedContentHash != null) {
-        chapter.contentHash = candidate.cachedContentHash!;
-      } else {
-        _applyCachedChapterContentHash(chapter, cache, candidate);
-      }
-      chapters.add(chapter);
+      final parsed = names[candidate.source];
+      final series =
+          comicInfo[candidate.source]?.series ??
+          (parsed?.confident == true ? parsed?.seriesTitle : null);
+      final key = series?.trim().toLowerCase() ?? '';
+      if (key.isNotEmpty) seriesNames.putIfAbsent(key, () => series!.trim());
+      groups.putIfAbsent(key, () => []).add(candidate);
     }
-    final manga = Manga()
-      ..sourceKey = sourceKey
-      ..title = title
-      ..rootPath = rootPath
-      ..relativePath = relativePath
-      ..folderPath = node.location
-      ..chapters = chapters;
+    // Keep bonus material in a dedicated series folder. In a download
+    // directory, unrecognized files must not inherit another series' name.
+    if (!generic && seriesNames.length == 1 && groups.containsKey('')) {
+      groups[seriesNames.keys.single]!.addAll(groups.remove('')!);
+    }
+    final result = <Manga>[];
+    final baseKey = sourceKeyFor(rootPath, relativePath);
+    for (final group in groups.entries) {
+      final series = seriesNames[group.key];
+      final splitKey = '$baseKey::series:${group.key}';
+      // Reserve the raw key for migration. Otherwise an unrecognized archive
+      // would claim the previous folder's progress before its series can.
+      final split = groups.length > 1 || cache.titles.containsKey(splitKey);
+      final title =
+          series != null &&
+              (generic ||
+                  split ||
+                  (group.value.length > 1 &&
+                      group.value.every(
+                        (c) => names[c.source]?.seriesTitle != null,
+                      )) ||
+                  group.value.any((c) => comicInfo[c.source]?.series != null))
+          ? series
+          : node.name;
+      final sourceKey = split ? splitKey : baseKey;
+      final candidates = group.value;
+      int? volume(_ChapterCandidate c) =>
+          comicInfo[c.source]?.volume ?? names[c.source]?.volumeNumber;
+      candidates.sort((a, b) {
+        final av = volume(a);
+        final bv = volume(b);
+        if (av == null && bv != null) return 1;
+        if (av != null && bv == null) return -1;
+        if (av != null && bv != null) {
+          final order = av.compareTo(bv);
+          if (order != 0) return order;
+          final aCopy = names[a.source]?.isDuplicateCopy ?? false;
+          final bCopy = names[b.source]?.isDuplicateCopy ?? false;
+          if (aCopy != bCopy) return aCopy ? 1 : -1;
+        }
+        final byVolume = compareMangaNames(a.orderVolume, b.orderVolume);
+        if (byVolume != 0) return byVolume;
+        final byChapter = compareMangaNames(a.sortChapter, b.sortChapter);
+        if (byChapter != 0) return byChapter;
+        final byTitle = compareMangaNames(a.title, b.title);
+        return byTitle != 0 ? byTitle : compareMangaNames(a.source, b.source);
+      });
 
-    await _cacheCover(
-      manga,
-      node: node,
-      source: source,
-      archives: archives,
-      warnings: warnings,
-      isCancelled: isCancelled,
-    );
-    _throwIfCancelled(isCancelled);
-    return manga;
+      final chapters = <MangaChapter>[];
+      for (final candidate in candidates) {
+        final parsed = names[candidate.source];
+        final info = comicInfo[candidate.source];
+        var label = candidate.title;
+        if (candidate.sortChapter.isEmpty) {
+          if (info?.title?.isNotEmpty == true) {
+            label = info!.title!;
+          } else if (info?.number != null) {
+            label = 'Ch. ${info!.number}';
+          } else if (info?.volume != null) {
+            label = 'Vol. ${info!.volume}';
+          } else if (parsed?.confident == true && parsed?.seriesTitle != null) {
+            label = parsed!.displayTitle;
+          }
+        }
+        final chapter = MangaChapter.from(
+          title: label,
+          source: candidate.source,
+          isArchive: candidate.isArchive,
+          stableKey: candidate.stableKey,
+          pages: candidate.pages,
+        );
+        chapter.sourceStamp = candidate.sourceStamp;
+        applyMangaChapterFingerprints(chapter);
+        if (candidate.cachedContentHash != null) {
+          chapter.contentHash = candidate.cachedContentHash!;
+        } else {
+          _applyCachedChapterContentHash(chapter, cache, candidate);
+        }
+        chapters.add(chapter);
+      }
+      final manga = Manga()
+        ..sourceKey = sourceKey
+        ..title = title
+        ..rootPath = rootPath
+        ..relativePath = relativePath
+        ..folderPath = node.location
+        ..chapters = chapters;
+
+      final metadataChapter = chapters
+          .where((chapter) => comicInfo.containsKey(chapter.source))
+          .firstOrNull;
+      if (metadataChapter != null) {
+        final metadata = comicInfo[metadataChapter.source]!;
+        final direction = metadata.readingDirection?.toLowerCase().replaceAll(
+          RegExp('[^a-z]'),
+          '',
+        );
+        if (direction == 'rtl' || direction == 'righttoleft') {
+          directions[sourceKey] = 'rtl';
+        }
+        if (direction == 'ltr' || direction == 'lefttoright') {
+          directions[sourceKey] = 'ltr';
+        }
+        manga
+          ..author = metadata.writer ?? ''
+          ..description = metadata.summary
+          ..genres = metadata.genres
+          ..metadataSource = 'ComicInfo'
+          ..externalId = metadataChapter.stableKey;
+      }
+      await _cacheCover(
+        manga,
+        previous: cache.titles[sourceKey],
+        frontCoverIndex: comicInfo[chapters.first.source]?.frontCoverIndex,
+        useFolderCover: groups.length == 1,
+        node: node,
+        source: source,
+        archives: archives,
+        warnings: warnings,
+        isCancelled: isCancelled,
+      );
+      _throwIfCancelled(isCancelled);
+      result.add(manga);
+    }
+    return result;
+  }
+
+  File _copyHashFile(MangaChapter chapter) => File(
+    '${_coverCache.directory.path}/${mangaStableHash(chapter.stableKey + chapter.source)}.copy',
+  );
+
+  String _copySignature(MangaChapter chapter) =>
+      '${chapter.sourceStamp}|${chapter.sizeSignature}|${chapter.fastHash}';
+
+  Future<bool> _restoreCopyHashes(MangaChapter chapter) async {
+    try {
+      final lines = await _copyHashFile(chapter).readAsLines();
+      if (lines.length != chapter.pages.length + 2 ||
+          lines.first != _copySignature(chapter)) {
+        return false;
+      }
+      final hashes = lines.skip(2).toList();
+      final digest = mangaStableHash(
+        'chapter:${hashes.length}:${hashes.join(',')}',
+      );
+      if (digest != lines[1]) return false;
+      for (var i = 0; i < hashes.length; i++) {
+        chapter.pages[i].contentHash = hashes[i];
+      }
+      chapter.contentHash = digest;
+      return true;
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  Future<void> _rememberCopyHashes(MangaChapter chapter) async {
+    try {
+      await _coverCache.directory.create(recursive: true);
+      await _copyHashFile(chapter).writeAsString(
+        [
+          _copySignature(chapter),
+          chapter.contentHash,
+          for (final page in chapter.pages) page.contentHash,
+        ].join('\n'),
+      );
+    } on FileSystemException {
+      // Cache writes are optional. The next scan will verify the copy again.
+    }
   }
 
   String? _folderStamp(Iterable<_Node> files) => mangaFolderSourceStamp([
@@ -910,9 +1092,19 @@ class MangaScanner {
     return groups;
   }
 
-  static bool _isVolumeName(String name) => RegExp(
-    r'^(?:volume|vol|том|tome|книга|book)(?:[\s._-]*\d.*)?$',
-  ).hasMatch(name.trim().toLowerCase());
+  static final _genericFolder = RegExp(
+    r'^(downloads?|exteragram|telegram(?: documents)?|загрузки|прочее)$',
+    caseSensitive: false,
+  );
+  static final _unrelatedImage = RegExp(
+    r'^(?:screenshot|screen[ _-]?shot|снимок экрана|скриншот|pxl_|img_\d{8}_)',
+    caseSensitive: false,
+  );
+  static bool _isVolumeName(String name) =>
+      RegExp(
+        r'^(?:volume|vol|tom|том|tome|книга|book)(?:[\s._-]*\d.*)?$',
+      ).hasMatch(name.trim().toLowerCase()) ||
+      parseMangaFilename(name).volumeNumber != null;
 
   static bool _isChapterDirectoryName(String name) => RegExp(
     r'^(?:chapter|ch|глава|гл|episode|ep)(?:[\s._-]*\d.*)?$',
@@ -920,6 +1112,9 @@ class MangaScanner {
 
   Future<void> _cacheCover(
     Manga manga, {
+    required Manga? previous,
+    required int? frontCoverIndex,
+    required bool useFolderCover,
     required _Node node,
     required MangaSourceAccess source,
     required MangaArchiveRegistry archives,
@@ -939,11 +1134,56 @@ class MangaScanner {
           .toList(),
     );
     _CoverSource? cover;
-    if (coverNodes.isNotEmpty && coverNodes.first.location != null) {
+    final chapter = manga.chapters.first;
+    if (frontCoverIndex != null &&
+        (frontCoverIndex < 0 || frontCoverIndex >= chapter.pages.length)) {
+      frontCoverIndex = null;
+    }
+    final sampled = <String, Uint8List>{};
+    if (useFolderCover &&
+        frontCoverIndex == null &&
+        coverNodes.isNotEmpty &&
+        coverNodes.first.location != null) {
       cover = _CoverSource.image(coverNodes.first.location!);
-    } else if (manga.chapters.isNotEmpty &&
-        manga.chapters.first.pages.isNotEmpty) {
-      final first = manga.chapters.first.pages.first;
+    } else if (chapter.pages.isNotEmpty) {
+      var index = 0;
+      if (chapter.isArchive) {
+        final old = previous?.chapters.firstOrNull;
+        if (chapter.sourceStamp != null &&
+            old?.sourceStamp == chapter.sourceStamp &&
+            old?.stableKey == chapter.stableKey &&
+            previous?.coverSourceKey?.startsWith(
+                  'archive:${chapter.source}#',
+                ) ==
+                true &&
+            previous?.coverCachePath != null &&
+            File(previous!.coverCachePath!).existsSync()) {
+          manga
+            ..coverCachePath = previous.coverCachePath
+            ..coverSourceKey = previous.coverSourceKey;
+          return;
+        }
+        try {
+          index = await selectMangaCoverPage(
+            chapter,
+            frontCoverIndex: frontCoverIndex,
+            read: (page) async {
+              _throwIfCancelled(isCancelled);
+              final entry = page.archiveEntry!;
+              return sampled[entry] ??= await archives.readEntry(
+                page.source,
+                entry,
+                cacheKey: mangaStableHash('archive:${page.source}'),
+              );
+            },
+          );
+        } on MangaScanCancelled {
+          rethrow;
+        } on MangaArchiveException {
+          // An unreadable sample must not prevent using the first page.
+        }
+      }
+      final first = chapter.pages[index];
       if (first.isArchiveEntry) {
         cover = _CoverSource.archive(first.source, first.archiveEntry!);
       } else {
@@ -954,8 +1194,10 @@ class MangaScanner {
 
     final coverSourceKey =
         '${cover.kind}:${cover.location}${cover.entry == null ? '' : '#${cover.entry}'}';
-    final cacheKey = 'cover|${manga.sourceKey}|$coverSourceKey';
-    if (_coverCache.has(cacheKey)) {
+    final cacheKey =
+        'cover|${manga.sourceKey}|$coverSourceKey|${chapter.sourceStamp ?? ''}';
+    if ((!cover.isArchive || chapter.sourceStamp != null) &&
+        _coverCache.has(cacheKey)) {
       manga
         ..coverCachePath = _coverCache.pathFor(cacheKey)
         ..coverSourceKey = coverSourceKey;
@@ -964,11 +1206,13 @@ class MangaScanner {
     try {
       final Uint8List bytes;
       if (cover.isArchive) {
-        bytes = await archives.readEntry(
-          cover.location,
-          cover.entry!,
-          cacheKey: mangaStableHash('archive:${cover.location}'),
-        );
+        bytes =
+            sampled[cover.entry] ??
+            await archives.readEntry(
+              cover.location,
+              cover.entry!,
+              cacheKey: mangaStableHash('archive:${cover.location}'),
+            );
       } else {
         bytes = await source.readBytes(
           cover.location,
@@ -1100,6 +1344,7 @@ Future<MangaScanResult> _scanLocalRootInIsolate(
 class _ScanChapterCache {
   _ScanChapterCache(List<Manga> mangas) {
     for (final manga in mangas) {
+      titles[manga.sourceKey] = manga;
       for (final chapter in manga.chapters) {
         if (chapter.isArchive && chapter.source.isNotEmpty) {
           _archiveChapters.putIfAbsent(chapter.source, () => []).add(chapter);
@@ -1111,6 +1356,7 @@ class _ScanChapterCache {
     }
   }
 
+  final Map<String, Manga> titles = {};
   final Map<String, List<MangaChapter>> _archiveChapters = {};
   final Map<String, List<MangaChapter>> _folderChapters = {};
 
