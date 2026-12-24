@@ -2,6 +2,10 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [Unreleased]
+
+- **Breaking:** Changed the Android `applicationId` and namespace (and Linux `APPLICATION_ID`) from `com.example.nekaido_pre` to `com.cogitaio.hialyth` (`com.cogitaio.hialyth.debug` for debug builds). Installs alongside `0.7.0-beta.2` and earlier as a separate app.
+
 ## [0.7.0-beta.2] - 2026-12-24
 
 - Fixed manga retry scan settling in automated tests.
