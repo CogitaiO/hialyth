@@ -69,3 +69,41 @@ The [M0 capture](modernization-m0.md) used a different, larger manifest and
 lacked first-frame and chapter latencies. Its temporary fixtures were no
 longer available. The proposed percentage thresholds remain unapproved;
 these observations cannot certify performance against M0.
+
+## Repeated comparison with the previous beta
+
+Reused the same isolated package, data and cached files. For each revision,
+force-stopped and launched the read-only verification path eight times, with
+no picker or seeding. Excluded the first run for warm-up. Timings below are
+medians and ranges in milliseconds over the remaining seven launches. The
+current revision ran first, followed by the beta sources. All launches
+verified persisted data, both archive types, a rendered frame and a seek.
+
+| Metric | `v0.7.0-beta.2` | `326e60f` |
+|---|---:|---:|
+| First scanner call per process | 108 (80–134) | 103 (62–129) |
+| Repeat with cached library | 22 (17–36) | 24 (18–44) |
+| Prepare chapter through first requested page bytes | 21 (19–30) | 19 (15–25) |
+| Player open to first rendered frame | 217 (201–255) | 223 (201–240) |
+
+The repeat scan increased by 2 ms (9.1%), above the proposed 5% threshold
+if applied to this comparison. The ranges overlap and the reference differs
+from M0. Track this on the original large manifest before drawing a conclusion.
+The measurements exclude widget rendering for the reader. Removed the test
+application and disposable device folder. Both source CBZ files matched the
+temporary copies byte-for-byte.
+
+## Packaging
+
+Built the standard ARM64 debug APK and three split release APKs (ARM64 before
+and after preparing `0.7.0+9`) using
+`tool/mem_run.sh flutter build apk --release --no-pub --split-per-abi` with
+a disposable signing key. On the `0.7.0+9` outputs, `aapt dump badging`
+confirmed `versionName='0.7.0'` and `versionCode` `1009`, `2009`, `4009` for
+`armeabi-v7a`, `arm64-v8a`, `x86_64`; `apksigner verify --print-certs`
+confirmed the temporary test certificate. `tool/android_release.py package`
+passed runtime-library checks (including ARM64-only `libarchive.so`) and
+wrote `SHA256SUMS`, verified with `sha256sum -c`. Only ARM64 ran on hardware;
+the disposable key file was removed after verification. Release CI signs
+with the project's persistent key and must be verified on the published
+assets.
