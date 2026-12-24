@@ -94,7 +94,7 @@ Hialyth активно развивается. Основная цель — And
 
 ## Сборка из исходников
 
-Нужны Flutter 3.47 или новее, Android SDK и Android-устройство с USB-отладкой либо эмулятор. Ограничение Dart указано в [`pubspec.yaml`](pubspec.yaml).
+Для сборки используйте ту же версию Flutter, что и в CI: она указана в [`.fvmrc`](.fvmrc). Также нужны Android SDK и Android-устройство с USB-отладкой либо эмулятор. Ограничения SDK указаны в [`pubspec.yaml`](pubspec.yaml).
 
 ```bash
 flutter pub get
