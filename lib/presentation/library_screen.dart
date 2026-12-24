@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../core/app_features.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
@@ -7,9 +8,11 @@ import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
 import 'library/phone_library_header.dart';
 import 'library/scan_status_banner.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
+
 import '../../providers/library_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
@@ -139,7 +142,7 @@ class LibraryNavigation extends ConsumerWidget {
     final colors = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final destinations = [
       (context.l10n.libraryAllTitles, AppIcons.all),
       (context.l10n.libraryWatching, AppIcons.watching),
@@ -232,9 +235,9 @@ class LibraryNavigation extends ConsumerWidget {
                                 trailing: expanded
                                     ? Text(
                                         '${counts[i]}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelMedium,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium,
                                       )
                                     : null,
                                 onTap: () {

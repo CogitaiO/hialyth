@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+
 import '../../data/services/android_documents.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../domain/anime.dart';
 import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';

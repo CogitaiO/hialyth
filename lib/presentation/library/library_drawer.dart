@@ -25,7 +25,7 @@ class LibraryDrawer extends ConsumerWidget {
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final collections = ref.watch(allCollectionsProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
@@ -118,9 +118,8 @@ class LibraryDrawer extends ConsumerWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
+                      tooltip: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
                       icon: const Icon(AppIcons.close, size: 20),
                       onPressed: () => LibraryDrawerHost.close(context),
                     ),

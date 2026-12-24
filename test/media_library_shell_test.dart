@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
+import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
+import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/domain/anime.dart';
+import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/library/media_library_shell.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
@@ -20,12 +25,34 @@ import 'manga_test_support.dart';
 
 class _UnusedAnimeRepository extends Fake implements AnimeRepository {}
 
+class _ControlledMangaScanner extends MangaScanner {
+  _ControlledMangaScanner(Directory coverDir)
+    : super(coverCache: MangaCoverCache(coverDir), background: false);
+
+  int scanCalls = 0;
+  Completer<MangaScanResult>? pending;
+  Completer<void>? started;
+
+  @override
+  Future<MangaScanResult> scan(
+    String root, {
+    MangaScanOptions? options,
+    List<Manga>? cachedLibrary,
+    bool Function()? isCancelled,
+  }) {
+    scanCalls++;
+    started?.complete();
+    return pending!.future;
+  }
+}
+
 Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   WidgetTester tester, {
   Map<String, Object> prefValues = const {},
   Size size = const Size(390, 800),
   double textScale = 1.0,
   bool disableAnimations = false,
+  MangaScanner? mangaScanner,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -36,13 +63,15 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const windowManager = MethodChannel('window_manager');
   messenger.setMockMethodCallHandler(windowManager, (call) async {
-    return ['isMaximized', 'isFullScreen', 'isAlwaysOnTop'].contains(call.method)
+    return [
+          'isMaximized',
+          'isFullScreen',
+          'isAlwaysOnTop',
+        ].contains(call.method)
         ? false
         : null;
   });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(windowManager, null),
-  );
+  addTearDown(() => messenger.setMockMethodCallHandler(windowManager, null));
 
   SharedPreferences.setMockInitialValues({
     'has_seen_vpn_warning': true,
@@ -61,6 +90,8 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
       ),
       mangaRepoProvider.overrideWithValue(repo),
       mangaCoverDirectoryProvider.overrideWithValue(coverDir),
+      if (mangaScanner != null)
+        mangaScannerProvider.overrideWithValue(mangaScanner),
       mangaFolderPickerProvider.overrideWithValue(() async => null),
     ],
   );
@@ -178,16 +209,10 @@ void main() {
   testWidgets('saved library_media_mode=manga opens the manga tab directly', (
     tester,
   ) async {
-    await _mountShell(
-      tester,
-      prefValues: {'library_media_mode': 'manga'},
-    );
+    await _mountShell(tester, prefValues: {'library_media_mode': 'manga'});
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
-    expect(
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
-      1,
-    );
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
   });
 
   for (final size in const [Size(320, 640), Size(390, 800), Size(800, 360)]) {
@@ -228,4 +253,131 @@ void main() {
     expect(find.byType(LibraryScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'hidden manga tab and pushed route keep scan active once and refresh when visible',
+    (tester) async {
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_shell_scan_',
+      );
+      addTearDown(() => coverDir.deleteSync(recursive: true));
+      final scanner = _ControlledMangaScanner(coverDir);
+      await _mountShell(
+        tester,
+        prefValues: {
+          'library_media_mode': 'manga',
+          'manga_folders': ['/library'],
+        },
+        mangaScanner: scanner,
+      );
+
+      Manga makeManga(String title) => Manga()
+        ..sourceKey = '/library::$title'
+        ..title = title
+        ..rootPath = '/library'
+        ..relativePath = title
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Ch 1',
+            source: '/library/$title/Ch 1',
+            stableKey: 'folder:$title/Ch 1',
+            pages: [MangaPage.image(source: '/library/$title/Ch 1/01.png')],
+          ),
+        ];
+
+      // 1. Start scan in Manga tab, switch to Anime, finish, and switch back.
+      scanner.started = Completer<void>();
+      scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await scanner.started!.future;
+      await tester.pump();
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      await tester.tap(find.text('Anime'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(LibraryScreen), findsOneWidget);
+
+      scanner.pending!.complete(
+        MangaScanResult(mangas: [makeManga('Hidden Scan Series')]),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      await tester.tap(find.text('Manga'));
+      await tester.pumpAndSettle();
+      expect(scanner.scanCalls, 1);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Hidden Scan Series'), findsOneWidget);
+
+      // 2. Start scan, push an opaque route, finish off-route, and pop back.
+      scanner.started = Completer<void>();
+      scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await scanner.started!.future;
+      await tester.pump();
+
+      final navContext = tester.element(find.byType(MangaLibraryScreen));
+      unawaited(
+        Navigator.of(navContext).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Reader Route')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reader Route'), findsOneWidget);
+
+      scanner.pending!.complete(
+        MangaScanResult(mangas: [makeManga('Route Scan Series')]),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      Navigator.of(tester.element(find.text('Reader Route'))).pop();
+      await tester.pumpAndSettle();
+      expect(scanner.scanCalls, 2);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Route Scan Series'), findsOneWidget);
+      expect(find.text('Hidden Scan Series'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'global retry opt-out surfaces library errors immediately without pending timers',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = MemoryMangaRepository();
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_shell_err_',
+      );
+      addTearDown(() => coverDir.deleteSync(recursive: true));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            sharedPrefsProvider.overrideWithValue(prefs),
+            libraryProvider.overrideWith(
+              (ref) => Stream<List<Anime>>.error(StateError('db broken')),
+            ),
+            scannerProvider.overrideWithValue(
+              FileDiscoveryService(_UnusedAnimeRepository()),
+            ),
+            mangaRepoProvider.overrideWithValue(repo),
+            mangaCoverDirectoryProvider.overrideWithValue(coverDir),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MediaLibraryShell(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.textContaining('db broken'), findsOneWidget);
+    },
+  );
 }
