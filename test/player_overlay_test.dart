@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -392,14 +393,17 @@ void main() {
       expect(backend.seeks, isEmpty);
       expect(find.text('00:20 / 01:40'), findsOneWidget);
 
-      // Opening track selector keeps neutral white styling despite green app accent.
+      // Opening the track selector resolves the app accent instead of white.
       await tester.tap(find.byKey(const ValueKey('mobile-player-subtitles')));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Tab).first);
       await tester.pumpAndSettle();
       final selectedText = tester.widget<Text>(find.text('English'));
-      expect(selectedText.style?.color, Colors.white);
-      expect(selectedText.style?.color, isNot(Colors.green));
+      final accent = Theme.of(tester.element(find.text('English')))
+          .colorScheme
+          .primary;
+      expect(selectedText.style?.color, accent);
+      expect(selectedText.style?.color, isNot(Colors.white));
       Navigator.of(tester.element(find.text('English'))).pop();
       await tester.pumpAndSettle();
     },

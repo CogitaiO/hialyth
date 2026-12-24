@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/presentation/player/widgets/playback_timeline.dart';
+import 'package:nekaido_pre/presentation/player/widgets/skip_interval_track_shape.dart';
+import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/player_tokens.dart';
 
 void main() {
-  testWidgets('mobile timeline stays neutral and seeks on release', (
+  testWidgets('mobile timeline uses accent, cue tokens and seeks on release', (
     tester,
   ) async {
     Duration? sought;
@@ -12,22 +15,28 @@ void main() {
       MaterialApp(
         theme: AppTheme.dark(accent: Colors.green),
         home: Scaffold(
-          body: PlaybackTimeline(
-            position: const Duration(seconds: 2),
-            duration: const Duration(seconds: 10),
-            playing: false,
-            mobileStyle: true,
-            onSeek: (value) => sought = value,
+          body: Builder(
+            builder: (context) => PlaybackTimeline(
+              position: const Duration(seconds: 2),
+              duration: const Duration(seconds: 10),
+              playing: false,
+              mobileStyle: true,
+              onSeek: (value) => sought = value,
+            ),
           ),
         ),
       ),
     );
     final finder = find.byType(Slider);
-    final theme = SliderTheme.of(tester.element(finder));
+    final element = tester.element(finder);
+    final theme = SliderTheme.of(element);
+    final accent = Theme.of(element).colorScheme.primary;
     expect(theme.trackHeight, 4);
-    expect(theme.activeTrackColor, Colors.white);
-    expect(theme.thumbColor, Colors.white);
-    expect((theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius, 6);
+    expect(theme.activeTrackColor, accent);
+    expect(theme.inactiveTrackColor, PlayerTokens.trackInactive);
+    expect(theme.thumbColor, PlayerTokens.ivory);
+    expect((theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius, 5);
+    expect(theme.overlayShape, isA<RoundSliderOverlayShape>());
     expect(tester.getSize(finder).height, 48);
     final slider = tester.widget<Slider>(finder);
     slider.onChangeStart!(7000);
@@ -38,6 +47,72 @@ void main() {
     expect(sought, const Duration(seconds: 7));
     expect(tester.widget<Slider>(finder).value, 7000);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('desktop timeline is 32px and reveals its ivory thumb on focus', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(accent: Colors.green),
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: PlaybackTimeline(
+              position: const Duration(seconds: 2),
+              duration: const Duration(seconds: 10),
+              playing: false,
+              onSeek: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final finder = find.byType(Slider);
+    final element = tester.element(finder);
+    expect(tester.getSize(finder).height, 32);
+    var theme = SliderTheme.of(element);
+    final accent = Theme.of(element).colorScheme.primary;
+    expect(theme.activeTrackColor, accent);
+    expect(theme.inactiveTrackColor, PlayerTokens.trackInactive);
+    expect(theme.thumbColor, PlayerTokens.ivory);
+    expect(theme.trackHeight, 2);
+    expect((theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius, 0);
+    expect(theme.thumbShape, isA<RoundSliderThumbShape>());
+
+    final slider = tester.widget<Slider>(finder);
+    slider.focusNode!.requestFocus();
+    await tester.pump();
+    theme = SliderTheme.of(element);
+    expect((theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius, 6);
+    expect(theme.trackHeight, 4);
+  });
+
+  testWidgets('skip intervals use a separate cue rail token', (tester) async {
+    final interval = SkipIntervalDb()
+      ..startTime = 2
+      ..endTime = 4;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(accent: Colors.amber),
+        home: Scaffold(
+          body: PlaybackTimeline(
+            position: const Duration(seconds: 1),
+            duration: const Duration(seconds: 10),
+            playing: false,
+            mobileStyle: true,
+            intervals: [interval],
+            onSeek: (_) {},
+          ),
+        ),
+      ),
+    );
+    final theme = SliderTheme.of(tester.element(find.byType(Slider)));
+    final shape = theme.trackShape! as SkipIntervalTrackShape;
+    expect(shape.skipColor, PlayerTokens.cue);
+    expect(shape.skipColor, isNot(theme.activeTrackColor));
+    expect(shape.intervals, [interval]);
+    expect(shape.durationInSeconds, 10);
   });
 
   testWidgets(

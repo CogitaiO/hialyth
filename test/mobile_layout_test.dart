@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,7 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'player_loading_test.dart' as player_fakes;
 
 class _UnusedRepository extends Fake implements AnimeRepository {}
@@ -122,15 +124,19 @@ void main() {
     tester,
   ) async {
     final backend = _PlayingBackend();
+    final prefs = await SharedPreferences.getInstance();
     final notifier = PlayerNotifier(
       player_fakes.Repository(),
-      await SharedPreferences.getInstance(),
+      prefs,
       engine: backend,
       discordService: player_fakes.Presence(),
     );
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [playerProvider.overrideWith(() => notifier)],
+        overrides: [
+          playerProvider.overrideWith(() => notifier),
+          sharedPrefsProvider.overrideWithValue(prefs),
+        ],
         child: MaterialApp(
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -197,21 +203,18 @@ void main() {
               sharedPrefsProvider.overrideWithValue(
                 await SharedPreferences.getInstance(),
               ),
-              animeDetailsProvider(
-                1,
-              ).overrideWith((ref) => Stream.value(anime)),
-              animeColorProvider(
-                animeColorTarget(anime),
-              ).overrideWith((ref) async => Colors.blue),
+              animeDetailsProvider(1)
+                  .overrideWith((ref) => Stream.value(anime)),
+              animeColorProvider(animeColorTarget(anime))
+                  .overrideWith((ref) async => Colors.blue),
             ],
             child: MaterialApp(
               theme: AppTheme.dark(accent: Colors.green),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(padding: insets, viewPadding: insets),
+                data: MediaQuery.of(context)
+                    .copyWith(padding: insets, viewPadding: insets),
                 child: child!,
               ),
               home: Builder(
@@ -284,9 +287,8 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(padding: const EdgeInsets.fromLTRB(24, 32, 16, 24)),
+              data: MediaQuery.of(context)
+                  .copyWith(padding: const EdgeInsets.fromLTRB(24, 32, 16, 24)),
               child: child!,
             ),
             home: const LibraryScreen(),
@@ -417,7 +419,10 @@ void main() {
         );
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [playerProvider.overrideWith(() => notifier)],
+            overrides: [
+              playerProvider.overrideWith(() => notifier),
+              sharedPrefsProvider.overrideWithValue(prefs),
+            ],
             child: MaterialApp(
               theme: AppTheme.dark(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -431,8 +436,7 @@ void main() {
               ),
               home: const Scaffold(
                 body: MobilePlayerOverlay(
-                  title:
-                      'A long anime title that should never displace the buttons',
+                  title: 'A long anime title that should never displace the buttons',
                 ),
               ),
             ),
@@ -484,11 +488,11 @@ void main() {
         await tester.tap(find.text('Speed'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
-          find.text('1.5x'),
+          find.text('1.5×'),
           60,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.tap(find.text('1.5x'));
+        await tester.tap(find.text('1.5×'));
         await tester.pumpAndSettle();
         expect(notifier.state.playbackSpeed, 1.5);
         notifier.toggleUi();
@@ -511,16 +515,20 @@ void main() {
         ..title = 'Playlist'
         ..episodePaths = paths;
       final backend = _OverlayBackend();
+      final prefs = await SharedPreferences.getInstance();
       final notifier = _PlaylistNotifier(
         repository,
-        await SharedPreferences.getInstance(),
+        prefs,
         engine: backend,
         discordService: player_fakes.Presence(),
       );
       notifier.seed(paths);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [playerProvider.overrideWith(() => notifier)],
+          overrides: [
+            playerProvider.overrideWith(() => notifier),
+            sharedPrefsProvider.overrideWithValue(prefs),
+          ],
           child: MaterialApp(
             theme: AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,

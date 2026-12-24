@@ -1,16 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'track_selector_dialog.dart';
 import '../../../../providers/player/player_provider.dart';
 import '../../../../domain/anime.dart';
 import 'playback_timeline.dart';
-import '../../../theme/app_typography.dart';
-import '../../../theme/app_icons.dart';
-import '../../../theme/app_theme.dart';
-import '../../../theme/app_theme_extension.dart';
-import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
-import '../../../widgets/animated_play_pause_icon.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme_extension.dart';
+import '../../../theme/app_typography.dart';
+import '../../../theme/player_tokens.dart';
+import '../../../widgets/play_pause_button.dart';
+import 'player_chrome_metrics.dart';
+import 'player_controls.dart';
 
 class PlayerProgressBar extends StatelessWidget {
   const PlayerProgressBar({
@@ -27,7 +30,7 @@ class PlayerProgressBar extends StatelessWidget {
     children: [
       RepaintBoundary(child: _PlayerTimeline(mobileStyle: mobileStyle)),
       if (!timelineOnly) ...[
-        const SizedBox(height: 4),
+        const SizedBox(height: PlayerChromeMetrics.desktopTimelineGap),
         const _TransportControls(),
       ],
     ],
@@ -43,10 +46,7 @@ class _TransportControls extends ConsumerWidget {
     try {
       await showDialog<void>(
         context: context,
-        builder: (context) => Theme(
-          data: AppTheme.dark(accent: Colors.white),
-          child: const TrackSelectorDialog(),
-        ),
+        builder: (_) => const TrackSelectorDialog(),
       );
     } finally {
       notifier.endUiInteraction();
@@ -67,185 +67,174 @@ class _TransportControls extends ConsumerWidget {
         return index >= 0 && index + 1 < s.playlist.length;
       }),
     );
+    final sidebarOpen = ref.watch(
+      playerProvider.select((s) => s.isSidebarOpen),
+    );
     final notifier = ref.read(playerProvider.notifier);
     final tokens = context.appTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+    final accent = Theme.of(context).colorScheme.primary;
+    final width = MediaQuery.sizeOf(context).width;
+    return SizedBox(
+      height: PlayerChromeMetrics.desktopControlRowHeight,
       child: Row(
         children: [
-          IconButton(
-            iconSize: 32,
+          PlayPauseButton(
+            playing: isPlaying,
             tooltip: context.l10n.playerPlayPause,
-            icon: AnimatedPlayPauseIcon(
-              playing: isPlaying,
-              color: tokens.textPrimary,
-            ),
-            onPressed: () => notifier.togglePlay(),
+            size: PlayerTokens.primaryDesktopSize,
+            iconSize: 24,
+            onPressed: notifier.togglePlay,
           ),
-          IconButton(
-            iconSize: 28,
-            icon: Icon(AppIcons.next, color: tokens.textPrimary),
+          PlayerControlButton(
+            icon: const Icon(AppIcons.next),
             tooltip: context.l10n.playerNextEpisode,
-            onPressed: hasNextEpisode ? () => notifier.playNext() : null,
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 28,
+            onPressed: hasNextEpisode ? notifier.playNext : null,
           ),
-          const SizedBox(width: AppSpacing.xs),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                iconSize: 24,
-                tooltip: context.l10n.playerMute,
-                icon: AnimatedSwitcher(
-                  duration: AppMotion.resolveDuration(
-                    context,
-                    const Duration(milliseconds: 150),
-                  ),
-                  transitionBuilder: (child, animation) =>
-                      FadeTransition(opacity: animation, child: child),
-                  child: Icon(
-                    volume == 0
-                        ? AppIcons.volumeOff
-                        : (volume < 50
-                              ? AppIcons.volumeDown
-                              : AppIcons.volumeUp),
-                    key: ValueKey(volume == 0 ? 0 : (volume < 50 ? 1 : 2)),
-                    color: tokens.textPrimary,
-                  ),
-                ),
-                onPressed: () => notifier.toggleMute(),
+          const SizedBox(width: 4),
+          PlayerControlButton(
+            tooltip: context.l10n.playerMute,
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 24,
+            icon: AnimatedSwitcher(
+              duration: AppMotion.resolveDuration(
+                context,
+                const Duration(milliseconds: 150),
               ),
-              if (MediaQuery.sizeOf(context).width >= 900)
-                SizedBox(
-                  width: 80,
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 2.0,
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 5.0,
-                      ),
-                      overlayShape: SliderComponentShape.noOverlay,
-                      activeTrackColor: tokens.textPrimary,
-                      inactiveTrackColor: tokens.borderStrong,
-                      thumbColor: tokens.textPrimary,
-                    ),
-                    child: Slider(
-                      value: volume,
-                      min: 0.0,
-                      max: 100.0,
-                      onChanged: (val) => notifier.setVolume(val),
-                    ),
-                  ),
-                ),
-            ],
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
+              child: Icon(
+                volume == 0
+                    ? AppIcons.volumeOff
+                    : (volume < 50 ? AppIcons.volumeDown : AppIcons.volumeUp),
+                key: ValueKey(volume == 0 ? 0 : (volume < 50 ? 1 : 2)),
+              ),
+            ),
+            onPressed: notifier.toggleMute,
           ),
-          const SizedBox(width: AppSpacing.md),
+          if (width >= 900)
+            SizedBox(
+              width: 92,
+              height: PlayerTokens.controlDesktopSize,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 2.0,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 5.0,
+                  ),
+                  overlayShape: SliderComponentShape.noOverlay,
+                  activeTrackColor: accent,
+                  inactiveTrackColor: PlayerTokens.trackInactive,
+                  thumbColor: PlayerTokens.ivory,
+                ),
+                child: Slider(
+                  value: volume,
+                  min: 0.0,
+                  max: 100.0,
+                  onChanged: (val) => notifier.setVolume(val),
+                ),
+              ),
+            ),
+          const SizedBox(width: AppSpacing.sm),
           const PlayerTimeLabel(),
           const Spacer(),
-          Theme(
-            data: Theme.of(context).copyWith(
-              popupMenuTheme: PopupMenuThemeData(
-                color: tokens.cardSurface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadii.lg),
-                ),
-              ),
-            ),
-            child: PopupMenuButton<double>(
-              tooltip: context.l10n.playerSpeed,
-              offset: const Offset(0, -250),
-              onOpened: notifier.beginUiInteraction,
-              onCanceled: notifier.endUiInteraction,
-              onSelected: (speed) {
-                notifier.setPlaybackSpeed(speed);
-                notifier.endUiInteraction();
-              },
-              itemBuilder: (context) =>
-                  [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((speed) {
-                    return PopupMenuItem<double>(
-                      value: speed,
-                      child: Row(
-                        children: [
-                          Icon(
-                            playbackSpeed == speed
-                                ? AppIcons.checkCircle
-                                : AppIcons.circleOutline,
-                            color: playbackSpeed == speed
-                                ? Theme.of(context).colorScheme.primary
-                                : tokens.textSubtle,
-                            size: 18,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            speed == 1.0
-                                ? context.l10n.playerSpeedNormal
-                                : "${speed}x",
-                            style: TextStyle(
-                              color: playbackSpeed == speed
-                                  ? Theme.of(context).colorScheme.primary
-                                  : tokens.textPrimary,
-                              fontWeight: playbackSpeed == speed
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ],
+          PopupMenuButton<double>(
+            tooltip: context.l10n.playerSpeed,
+            offset: const Offset(0, -250),
+            padding: EdgeInsets.zero,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            onOpened: notifier.beginUiInteraction,
+            onCanceled: notifier.endUiInteraction,
+            onSelected: (speed) {
+              notifier.setPlaybackSpeed(speed);
+              notifier.endUiInteraction();
+            },
+            itemBuilder: (context) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((
+              speed,
+            ) {
+              final selected = playbackSpeed == speed;
+              return PopupMenuItem<double>(
+                value: speed,
+                child: Row(
+                  children: [
+                    Icon(
+                      selected ? AppIcons.checkCircle : AppIcons.circleOutline,
+                      color: selected ? accent : tokens.textSubtle,
+                      size: 18,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      formatPlayerSpeed(speed),
+                      style: AppTypography.body.copyWith(
+                        color: selected ? accent : tokens.textPrimary,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                       ),
-                    );
-                  }).toList(),
-              child: Container(
-                margin: const EdgeInsets.only(right: AppSpacing.sm),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.s10,
-                  vertical: AppSpacing.s6,
+                    ),
+                  ],
                 ),
-                decoration: BoxDecoration(
-                  color: playbackSpeed != 1.0
-                      ? Theme.of(
-                          context,
-                        ).colorScheme.primary.withValues(alpha: 0.2)
-                      : tokens.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  border: Border.all(
-                    color: playbackSpeed != 1.0
-                        ? Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.5)
-                        : Colors.transparent,
+              );
+            }).toList(),
+            child: SizedBox(
+              height: PlayerChromeMetrics.desktopControlRowHeight,
+              child: Center(
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s10,
                   ),
-                ),
-                child: Text(
-                  "${playbackSpeed}x",
-                  style: TextStyle(
+                  decoration: BoxDecoration(
                     color: playbackSpeed != 1.0
-                        ? Theme.of(context).colorScheme.primary
-                        : tokens.textPrimary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                        ? accent.withValues(alpha: .16)
+                        : PlayerTokens.controlFill,
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    border: Border.all(
+                      color: playbackSpeed != 1.0
+                          ? accent.withValues(alpha: .60)
+                          : PlayerTokens.hairline,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    formatPlayerSpeed(playbackSpeed),
+                    style: AppTypography.monoSmall.copyWith(
+                      color: playbackSpeed != 1.0 ? accent : tokens.textPrimary,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          IconButton(
-            icon: Icon(AppIcons.subtitles, color: tokens.textPrimary),
+          PlayerControlButton(
+            icon: const Icon(AppIcons.subtitles),
             tooltip: context.l10n.playerDubsSubs,
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 24,
             onPressed: () => _openTrackSelector(context, ref),
           ),
-          IconButton(
-            icon: Icon(AppIcons.pip, color: tokens.textPrimary),
+          PlayerControlButton(
+            icon: const Icon(AppIcons.pip),
             tooltip: context.l10n.playerPictureInPicture,
-            onPressed: () => notifier.togglePiP(),
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 24,
+            onPressed: notifier.togglePiP,
           ),
-          IconButton(
-            icon: Icon(AppIcons.playlist, color: tokens.textPrimary),
+          PlayerControlButton(
+            icon: const Icon(AppIcons.playlist),
             tooltip: context.l10n.playerEpisodesNotes,
-            onPressed: () => notifier.toggleSideBar(),
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 24,
+            selected: sidebarOpen,
+            onPressed: notifier.toggleSideBar,
           ),
-          IconButton(
-            iconSize: 28,
+          PlayerControlButton(
+            icon: const Icon(AppIcons.fullscreen),
             tooltip: context.l10n.playerFullscreen,
-            icon: Icon(AppIcons.fullscreen, color: tokens.textPrimary),
-            onPressed: () => notifier.toggleFullscreen(),
+            size: PlayerTokens.controlDesktopSize,
+            iconSize: 24,
+            onPressed: notifier.toggleFullscreen,
           ),
         ],
       ),

@@ -11,6 +11,7 @@ import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
 import '../../../../widgets/glass_surface.dart';
+import 'player_chrome_metrics.dart';
 
 class PlayerSidebar extends ConsumerWidget {
   final FocusNode playerFocusNode;
@@ -28,9 +29,9 @@ class PlayerSidebar extends ConsumerWidget {
       top: 0,
       bottom: 0,
       right: 0,
-      width: MediaQuery.sizeOf(context).width < 360
-          ? MediaQuery.sizeOf(context).width
-          : 360,
+      width: PlayerChromeMetrics.sidebarWidthFor(
+        MediaQuery.sizeOf(context).width,
+      ),
       child: ExcludeFocus(
         excluding: !isOpen,
         child: ExcludeSemantics(
