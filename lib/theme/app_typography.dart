@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Typography tokens using Inter for UI and JetBrains Mono for timecodes.
 /// Fonts are bundled as variable fonts in assets/fonts/.

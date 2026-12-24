@@ -17,11 +17,10 @@ import 'manga_source.dart';
 /// updated so disk cache eviction never removes files used for reading.
 class MangaPageLoader {
   MangaPageLoader({
-    MangaRarNative? native,
+    this._native,
     this.maxBytes = 32 * 1024 * 1024,
     MangaDocuments? documents,
-  }) : _native = native,
-       _documents = documents ?? const MangaDocuments();
+  }) : _documents = documents ?? const MangaDocuments();
 
   final MangaRarNative? _native;
   final MangaDocuments _documents;
