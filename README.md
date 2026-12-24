@@ -94,7 +94,7 @@ See [ROADMAP.md](ROADMAP.md) for current work.
 
 ## Build from source
 
-Requirements: Flutter 3.47 or newer, the Android SDK, and an Android device with USB debugging or an emulator. The Dart constraint is in [`pubspec.yaml`](pubspec.yaml).
+Use the Flutter SDK pinned in [`.fvmrc`](.fvmrc) to match CI. You also need the Android SDK and an Android device with USB debugging or an emulator. SDK constraints are in [`pubspec.yaml`](pubspec.yaml).
 
 ```bash
 flutter pub get
