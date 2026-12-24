@@ -13,6 +13,7 @@ from android_release import (
     ABIS,
     package_apks,
     prepare_signing,
+    prepare_version,
     read_version,
     validate_build_number,
 )
@@ -89,6 +90,43 @@ class AndroidReleaseTests(unittest.TestCase):
 
         pubspec.write_text("version: 0.6.0+7\n")
         self.assertEqual(validate_build_number(pubspec, self.root), 7)
+
+    def test_promote_then_increment_stable_versions(self):
+        self._repository()
+        pubspec = self._release("0.7.0-beta.2+8", "v0.7.0-beta.2")
+        for bump, expected in [
+            ("stable", "0.7.0+9"),
+            ("patch", "0.7.1+10"),
+            ("patch", "0.7.2+11"),
+            ("minor", "0.8.0+12"),
+            ("major", "1.0.0+13"),
+        ]:
+            with self.subTest(bump=bump, expected=expected):
+                original = pubspec.read_text()
+                self.assertEqual(prepare_version(self.root, bump, dry_run=True), expected)
+                self.assertEqual(pubspec.read_text(), original)
+                self.assertEqual(prepare_version(self.root, bump), expected)
+                self.assertEqual(pubspec.read_text(), f"name: example\nversion: {expected}\n")
+                validate_build_number(pubspec, self.root)
+                self._release(expected, "v" + expected.split("+")[0])
+
+    def test_prepare_accounts_for_build_consumed_by_a_newer_tag(self):
+        self._repository()
+        pubspec = self._release("0.7.0-beta.2+8", "v0.7.0-beta.2")
+        pubspec.write_text("version: 0.7.0-beta.1+7\n")
+        self.assertEqual(prepare_version(self.root, "stable"), "0.7.0+9")
+
+    def test_stable_releases_cannot_move_backwards_or_repeat(self):
+        self._repository()
+        pubspec = self._release("0.7.1+10", "v0.7.1")
+        with self.assertRaisesRegex(ValueError, "Already stable"):
+            prepare_version(self.root, "stable")
+        pubspec.write_text("version: 0.7.0+11\n")
+        with self.assertRaisesRegex(ValueError, "v0.7.1"):
+            prepare_version(self.root, "patch")
+        with self.assertRaisesRegex(ValueError, "v0.7.1"):
+            validate_build_number(pubspec, self.root, "v0.7.0")
+        self.assertEqual(pubspec.read_text(), "version: 0.7.0+11\n")
 
     def test_current_tag_is_not_compared_with_itself(self):
         pubspec = self._repository()

@@ -70,7 +70,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 
 ## Download
 
-Get the latest signed Android beta (**0.7.0-beta.2**) from the [Releases page](https://github.com/CogitaiO/hialyth/releases/tag/v0.7.0-beta.2).
+Download the [latest stable Android release](https://github.com/CogitaiO/hialyth/releases/latest). Preview builds are listed separately under [all releases](https://github.com/CogitaiO/hialyth/releases).
 
 | ABI | Use it for |
 |---|---|
@@ -84,7 +84,7 @@ The release app uses `com.example.nekaido_pre`; debug builds use `com.example.ne
 
 ## Project status
 
-Hialyth is in active development. Android is the primary target; Windows and Linux sources remain in the tree, but active desktop development is paused. The latest Android beta is **0.7.0-beta.2**; **0.6.0** remains the latest recommended stable release. The desktop **0.1.0** release is historical.
+Hialyth is in active development. Android is the primary target; Windows and Linux sources remain in the tree, but active desktop development is paused. The desktop **0.1.0** release is historical.
 
 | Platform | Status |
 |---|---|
@@ -108,6 +108,19 @@ flutter build apk --debug
 ```
 
 The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Release builds require the project's persistent signing key; debug signing is not substituted for release signing.
+
+### Versioning
+
+Stable releases use `MAJOR.MINOR.PATCH`. From `0.7.0`, choose `patch` for a fix (`0.7.1`), `minor` for new features (`0.8.0`), or `major` for a breaking release (`1.0.0`). Use `stable` to promote an existing preview, e.g. `0.7.0-beta.2` → `0.7.0`.
+
+```bash
+git fetch --tags
+python3 tool/android_release.py prepare patch --dry-run
+python3 tool/android_release.py prepare patch
+python3 tool/android_release.py version
+```
+
+Run one increment per release. `prepare` updates only `pubspec.yaml`. The build number after `+` increases above both the current build and all local release tags. The command prints the matching tag (e.g. `v0.7.1`) without creating or pushing it.
 
 After changing `lib/domain/anime.dart`, regenerate the Isar model:
 

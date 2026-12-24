@@ -70,7 +70,7 @@ Hialyth — Flutter-приложение для организации и про
 
 ## Скачать
 
-Последняя подписанная Android-бета (**0.7.0-beta.2**) — на [странице релизов](https://github.com/CogitaiO/hialyth/releases/tag/v0.7.0-beta.2).
+Скачать [последнюю стабильную версию для Android](https://github.com/CogitaiO/hialyth/releases/latest). Тестовые сборки доступны в [общем списке релизов](https://github.com/CogitaiO/hialyth/releases).
 
 | ABI | Для чего |
 |---|---|
@@ -84,7 +84,7 @@ Release-приложение использует `com.example.nekaido_pre`, deb
 
 ## Состояние проекта
 
-Hialyth активно развивается. Основная цель — Android; исходники Windows и Linux остаются в репозитории, но активная desktop-разработка приостановлена. Последняя Android-бета — **0.7.0-beta.2**; **0.6.0** остаётся последним рекомендуемым стабильным релизом. Desktop-релиз **0.1.0** остаётся историческим.
+Hialyth активно развивается. Основная цель — Android; исходники Windows и Linux остаются в репозитории, но активная desktop-разработка приостановлена. Desktop-релиз **0.1.0** остаётся историческим.
 
 | Платформа | Статус |
 |---|---|
@@ -108,6 +108,19 @@ flutter build apk --debug
 ```
 
 Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`. Release-сборка требует постоянного ключа проекта; debug-подпись больше не используется вместо релизной.
+
+### Версии
+
+Для стабильных выпусков используем `MAJOR.MINOR.PATCH`. Если текущая версия `0.7.0`, выбирайте `patch` для исправлений (`0.7.1`), `minor` для новых функций (`0.8.0`) или `major` для несовместимых изменений (`1.0.0`). Команда `stable` убирает пометку тестовой версии: `0.7.0-beta.2` → `0.7.0`.
+
+```bash
+git fetch --tags
+python3 tool/android_release.py prepare patch --dry-run
+python3 tool/android_release.py prepare patch
+python3 tool/android_release.py version
+```
+
+Повышайте версию один раз на выпуск. `prepare` меняет только `pubspec.yaml`. Номер сборки после `+` будет больше текущего и всех номеров в локальных релизных тегах. Команда выводит имя тега (например, `v0.7.1`) без его создания и отправки на сервер.
 
 После изменения `lib/domain/anime.dart` пересоберите модель Isar:
 
