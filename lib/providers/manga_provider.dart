@@ -117,6 +117,28 @@ class MangaAutoMergeNotifier extends StateNotifier<bool> {
   Future<void> toggle() => setAutoMerge(!state);
 }
 
+final mangaCollapseDownloadCopiesProvider =
+    StateNotifierProvider<MangaCollapseDownloadCopiesNotifier, bool>((ref) {
+      return MangaCollapseDownloadCopiesNotifier(
+        ref.watch(mangaPreferencesProvider),
+      );
+    });
+
+class MangaCollapseDownloadCopiesNotifier extends StateNotifier<bool> {
+  MangaCollapseDownloadCopiesNotifier(this._preferences)
+    : super(_preferences.readCollapseDownloadCopies());
+
+  final MangaPreferences _preferences;
+
+  Future<void> setCollapseDownloadCopies(bool enabled) async {
+    if (state == enabled) return;
+    state = enabled;
+    await _preferences.writeCollapseDownloadCopies(enabled);
+  }
+
+  Future<void> toggle() => setCollapseDownloadCopies(!state);
+}
+
 final mangaIgnoredEntriesProvider =
     StateNotifierProvider<MangaIgnoredEntriesNotifier, List<MangaIgnoredEntry>>(
       (ref) {
@@ -442,10 +464,13 @@ class MangaScanController extends StateNotifier<MangaScanState> {
 
   MangaScanOptions _scanOptions() {
     final preferences = _preferences;
-    if (preferences == null) return const MangaScanOptions();
+    if (preferences == null) {
+      return const MangaScanOptions(collapseDownloadCopies: true);
+    }
     final entries = preferences.readIgnoredEntries();
     return MangaScanOptions(
       autoMerge: preferences.readAutoMerge(),
+      collapseDownloadCopies: preferences.readCollapseDownloadCopies(),
       ignoredTitleKeys: {
         for (final entry in entries)
           if (entry.isTitle) entry.key,
@@ -498,6 +523,14 @@ class MangaScanController extends StateNotifier<MangaScanState> {
   Future<void> _persistScanResultPolicy(MangaScanResult result) async {
     final preferences = _preferences;
     if (preferences == null || !_alive) return;
+    for (final manga in result.mangas) {
+      final key = manga.sourceKey;
+      final direction = result.readingDirections[key];
+      if (preferences.archiveDirection(key) != direction) {
+        await preferences.setArchiveDirection(key, direction);
+        if (!_alive) return;
+      }
+    }
     if (result.hashMismatches.isNotEmpty) {
       await _persistHashMismatches(preferences, result.hashMismatches);
       if (!_alive) return;

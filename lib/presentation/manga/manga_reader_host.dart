@@ -200,7 +200,11 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         page,
       );
       final chapter = manga.chapters[clamped.chapter];
-      final initialMode = ref.read(mangaReaderModeProvider);
+      final initialMode =
+          preferences.readReaderMode() == null &&
+              preferences.archiveDirection(manga.sourceKey) == 'ltr'
+          ? ReadingMode.pagedLtr
+          : ref.read(mangaReaderModeProvider);
       await _loader.beginChapter(chapter.pages);
       if (!mounted) {
         unawaited(_loader.dispose());
