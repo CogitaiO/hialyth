@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
@@ -7,7 +7,9 @@ import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:discord_rpc/discord_rpc.dart';
+
 import 'dart:io';
+
 import 'core/logger.dart';
 import 'core/frame_metrics.dart';
 import 'domain/anime.dart';
@@ -84,9 +86,11 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       AnimeSchema,
     ], directory: databaseDirectory.path);
     final repository = AnimeRepository(isar);
-    final mangaIsar = await Isar.open([
-      MangaSchema,
-    ], name: 'manga', directory: databaseDirectory.path);
+    final mangaIsar = await Isar.open(
+      [MangaSchema],
+      name: 'manga',
+      directory: databaseDirectory.path,
+    );
     final mangaRepository = MangaRepository(mangaIsar);
     final mangaCoverDirectory = Directory(
       '${databaseDirectory.path}${Platform.pathSeparator}manga_covers',
@@ -151,7 +155,10 @@ class MyApp extends ConsumerWidget {
         ),
         child: HeroMode(
           enabled: !(settings.reduceMotion || AppMotion.isReduced(context)),
-          child: child!,
+          // Temporary bridge for unmigrated packages (flutter_colorpicker,
+          // talker_flutter, media_kit_video) until they adopt package:material_ui.
+          // ignore: deprecated_member_use
+          child: MaterialUiCompatibilityBridge(child: child!),
         ),
       ),
       home: MediaLibraryShell(showcaseMode: showcaseMode),

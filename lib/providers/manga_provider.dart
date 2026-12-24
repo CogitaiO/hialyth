@@ -386,19 +386,13 @@ class _RootScanOutcome {
 
 class MangaScanController extends StateNotifier<MangaScanState> {
   MangaScanController({
-    required MangaRepository repository,
-    required MangaScanner scanner,
-    required MangaFoldersNotifier folders,
-    MangaPreferences? preferences,
-    Directory? coverDirectory,
-    void Function()? onPolicyChanged,
-  }) : _repository = repository,
-       _scanner = scanner,
-       _folders = folders,
-       _preferences = preferences,
-       _coverDirectory = coverDirectory,
-       _onPolicyChanged = onPolicyChanged,
-       super(const MangaScanState());
+    required this._repository,
+    required this._scanner,
+    required this._folders,
+    this._preferences,
+    this._coverDirectory,
+    this._onPolicyChanged,
+  }) : super(const MangaScanState());
 
   static final Expando<_MangaOperationCoordinator> _coordinators =
       Expando<_MangaOperationCoordinator>('mangaScanCoordinator');
