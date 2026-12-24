@@ -48,8 +48,8 @@ dependencies:
   talker_flutter: ^5.4.1
   cached_network_image: ^3.4.1
   palette_generator: ^0.3.3+7
-  file_picker: ^13.3.2
-  android_file_picker: ^2.1.4
+  file_picker: ^13.6.3
+  android_file_picker: ^2.4.1
   window_manager: ^0.5.1
   shared_preferences: ^2.5.6
   http: ^1.7.0

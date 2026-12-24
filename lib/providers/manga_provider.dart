@@ -7,6 +7,7 @@ import '../core/logger.dart';
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_content_hash.dart';
 import '../data/services/manga_cover_cache.dart';
+import '../data/services/library_folder_picker.dart';
 import '../data/services/manga_documents.dart';
 import '../data/services/manga_duplicates.dart';
 import '../data/services/manga_fingerprints.dart';
@@ -51,7 +52,7 @@ final mangaByIdProvider = StreamProvider.family<Manga?, int>((ref, id) {
 typedef MangaFolderPicker = Future<String?> Function();
 
 final mangaFolderPickerProvider = Provider<MangaFolderPicker>((ref) {
-  return MangaDocuments.pickMangaFolder;
+  return pickLibraryFolder;
 });
 
 final mangaFoldersProvider =
