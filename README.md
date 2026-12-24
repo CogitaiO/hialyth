@@ -70,7 +70,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 
 ## Download
 
-Get the latest recommended signed Android build (**0.6.0**) from the [Releases page](https://github.com/CogitaiO/hialyth/releases/latest).
+Get the latest signed Android beta (**0.7.0-beta.1**) from the [Releases page](https://github.com/CogitaiO/hialyth/releases/tag/v0.7.0-beta.1).
 
 | ABI | Use it for |
 |---|---|
@@ -82,7 +82,7 @@ The release app uses `com.example.nekaido_pre`; debug builds use `com.example.ne
 
 ## Project status
 
-Hialyth is in active development. Android is the primary target; Windows and Linux sources remain in the tree, but active desktop development is paused. The latest recommended Android release is **0.6.0**; the desktop **0.1.0** release is historical.
+Hialyth is in active development. Android is the primary target; Windows and Linux sources remain in the tree, but active desktop development is paused. The latest Android beta is **0.7.0-beta.1**; **0.6.0** remains the latest recommended stable release. The desktop **0.1.0** release is historical.
 
 | Platform | Status |
 |---|---|
