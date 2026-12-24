@@ -13,13 +13,17 @@ import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
+import 'package:nekaido_pre/main.dart' show MyApp, StartupErrorApp;
 import 'package:nekaido_pre/presentation/library/media_library_shell.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/manga/manga_library_screen.dart';
+import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
+import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:talker_flutter/talker_flutter.dart' show TalkerScreen;
 
 import 'manga_test_support.dart';
 
@@ -53,6 +57,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   double textScale = 1.0,
   bool disableAnimations = false,
   MangaScanner? mangaScanner,
+  Widget? root,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -97,23 +102,22 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   );
   addTearDown(container.dispose);
 
-  Widget app() => UncontrolledProviderScope(
-    container: container,
-    child: MaterialApp(
-      theme: AppTheme.dark(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-          disableAnimations: disableAnimations,
-        ),
-        child: child!,
+  Widget app() => MaterialApp(
+    theme: AppTheme.dark(),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+        disableAnimations: disableAnimations,
       ),
-      home: const MediaLibraryShell(),
+      child: child!,
     ),
+    home: const MediaLibraryShell(),
   );
-  await tester.pumpWidget(app());
+  await tester.pumpWidget(
+    UncontrolledProviderScope(container: container, child: root ?? app()),
+  );
   await tester.pumpAndSettle();
   return (container: container, prefs: prefs);
 }
@@ -131,6 +135,62 @@ void main() {
         font,
       )..addFont(rootBundle.load('assets/fonts/$font-Variable.ttf'))).load();
     }
+  });
+
+  testWidgets('startup failure stays readable and retryable in landscape', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var retries = 0;
+    await tester.pumpWidget(StartupErrorApp(onRetry: () => retries++));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Unable to start the application'), findsOneWidget);
+    final retry = find.text('Try again');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    expect(retries, 1);
+  });
+
+  testWidgets('app localizes settings, color dialog and logs survive Back', (
+    tester,
+  ) async {
+    await _mountShell(tester, root: const MyApp());
+    final context = tester.element(find.byType(LibraryScreen));
+    final strings = AppLocalizations.of(context);
+    expect(strings.appTitle, 'Hialyth');
+    expect(Theme.of(context).brightness, Brightness.dark);
+    unawaited(
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+    );
+    await tester.pumpAndSettle();
+    final picker = find.byIcon(AppIcons.colorPicker);
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.settingsCustomColor), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    final advanced = find.text(strings.settingsAdvanced);
+    await tester.ensureVisible(advanced);
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    final logs = find.text(strings.settingsViewLogs);
+    await tester.ensureVisible(logs);
+    await tester.tap(logs);
+    await tester.pumpAndSettle();
+    expect(find.byType(TalkerScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(logs, findsOneWidget);
   });
 
   testWidgets(

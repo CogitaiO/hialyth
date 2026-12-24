@@ -123,7 +123,7 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
   } catch (e, st) {
     talker.handle(e, st, 'Critical startup error');
     runApp(
-      _StartupErrorApp(onRetry: () => runHialyth(showcaseMode: showcaseMode)),
+      StartupErrorApp(onRetry: () => runHialyth(showcaseMode: showcaseMode)),
     );
   }
 }
@@ -193,8 +193,8 @@ ThemeData _legacyTheme(Color accentColor) {
   );
 }
 
-class _StartupErrorApp extends StatelessWidget {
-  const _StartupErrorApp({required this.onRetry});
+class StartupErrorApp extends StatelessWidget {
+  const StartupErrorApp({super.key, required this.onRetry});
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -203,27 +203,29 @@ class _StartupErrorApp extends StatelessWidget {
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     home: Builder(
       builder: (context) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  AppLocalizations.of(context).startupFailed,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  AppLocalizations.of(context).startupFailedBody,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: onRetry,
-                  child: Text(AppLocalizations.of(context).commonRetry),
-                ),
-              ],
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    AppLocalizations.of(context).startupFailed,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    AppLocalizations.of(context).startupFailedBody,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: onRetry,
+                    child: Text(AppLocalizations.of(context).commonRetry),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
