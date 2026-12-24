@@ -2,6 +2,18 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [Unreleased]
+
+- **Breaking:** Changed the Android `applicationId` and namespace (and Linux `APPLICATION_ID`) from `com.example.nekaido_pre` to `com.cogitaio.hialyth` (`com.cogitaio.hialyth.debug` for debug builds). Installs alongside `0.7.0` and earlier as a separate app.
+
+## [0.7.0] - 2026-12-24
+
+- Completed the modernization pass on Flutter 3.50.4 / Dart 3.14 / AGP 9.1.1, Riverpod 3 `Notifier`, and `material_ui` with compatibility wrappers for unmigrated packages.
+- Hardened the startup error screen across landscape and large text scales.
+- Added viewport/DPR-sized cover decoding and upgraded `cached_network_image` to 4.1.2.
+- Unified Android SAF access through `hialyth/android_documents`, preserving persisted grants and saving manga reading progress; RAR support requires the `arm64-v8a` build.
+- Introduced stable `MAJOR.MINOR.PATCH` releases and build-number automation in `tool/android_release.py`.
+
 ## [0.7.0-beta.2] - 2026-12-24
 
 - Fixed manga retry scan settling in automated tests.
