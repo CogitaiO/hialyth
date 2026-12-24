@@ -30,9 +30,8 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<bool> _confirmRemoveTitle() async {
@@ -240,7 +239,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
               );
             }
             final library =
-                ref.watch(mangaLibraryProvider).valueOrNull ?? const <Manga>[];
+                ref.watch(mangaLibraryProvider).value ?? const <Manga>[];
             final duplicates = _linkedDuplicates(manga, library);
             return Column(
               children: [
@@ -518,9 +517,8 @@ class _DetailsHeader extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(
             meta.join(' · '),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: tokens.textSecondary),
           ),
         ],
         const SizedBox(height: AppSpacing.xs),
@@ -656,9 +654,8 @@ class _MetadataSummary extends StatelessWidget {
     if (!manga.hasMetadata) {
       return Text(
         l10n.mangaDetailsMetadataNone,
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: tokens.textMuted),
       );
     }
     final updated = manga.metadataUpdatedAt;
@@ -675,9 +672,8 @@ class _MetadataSummary extends StatelessWidget {
             manga.metadataSource ?? 'shikimori',
             date.isEmpty ? '—' : date,
           ),
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: tokens.textSecondary),
         ),
       ],
     );
@@ -718,9 +714,8 @@ class _DuplicateTile extends StatelessWidget {
                       : manga.relativePath,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: tokens.textMuted),
                 ),
               ],
             ),
@@ -841,9 +836,8 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
       setState(() => _error = l10n.mangaCoverError);
       return;
     }
-    Navigator.of(
-      context,
-    ).pop(_MangaCoverSelection(chapter: _chapterIndex, page: page - 1));
+    Navigator.of(context)
+        .pop(_MangaCoverSelection(chapter: _chapterIndex, page: page - 1));
   }
 
   @override

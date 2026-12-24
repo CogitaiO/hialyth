@@ -1,7 +1,11 @@
 import '../../../../data/services/android_documents.dart';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../../widgets/animated_state_icon.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../domain/anime.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/repositories_provider.dart';
@@ -54,7 +58,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     if (_checkingEpisode || route == null || !route.isCurrent) return null;
 
     final animeId = widget.anime.id;
-    final details = ref.read(animeDetailsProvider(animeId)).valueOrNull;
+    final details = ref.read(animeDetailsProvider(animeId)).value;
     if (details?.episodePaths.contains(path) != true) return null;
 
     setState(() {
@@ -89,8 +93,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     final anime = widget.anime;
     ref.listen(animeDetailsProvider(anime.id), (_, next) {
       final path = _openingPath;
-      if (path != null &&
-          next.valueOrNull?.episodePaths.contains(path) != true) {
+      if (path != null && next.value?.episodePaths.contains(path) != true) {
         setState(() {
           _openingPath = null;
         });
@@ -240,9 +243,8 @@ class _DetailFact extends StatelessWidget {
       Icon(icon, size: 16, color: context.appTheme.textMuted),
       const SizedBox(width: AppSpacing.xs),
       DefaultTextStyle(
-        style: Theme.of(
-          context,
-        ).textTheme.labelLarge!.copyWith(color: context.appTheme.textSecondary),
+        style: Theme.of(context).textTheme.labelLarge!
+            .copyWith(color: context.appTheme.textSecondary),
         child: label,
       ),
     ],

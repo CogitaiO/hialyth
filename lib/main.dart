@@ -110,6 +110,7 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
 
     runApp(
       ProviderScope(
+        retry: (_, _) => null,
         overrides: [
           animeRepoProvider.overrideWithValue(repository),
           mangaRepoProvider.overrideWithValue(mangaRepository),
