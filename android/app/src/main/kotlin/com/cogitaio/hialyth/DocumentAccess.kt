@@ -1,4 +1,4 @@
-package com.example.nekaido_pre
+package com.cogitaio.hialyth
 
 import android.content.Context
 import android.content.Intent
