@@ -198,7 +198,7 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('hialyth/manga_documents'),
+          const MethodChannel('hialyth/android_documents'),
           (call) async => null,
         );
   });
@@ -206,7 +206,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('hialyth/manga_documents'),
+          const MethodChannel('hialyth/android_documents'),
           null,
         );
   });

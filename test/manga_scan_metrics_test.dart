@@ -96,7 +96,7 @@ void main() {
   });
 
   test('Android materialize await is measured inside listPages', () async {
-    const channel = MethodChannel('hialyth/manga_documents');
+    const channel = MethodChannel('hialyth/android_documents');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'materialize') {
