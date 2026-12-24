@@ -30,6 +30,9 @@ class MangaIndexingScreen extends ConsumerWidget {
     final tokens = context.appTheme;
     final l10n = context.l10n;
     final autoMerge = ref.watch(mangaAutoMergeProvider);
+    final collapseDownloadCopies = ref.watch(
+      mangaCollapseDownloadCopiesProvider,
+    );
     final ignored = ref.watch(mangaIgnoredEntriesProvider);
     return Scaffold(
       backgroundColor: tokens.pageSurface,
@@ -63,6 +66,28 @@ class MangaIndexingScreen extends ConsumerWidget {
               child: ListView(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 children: [
+                  Material(
+                    color: tokens.cardSurface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      side: BorderSide(color: tokens.borderSubtle),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      key: const ValueKey('manga-collapse-download-copies'),
+                      title: Text(l10n.mangaCollapseDownloadCopiesTitle),
+                      subtitle: Text(
+                        l10n.mangaCollapseDownloadCopiesDescription,
+                      ),
+                      value: collapseDownloadCopies,
+                      onChanged: (value) async {
+                        await ref
+                            .read(mangaCollapseDownloadCopiesProvider.notifier)
+                            .setCollapseDownloadCopies(value);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   Material(
                     color: tokens.cardSurface,
                     shape: RoundedRectangleBorder(

@@ -14,6 +14,42 @@ final mangaMetadataServiceProvider = Provider<MangaMetadataService>((ref) {
   return service;
 });
 
+/// Cleans a local folder-derived title for metadata search and exact matching:
+/// drops bracketed release/noise tags, normalizes separators, and collapses
+/// whitespace. Legitimate punctuation inside the series name is preserved.
+String cleanMangaTitle(String value) {
+  final cleaned = value
+      .replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)'), ' ')
+      .replaceAll(RegExp(r'[_]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return cleaned.isEmpty ? value.trim() : cleaned;
+}
+
+/// Outcome of [MangaMetadataController.lookup].
+class MangaLookupResult {
+  const MangaLookupResult({
+    required this.query,
+    this.manga,
+    this.candidates = const [],
+  });
+
+  /// Cleaned local title used for lookup and manual search fallback.
+  final String query;
+
+  /// Applied manga when a unique exact result was selected.
+  final Manga? manga;
+
+  /// Candidates waiting for manual selection when [manga] is null.
+  final List<MangaMetadataCandidate> candidates;
+
+  bool get applied => manga != null;
+
+  bool get needsManualSelection => manga == null && candidates.isNotEmpty;
+
+  bool get failed => manga == null && candidates.isEmpty;
+}
+
 final mangaMetadataProvider = Provider<MangaMetadataController>((ref) {
   return MangaMetadataController(
     repository: ref.watch(mangaRepoProvider),
@@ -57,28 +93,53 @@ class MangaMetadataController {
   /// result. Ambiguous or missing matches return null so the UI can open manual
   /// search and selection.
   Future<Manga?> autoLookup(Manga manga) async {
-    final candidates = await search(manga.title);
-    if (candidates.isEmpty) return null;
-    final normalized = _normalize(manga.title);
-    final exact = candidates.where((candidate) {
+    final result = await lookup(manga);
+    return result.manga;
+  }
+
+  /// Resolves [manga] against Shikimori once for both automatic lookup and the
+  /// details screen. Exact normalized title/alternative matches are applied
+  /// automatically; ambiguity is returned so the UI can open manual selection
+  /// with the cleaned local title already filled in.
+  Future<MangaLookupResult> lookup(Manga manga) async {
+    final query = cleanMangaTitle(manga.title);
+    final candidates = await search(query);
+    if (candidates.isEmpty) {
+      return MangaLookupResult(query: query);
+    }
+    final exact = _exactMatches(manga, query, candidates);
+    if (exact.length != 1) {
+      return MangaLookupResult(query: query, candidates: candidates);
+    }
+    final updated = await selectCandidate(manga, exact.single);
+    if (updated == null) {
+      return MangaLookupResult(query: query);
+    }
+    return MangaLookupResult(query: query, manga: updated);
+  }
+
+  List<MangaMetadataCandidate> _exactMatches(
+    Manga manga,
+    String query,
+    List<MangaMetadataCandidate> candidates,
+  ) {
+    final localNames = <String>{
+      query,
+      ...manga.alternativeTitles.map(cleanMangaTitle),
+    }.map(_normalize).where((name) => name.isNotEmpty).toSet();
+    if (localNames.isEmpty) return const [];
+    return candidates.where((candidate) {
       final names = {
         candidate.title,
         ...candidate.alternativeTitles,
       }.map(_normalize);
-      return names.contains(normalized);
+      return names.any(localNames.contains);
     }).toList();
-    if (exact.length == 1) {
-      return selectCandidate(manga, exact.single);
-    }
-    if (exact.isEmpty && candidates.length == 1) {
-      return selectCandidate(manga, candidates.single);
-    }
-    return null;
   }
 
   String _normalize(String value) => value
       .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9а-яё]+', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
       .trim();
 
   Future<Manga?> selectCandidate(

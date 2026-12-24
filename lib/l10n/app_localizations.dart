@@ -1846,6 +1846,30 @@ abstract class AppLocalizations {
   /// **'Cover for {title}'**
   String mangaCoverSemantics(String title);
 
+  /// No description provided for @mangaSetCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Set cover'**
+  String get mangaSetCover;
+
+  /// No description provided for @mangaResetCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset cover'**
+  String get mangaResetCover;
+
+  /// No description provided for @mangaCoverPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Page number'**
+  String get mangaCoverPage;
+
+  /// No description provided for @mangaCoverError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this cover'**
+  String get mangaCoverError;
+
   /// No description provided for @mangaReaderImageError.
   ///
   /// In en, this message translates to:
@@ -1909,8 +1933,20 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMangaIndexingDescription.
   ///
   /// In en, this message translates to:
-  /// **'Manga auto-merge duplicates and ignored titles'**
+  /// **'Manga duplicate handling and ignored titles'**
   String get settingsMangaIndexingDescription;
+
+  /// No description provided for @mangaCollapseDownloadCopiesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse identical download copies'**
+  String get mangaCollapseDownloadCopiesTitle;
+
+  /// No description provided for @mangaCollapseDownloadCopiesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show files such as Volume 1.cbz and Volume 1 (1).cbz together when all pages match. Separate from auto-merge; applies on the next scan. On by default.'**
+  String get mangaCollapseDownloadCopiesDescription;
 
   /// No description provided for @mangaAutoMergeTitle.
   ///
