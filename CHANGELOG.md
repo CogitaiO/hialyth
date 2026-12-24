@@ -2,6 +2,12 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.1-beta.1] - 2026-12-25
+
+- Added Screening Room player foundations: player tokens, dock, identity, control tiles, restyled play/pause button, timeline and cue rail, status overlay, and accent-aware track/speed controls.
+- Added a dedicated non-interactive subtitle layer that reserves space for player chrome and the sidebar, and isolated overlay controls while the sidebar is open (P0-1).
+- Fixed manga grid cards so the chapter action has its own layout area and saved progress remains fully visible at large text scales (P0-2).
+
 ## [0.7.0-beta.2] - 2026-12-24
 
 - Fixed manga retry scan settling in automated tests.
