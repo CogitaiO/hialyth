@@ -42,7 +42,6 @@ class LeftControlPanel extends ConsumerWidget {
                 cover: anime.coverUrl,
                 title: anime.title,
                 radius: 16,
-                cacheWidth: 560,
               ),
             ),
           ),

@@ -10,6 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/cover_image.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_details_screen.dart';
 import 'manga_reader_host.dart';
@@ -693,19 +694,10 @@ Widget _mangaCover(
       child: Icon(AppIcons.image, color: tokens.textMuted, size: 30),
     ),
   );
-  final coverPath = _coverPathFor(manga);
-  final path = coverPath;
+  final path = _coverPathFor(manga);
   final Widget image = path == null || path.isEmpty
       ? placeholder
-      : Image.file(
-          File(path),
-          fit: BoxFit.cover,
-          cacheWidth: 360,
-          gaplessPlayback: true,
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
-              wasSynchronouslyLoaded || frame != null ? child : placeholder,
-          errorBuilder: (context, error, stackTrace) => placeholder,
-        );
+      : CoverImage(source: FileImage(File(path)), placeholder: placeholder);
   return SizedBox(
     width: width,
     height: height,

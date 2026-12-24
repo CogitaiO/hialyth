@@ -1,6 +1,7 @@
 package com.cogitaio.hialyth
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -11,30 +12,36 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
-/**
- * SAF access for the local manga reader: scans a selected tree and copies
- * individual documents (cover/page images or archives) into the app cache.
- */
-class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHandler {
-    private val executor = Executors.newSingleThreadExecutor()
+/** Shared SAF channel. Large archive copies must not block video playback checks. */
+class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHandler {
+    private val videoWorker = Executors.newSingleThreadExecutor()
+    private val cacheWorker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     private val activeCacheKeys = mutableSetOf<String>()
 
     companion object {
         private const val MAX_CACHE_BYTES = 512L * 1024 * 1024
+        private val VIDEO_EXTENSIONS = setOf("mkv", "mp4", "avi")
     }
 
     init {
-        executor.execute {
+        cacheWorker.execute {
             cleanupTempFiles()
             trimCacheUnpinned(null)
         }
     }
 
+    fun close() {
+        videoWorker.shutdown()
+        cacheWorker.shutdown()
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val method = call.method
-        if (method !in setOf("scanTree", "materialize", "readBytes", "setCachePins", "trimCache")) {
-            result.notImplemented()
-            return
+        val worker = when (method) {
+            "scan", "exists", "checkPermission", "releasePermission" -> videoWorker
+            "scanTree", "materialize", "readBytes", "setCachePins", "trimCache" -> cacheWorker
+            else -> return result.notImplemented()
         }
         val raw = call.argument<String>("uri")
         if (method != "setCachePins" && method != "trimCache" && raw == null) {
@@ -44,10 +51,22 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
         val cacheKey = call.argument<String>("cacheKey")
         val overwrite = call.argument<Boolean>("overwrite") ?: false
         val keys = call.argument<List<String>>("keys") ?: emptyList()
-        executor.execute {
+        worker.execute {
             try {
                 val value: Any? = when (method) {
-                    "scanTree" -> scanTree(Uri.parse(raw!!))
+                    "scan" -> scanTree(Uri.parse(raw!!), videosOnly = true)
+                    "scanTree" -> scanTree(Uri.parse(raw!!), videosOnly = false)
+                    "exists" -> documentExists(Uri.parse(raw!!))
+                    "checkPermission" -> hasTreeAccess(Uri.parse(raw!!))
+                    "releasePermission" -> {
+                        val tree = Uri.parse(raw!!)
+                        if (hasTreeAccess(tree)) {
+                            context.contentResolver.releasePersistableUriPermission(
+                                tree, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                        null
+                    }
                     "materialize" -> materialize(
                         Uri.parse(raw!!),
                         cacheKey ?: sha256(raw!!),
@@ -65,9 +84,9 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
                     }
                     else -> null
                 }
-                Handler(Looper.getMainLooper()).post { result.success(value) }
+                main.post { result.success(value) }
             } catch (e: Exception) {
-                Handler(Looper.getMainLooper()).post {
+                main.post {
                     result.error("document_access", e.message ?: "Unable to access document", null)
                 }
             }
@@ -129,27 +148,34 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
         input.use { return it.readBytes() }
     }
 
-    private fun requireTreeAccess(tree: Uri) {
+    private fun documentExists(uri: Uri): Boolean =
+        context.contentResolver.query(
+            uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
+        ).use { it != null && it.moveToFirst() }
+
+    private fun hasTreeAccess(tree: Uri): Boolean =
+        DocumentsContract.isTreeUri(tree) &&
+            context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
+
+    private fun scanTree(tree: Uri, videosOnly: Boolean): Any {
         require(DocumentsContract.isTreeUri(tree)) { "Not a folder URI" }
-        check(context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) {
+        check(hasTreeAccess(tree)) {
             "Persistent read access to the selected folder was not granted"
         }
-    }
-
-    private fun scanTree(tree: Uri): Map<String, Any> {
-        requireTreeAccess(tree)
         val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val rootName = queryDisplayName(tree, rootId)
+        val rootName = if (videosOnly) null else queryDisplayName(tree, rootId)
             ?.takeIf { it.isNotBlank() }
             ?: rootId.substringAfterLast('/').substringAfterLast(':')
         val entries = mutableListOf<Map<String, Any>>()
         val pending = ArrayDeque<Pair<String, String>>()
         pending.add(rootId to "")
         val seen = mutableSetOf<String>()
-        val columns = arrayOf(
+        val basic = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        val columns = if (videosOnly) basic else basic + arrayOf(
             DocumentsContract.Document.COLUMN_SIZE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
@@ -164,8 +190,19 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
                     val id = it.getString(0) ?: throw IllegalStateException("Missing document ID")
                     val name = it.getString(1) ?: throw IllegalStateException("Missing document name")
                     val mime = it.getString(2)
-                    val relative = if (parentPath.isEmpty()) name else "$parentPath/$name"
                     val isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    if (videosOnly) {
+                        if (isDirectory) {
+                            pending.add(id to "")
+                        } else if (name.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS) {
+                            entries.add(mapOf(
+                                "name" to name,
+                                "uri" to DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(),
+                            ))
+                        }
+                        continue
+                    }
+                    val relative = if (parentPath.isEmpty()) name else "$parentPath/$name"
                     val entry = mutableMapOf<String, Any>(
                         "relativePath" to relative,
                         "name" to name,
@@ -181,7 +218,7 @@ class MangaDocuments(private val context: Context) : MethodChannel.MethodCallHan
                 }
             }
         }
-        return mapOf("name" to rootName, "entries" to entries)
+        return if (videosOnly) entries else mapOf("name" to rootName, "entries" to entries)
     }
 
     private fun queryDisplayName(tree: Uri, documentId: String): String? {
