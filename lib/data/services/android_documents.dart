@@ -2,16 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-class AndroidDocuments {
-  static const _channel = MethodChannel('hialyth/android_documents');
+import 'document_access.dart';
 
+class AndroidDocuments {
   static bool isDocumentUri(String value) =>
-      Uri.tryParse(value)?.scheme == 'content';
+      DocumentAccess.isDocumentUri(value);
 
   static Future<List<Map<String, String>>> scan(String uri) async {
-    final result = await _channel.invokeListMethod<dynamic>('scan', {
-      'uri': uri,
-    });
+    final result = await DocumentAccess.scanVideos(uri);
     if (result == null) throw StateError('Could not read the selected folder');
     return result.map((item) => Map<String, String>.from(item as Map)).toList();
   }
@@ -19,8 +17,7 @@ class AndroidDocuments {
   static Future<bool> exists(String path) async {
     if (!isDocumentUri(path)) return File(path).exists();
     try {
-      return await _channel.invokeMethod<bool>('exists', {'uri': path}) ??
-          false;
+      return await DocumentAccess.exists(path);
     } on PlatformException {
       return false;
     }

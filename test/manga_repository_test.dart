@@ -1287,7 +1287,7 @@ Manga _contentDuplicateManga(String root) {
   final started = Completer<void>();
   final release = Completer<void>();
   final pageBytes = buildPng(width: 2, height: 3);
-  const channel = MethodChannel('hialyth/manga_documents');
+  const channel = MethodChannel('hialyth/android_documents');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {

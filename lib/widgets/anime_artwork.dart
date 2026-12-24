@@ -1,17 +1,12 @@
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
+import '../core/artwork_source.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme_extension.dart';
+import 'cover_image.dart';
 
 class AnimeArtwork extends StatelessWidget {
-  const AnimeArtwork({
-    super.key,
-    this.cover,
-    this.title,
-    this.radius = 12,
-    this.cacheWidth = 440,
-  });
+  const AnimeArtwork({super.key, this.cover, this.title, this.radius = 12});
 
   final String? cover;
 
@@ -19,7 +14,6 @@ class AnimeArtwork extends StatelessWidget {
   /// stable identity instead of a generic broken-image box.
   final String? title;
   final double radius;
-  final int cacheWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -28,32 +22,7 @@ class AnimeArtwork extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: cover == null || cover!.isEmpty
           ? placeholder
-          : cover!.startsWith('http')
-          ? CachedNetworkImage(
-              imageUrl: cover!,
-              fit: BoxFit.cover,
-              memCacheWidth: cacheWidth,
-              fadeInDuration: Duration.zero,
-              fadeOutDuration: Duration.zero,
-              placeholder: (_, _) => placeholder,
-              errorWidget: (_, _, _) => placeholder,
-            )
-          : cover!.startsWith('asset:')
-          ? Image.asset(
-              cover!.substring('asset:'.length),
-              fit: BoxFit.cover,
-              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
-                  wasSynchronouslyLoaded || frame != null ? child : placeholder,
-              errorBuilder: (_, _, _) => placeholder,
-            )
-          : Image.file(
-              File(cover!),
-              fit: BoxFit.cover,
-              cacheWidth: cacheWidth,
-              frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
-                  wasSynchronouslyLoaded || frame != null ? child : placeholder,
-              errorBuilder: (_, _, _) => placeholder,
-            ),
+          : CoverImage(source: artworkSource(cover!), placeholder: placeholder),
     );
   }
 }
