@@ -65,7 +65,7 @@ class LibraryScreen extends ConsumerWidget {
             return LibraryDrawerHost(
               drawer: compact ? const LibraryDrawer() : null,
               onDrawerChanged: (open) =>
-                  ref.read(libraryDrawerOpenProvider.notifier).state = open,
+                  ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
               // Keep the stock Back strip free, but make the pull-out target
               // comfortable instead of a 20 px guessing game.
               // A left-half pull opens the menu, not just a thin edge strip.
@@ -242,12 +242,10 @@ class LibraryNavigation extends ConsumerWidget {
                                     : null,
                                 onTap: () {
                                   ref
-                                          .read(
-                                            selectedSidebarIndexProvider
-                                                .notifier,
-                                          )
-                                          .state =
-                                      i;
+                                      .read(
+                                        selectedSidebarIndexProvider.notifier,
+                                      )
+                                      .select(i);
                                   if (i == 5 &&
                                       ref.read(selectedCollectionProvider) ==
                                           null) {
@@ -259,8 +257,7 @@ class LibraryNavigation extends ConsumerWidget {
                                           .read(
                                             selectedCollectionProvider.notifier,
                                           )
-                                          .state = collections
-                                          .first;
+                                          .select(collections.first);
                                     }
                                   }
                                   _openLibrary(context);
@@ -287,9 +284,8 @@ class LibraryNavigation extends ConsumerWidget {
                               collection,
                           onTap: () {
                             ref
-                                    .read(selectedCollectionProvider.notifier)
-                                    .state =
-                                collection;
+                                .read(selectedCollectionProvider.notifier)
+                                .select(collection);
                             _openLibrary(context);
                           },
                         ),
@@ -484,9 +480,9 @@ class _TopBarState extends ConsumerState<_TopBar> {
                     tooltip:
                         selectedCollections ?? context.l10n.libraryCollections,
                     initialValue: selectedCollections,
-                    onSelected: (value) =>
-                        ref.read(selectedCollectionProvider.notifier).state =
-                            value,
+                    onSelected: (value) => ref
+                        .read(selectedCollectionProvider.notifier)
+                        .select(value),
                     itemBuilder: (_) => [
                       for (final name in allCollections)
                         PopupMenuItem(value: name, child: Text(name)),
@@ -701,20 +697,16 @@ class _TopBarState extends ConsumerState<_TopBar> {
                                 onSelected: (selected) {
                                   if (selected) {
                                     ref
-                                            .read(
-                                              selectedCollectionProvider
-                                                  .notifier,
-                                            )
-                                            .state =
-                                        collectionName;
+                                        .read(
+                                          selectedCollectionProvider.notifier,
+                                        )
+                                        .select(collectionName);
                                   } else {
                                     ref
-                                            .read(
-                                              selectedCollectionProvider
-                                                  .notifier,
-                                            )
-                                            .state =
-                                        null;
+                                        .read(
+                                          selectedCollectionProvider.notifier,
+                                        )
+                                        .select(null);
                                   }
                                 },
                               ),
@@ -927,17 +919,11 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                               onPressed: () {
                                 ref.read(librarySearchEditingProvider).clear();
                                 ref
-                                        .read(
-                                          selectedSidebarIndexProvider.notifier,
-                                        )
-                                        .state =
-                                    0;
+                                    .read(selectedSidebarIndexProvider.notifier)
+                                    .select(0);
                                 ref
-                                        .read(
-                                          selectedCollectionProvider.notifier,
-                                        )
-                                        .state =
-                                    null;
+                                    .read(selectedCollectionProvider.notifier)
+                                    .select(null);
                               },
                               child: Text(context.l10n.libraryResetFilters),
                             ),

@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter/widgets.dart';
 import 'package:collection/collection.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
@@ -7,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/debouncer.dart';
 import 'repositories_provider.dart';
+import 'standalone_notifier.dart';
 import '../domain/anime.dart';
 
 final libraryProvider = StreamProvider<List<Anime>>((ref) {
@@ -14,19 +14,64 @@ final libraryProvider = StreamProvider<List<Anime>>((ref) {
   return repo.watchLibrary();
 });
 
-final searchQueryProvider = StateProvider<String>((ref) => "");
+final searchQueryProvider = NotifierProvider<SearchQueryNotifier, String>(
+  SearchQueryNotifier.new,
+);
+
+class SearchQueryNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void setQuery(String value) {
+    state = value;
+  }
+}
 
 /// True while the compact Library drawer is open. The drawer carries its own
 /// scan status; the pinned header banner yields until the drawer is dismissed.
-final libraryDrawerOpenProvider = StateProvider.autoDispose<bool>(
-  (ref) => false,
-);
+final libraryDrawerOpenProvider =
+    NotifierProvider.autoDispose<LibraryDrawerOpenNotifier, bool>(
+      LibraryDrawerOpenNotifier.new,
+    );
+
+class LibraryDrawerOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOpen(bool open) {
+    state = open;
+  }
+}
 
 /// Sidebar category: 0 = all, 1 = watching, 2 = planned, 3 = completed,
 /// 4 = dropped, 5 = collections.
-final selectedSidebarIndexProvider = StateProvider<int>((ref) => 0);
+final selectedSidebarIndexProvider =
+    NotifierProvider<SelectedSidebarIndexNotifier, int>(
+      SelectedSidebarIndexNotifier.new,
+    );
 
-final selectedCollectionProvider = StateProvider<String?>((ref) => null);
+class SelectedSidebarIndexNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void select(int index) {
+    state = index;
+  }
+}
+
+final selectedCollectionProvider =
+    NotifierProvider<SelectedCollectionNotifier, String?>(
+      SelectedCollectionNotifier.new,
+    );
+
+class SelectedCollectionNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? collection) {
+    state = collection;
+  }
+}
 
 final allCollectionsProvider = Provider<List<String>>((ref) {
   final allAnime = ref.watch(libraryProvider).value ?? [];
@@ -181,31 +226,43 @@ class LibraryView {
 }
 
 final libraryViewProvider =
-    StateNotifierProvider<LibraryViewController, LibraryView>(
-      (ref) => LibraryViewController(ref.watch(sharedPrefsProvider)),
+    NotifierProvider<LibraryViewController, LibraryView>(
+      LibraryViewController.fromProvider,
     );
 
-class LibraryViewController extends StateNotifier<LibraryView> {
-  LibraryViewController(this.prefs)
-    : super(
-        LibraryView(
-          sort:
-              LibrarySort.values
-                  .where((s) => s.name == prefs.getString('library_sort'))
-                  .firstOrNull ??
-              LibrarySort.title,
-          list: prefs.getBool('library_list') ?? false,
-        ),
-      );
-  final SharedPreferences prefs;
+class LibraryViewController extends StandaloneNotifier<LibraryView> {
+  LibraryViewController(SharedPreferences prefs) : _prefs = prefs {
+    initDetached(_viewFrom(prefs));
+  }
+
+  LibraryViewController.fromProvider();
+
+  late SharedPreferences _prefs;
+
+  static LibraryView _viewFrom(SharedPreferences prefs) => LibraryView(
+    sort:
+        LibrarySort.values
+            .where((s) => s.name == prefs.getString('library_sort'))
+            .firstOrNull ??
+        LibrarySort.title,
+    list: prefs.getBool('library_list') ?? false,
+  );
+
+  @override
+  LibraryView build() {
+    final prefs = ref.watch(sharedPrefsProvider);
+    _prefs = prefs;
+    return attach(_viewFrom(prefs));
+  }
+
   void sortBy(LibrarySort value) {
     state = LibraryView(sort: value, list: state.list);
-    prefs.setString('library_sort', value.name);
+    _prefs.setString('library_sort', value.name);
   }
 
   void showList(bool value) {
     state = LibraryView(sort: state.sort, list: value);
-    prefs.setBool('library_list', value);
+    _prefs.setBool('library_list', value);
   }
 }
 
@@ -265,7 +322,7 @@ final librarySearchEditingProvider = Provider<LibrarySearchEditing>((ref) {
   final editing = LibrarySearchEditing(
     controller: TextEditingController(text: ref.read(searchQueryProvider)),
     focusNode: ref.watch(librarySearchFocusProvider),
-    commit: (value) => ref.read(searchQueryProvider.notifier).state = value,
+    commit: (value) => ref.read(searchQueryProvider.notifier).setQuery(value),
   );
   ref.listen<String>(searchQueryProvider, (_, next) => editing.sync(next));
   ref.onDispose(editing.dispose);

@@ -52,11 +52,12 @@ class LibraryDrawer extends ConsumerWidget {
     ];
 
     void select(int index) {
-      ref.read(selectedSidebarIndexProvider.notifier).state = index;
+      ref.read(selectedSidebarIndexProvider.notifier).select(index);
       if (index == 5 && ref.read(selectedCollectionProvider) == null) {
         if (collections.isNotEmpty) {
-          ref.read(selectedCollectionProvider.notifier).state =
-              collections.first;
+          ref
+              .read(selectedCollectionProvider.notifier)
+              .select(collections.first);
         }
       }
       LibraryDrawerHost.close(context);
@@ -162,9 +163,8 @@ class LibraryDrawer extends ConsumerWidget {
                               collection,
                           onTap: () {
                             ref
-                                    .read(selectedCollectionProvider.notifier)
-                                    .state =
-                                collection;
+                                .read(selectedCollectionProvider.notifier)
+                                .select(collection);
                             LibraryDrawerHost.close(context);
                           },
                         ),

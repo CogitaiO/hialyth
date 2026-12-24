@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
@@ -11,6 +12,7 @@ import 'package:nekaido_pre/data/services/manga_preferences.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/data/services/manga_source.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -483,4 +485,47 @@ void main() {
     expect(error, isNotEmpty);
     expect(error!.toLowerCase(), anyOf(contains('folder'), contains('save')));
   });
+
+  test(
+    'disposing the provider while scanning cancels before reconciliation',
+    () async {
+      const root = 'content://hialyth/manga-provider-dispose';
+      final normalized = MangaRepository.normalizeRoot(root);
+      SharedPreferences.setMockInitialValues({
+        'manga_folders': [normalized],
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final covers = _createCovers();
+      final repository = _RecordingMangaRepository();
+      final source = _GatedMangaSource();
+      final gate = source.gateNextScan();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPrefsProvider.overrideWithValue(prefs),
+          mangaRepoProvider.overrideWithValue(repository),
+          mangaCoverDirectoryProvider.overrideWithValue(covers),
+          mangaScannerProvider.overrideWithValue(
+            MangaScanner(
+              coverCache: MangaCoverCache(covers),
+              sourceAccessFactory: (_) => source,
+              background: false,
+            ),
+          ),
+        ],
+      );
+
+      final controller = container.read(mangaScanProvider.notifier);
+      final scan = controller.rescanAll();
+      await gate.started.future;
+      expect(controller.state.running, isTrue);
+      expect(source.scanRoots, [normalized]);
+
+      container.dispose();
+      gate.release.complete();
+      await scan;
+
+      expect(repository.reconcileCalls, 0);
+      expect(repository.resolveCalls, 0);
+    },
+  );
 }
