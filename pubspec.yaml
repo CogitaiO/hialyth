@@ -32,9 +32,8 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  intl: any
+  intl: ^0.20.3
   collection: ^1.19.1
-  archive: ^4.0.9
   ffi: ^2.2.0
   xml: ^6.6.1
 
@@ -42,18 +41,18 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   isar_community: 3.4.1
   isar_community_flutter_libs: 3.4.1
-  path_provider: any
-  media_kit: any
-  media_kit_video: any
+  path_provider: ^2.1.7
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
   flutter_riverpod: ^2.5.1
-  talker_flutter: ^5.2.0
-  cached_network_image: any
-  palette_generator: any
+  talker_flutter: ^5.4.1
+  cached_network_image: ^3.4.1
+  palette_generator: ^0.3.3+7
   file_picker: ^13.3.2
   android_file_picker: ^2.1.4
   window_manager: ^0.5.1
-  shared_preferences: ^2.5.5
-  http: ^1.6.0
+  shared_preferences: ^2.5.6
+  http: ^1.7.0
   discord_rpc: ^0.0.2
   flutter_colorpicker: ^1.1.0
   media_kit_libs_linux: ^1.2.1
@@ -64,17 +63,17 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: any
+  flutter_lints: ^6.0.0
+  archive: ^4.8.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  build_runner: any
+  build_runner: ^2.16.2
   isar_community_generator: 3.4.1
   flutter_launcher_icons: ^0.13.1
-  font_awesome_flutter: ^10.7.0
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
