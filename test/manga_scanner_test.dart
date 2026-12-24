@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
+import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/data/services/manga_source.dart';
 
@@ -16,17 +17,27 @@ File _write(String path, [List<int>? bytes]) {
 }
 
 class _FakeSafSource implements MangaSourceAccess {
-  _FakeSafSource({required this.tree, required this.files});
+  _FakeSafSource({
+    required this.tree,
+    required this.files,
+    this.onScanTree,
+    this.onRead,
+  });
 
   final MangaDocumentTree tree;
   final Map<String, Uint8List> files;
+  final void Function()? onScanTree;
+  final void Function(String location)? onRead;
   final List<String> reads = [];
 
   @override
   bool isLocalLocation(String location) => false;
 
   @override
-  Future<MangaDocumentTree?> scanTree(String root) async => tree;
+  Future<MangaDocumentTree?> scanTree(String root) async {
+    onScanTree?.call();
+    return tree;
+  }
 
   @override
   Future<Uint8List> readBytes(
@@ -34,6 +45,7 @@ class _FakeSafSource implements MangaSourceAccess {
     required String cacheKey,
   }) async {
     reads.add(location);
+    onRead?.call(location);
     final bytes = files[location];
     if (bytes == null) {
       throw MangaSourceException('Missing $location');
@@ -44,6 +56,33 @@ class _FakeSafSource implements MangaSourceAccess {
   @override
   Future<String> localPath(String location, {required String cacheKey}) async =>
       throw UnsupportedError('No local paths in fake SAF source');
+}
+
+class _HookLocalSource implements MangaSourceAccess {
+  _HookLocalSource({this.onRead});
+
+  final void Function(String location)? onRead;
+  static const _inner = LocalMangaSourceAccess();
+
+  @override
+  bool isLocalLocation(String location) => _inner.isLocalLocation(location);
+
+  @override
+  Future<MangaDocumentTree?> scanTree(String root) => _inner.scanTree(root);
+
+  @override
+  Future<Uint8List> readBytes(
+    String location, {
+    required String cacheKey,
+  }) async {
+    final bytes = await _inner.readBytes(location, cacheKey: cacheKey);
+    onRead?.call(location);
+    return bytes;
+  }
+
+  @override
+  Future<String> localPath(String location, {required String cacheKey}) =>
+      _inner.localPath(location, cacheKey: cacheKey);
 }
 
 void main() {
@@ -436,4 +475,234 @@ void main() {
     expect(source.reads, contains(archiveUri));
     expect(MangaScanner.sourceKeyFor(rootUri, 'Title A'), '$rootUri::Title A');
   });
+
+  test('pre-cancelled background scan throws before touching disk', () async {
+    final root = Directory('${temp.path}/pre-cancelled')..createSync();
+    _write('${root.path}/Series/01.jpg', [3]);
+    final cache = MangaCoverCache(cacheDirectory);
+    final backgroundScanner = MangaScanner(coverCache: cache);
+
+    await expectLater(
+      backgroundScanner.scan(root.path, isCancelled: () => true),
+      throwsA(isA<MangaScanCancelled>()),
+    );
+    expect(cacheDirectory.listSync(), isEmpty);
+
+    final normal = await backgroundScanner.scan(
+      root.path,
+      isCancelled: () => false,
+    );
+    expect(normal.mangas.single.title, 'Series');
+    expect(cacheDirectory.listSync(), isNotEmpty);
+  });
+
+  test('background scan discards a late result after cancellation', () async {
+    final root = Directory('${temp.path}/background-cancel')..createSync();
+    _write('${root.path}/Series/cover.jpg', [4]);
+    final cache = MangaCoverCache(cacheDirectory);
+    final backgroundScanner = MangaScanner(coverCache: cache);
+
+    await expectLater(
+      backgroundScanner.scan(
+        root.path,
+        isCancelled: () => cacheDirectory.listSync().isNotEmpty,
+      ),
+      throwsA(isA<MangaScanCancelled>()),
+    );
+    expect(cacheDirectory.listSync(), isNotEmpty);
+  });
+
+  test('cancellation after scanning the tree stops before titles', () async {
+    const rootUri = 'content://provider/tree/primary%3ACancelTree';
+    const pageUri =
+        'content://provider/tree/primary%3ACancelTree/document/primary%3ACancelTree%2FTitle%2F1.jpg';
+    final tree = MangaDocumentTree(
+      name: 'CancelTree',
+      entries: const [
+        MangaDocumentNode(
+          relativePath: 'Title',
+          name: 'Title',
+          isDirectory: true,
+          uri: rootUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title/1.jpg',
+          name: '1.jpg',
+          isDirectory: false,
+          uri: pageUri,
+        ),
+      ],
+    );
+    var cancelled = false;
+    final source = _FakeSafSource(
+      tree: tree,
+      files: {
+        pageUri: Uint8List.fromList([1]),
+      },
+      onScanTree: () => cancelled = true,
+    );
+    final safScanner = MangaScanner(
+      coverCache: MangaCoverCache(cacheDirectory),
+      sourceAccessFactory: (_) => source,
+    );
+
+    await expectLater(
+      safScanner.scan(rootUri, isCancelled: () => cancelled),
+      throwsA(isA<MangaScanCancelled>()),
+    );
+    expect(source.reads, isEmpty);
+  });
+
+  test('cancellation while listing archives is not skipped or wrapped', () async {
+    const rootUri = 'content://provider/tree/primary%3ACancelArchive';
+    const firstArchiveUri =
+        'content://provider/tree/primary%3ACancelArchive/document/primary%3ACancelArchive%2FTitle%2FCh%201.cbz';
+    const secondArchiveUri =
+        'content://provider/tree/primary%3ACancelArchive/document/primary%3ACancelArchive%2FTitle%2FCh%202.cbz';
+    final tree = MangaDocumentTree(
+      name: 'CancelArchive',
+      entries: const [
+        MangaDocumentNode(
+          relativePath: 'Title',
+          name: 'Title',
+          isDirectory: true,
+          uri: rootUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title/Ch 1.cbz',
+          name: 'Ch 1.cbz',
+          isDirectory: false,
+          uri: firstArchiveUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title/Ch 2.cbz',
+          name: 'Ch 2.cbz',
+          isDirectory: false,
+          uri: secondArchiveUri,
+        ),
+      ],
+    );
+    var cancelled = false;
+    final source = _FakeSafSource(
+      tree: tree,
+      files: {
+        firstArchiveUri: buildCbz({
+          '01.jpg': [1],
+        }),
+        secondArchiveUri: buildCbz({
+          '02.jpg': [2],
+        }),
+      },
+      onRead: (location) {
+        if (location == firstArchiveUri) cancelled = true;
+      },
+    );
+    final safScanner = MangaScanner(
+      coverCache: MangaCoverCache(cacheDirectory),
+      sourceAccessFactory: (_) => source,
+    );
+
+    await expectLater(
+      safScanner.scan(rootUri, isCancelled: () => cancelled),
+      throwsA(isA<MangaScanCancelled>()),
+    );
+    expect(source.reads, [firstArchiveUri]);
+  });
+
+  test('cancellation while caching a cover is not swallowed', () async {
+    const rootUri = 'content://provider/tree/primary%3ACancelCover';
+    const firstCoverUri =
+        'content://provider/tree/primary%3ACancelCover/document/primary%3ACancelCover%2FTitle%20A%2Fcover.jpg';
+    const secondCoverUri =
+        'content://provider/tree/primary%3ACancelCover/document/primary%3ACancelCover%2FTitle%20B%2Fcover.jpg';
+    final tree = MangaDocumentTree(
+      name: 'CancelCover',
+      entries: const [
+        MangaDocumentNode(
+          relativePath: 'Title A',
+          name: 'Title A',
+          isDirectory: true,
+          uri: rootUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title A/cover.jpg',
+          name: 'cover.jpg',
+          isDirectory: false,
+          uri: firstCoverUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title B',
+          name: 'Title B',
+          isDirectory: true,
+          uri: rootUri,
+        ),
+        MangaDocumentNode(
+          relativePath: 'Title B/cover.jpg',
+          name: 'cover.jpg',
+          isDirectory: false,
+          uri: secondCoverUri,
+        ),
+      ],
+    );
+    var cancelled = false;
+    final source = _FakeSafSource(
+      tree: tree,
+      files: {
+        firstCoverUri: Uint8List.fromList([1]),
+        secondCoverUri: Uint8List.fromList([2]),
+      },
+      onRead: (location) {
+        if (location == firstCoverUri) cancelled = true;
+      },
+    );
+    final safScanner = MangaScanner(
+      coverCache: MangaCoverCache(cacheDirectory),
+      sourceAccessFactory: (_) => source,
+    );
+
+    await expectLater(
+      safScanner.scan(rootUri, isCancelled: () => cancelled),
+      throwsA(isA<MangaScanCancelled>()),
+    );
+    expect(source.reads, [firstCoverUri]);
+  });
+
+  test(
+    'cancellation during hashing stops before resolution completes',
+    () async {
+      final root = Directory('${temp.path}/hash-cancel')..createSync();
+      _write('${root.path}/Series A/Ch 1/01.jpg', [1]);
+      _write('${root.path}/Series B/Ch 1/01.jpg', [1]);
+      var cancelled = false;
+      var scanning = false;
+      final hashReads = <String>[];
+      final source = _HookLocalSource(
+        onRead: (location) {
+          if (scanning) {
+            hashReads.add(location);
+            cancelled = true;
+          }
+        },
+      );
+      final hookScanner = MangaScanner(
+        coverCache: MangaCoverCache(cacheDirectory),
+        background: false,
+        sourceAccessFactory: (_) => source,
+      );
+
+      final first = await hookScanner.scan(root.path);
+      expect(first.mangas, hasLength(2));
+
+      scanning = true;
+      await expectLater(
+        hookScanner.scan(
+          root.path,
+          options: const MangaScanOptions(autoMerge: true),
+          isCancelled: () => cancelled,
+        ),
+        throwsA(isA<MangaScanCancelled>()),
+      );
+      expect(hashReads, hasLength(1));
+    },
+  );
 }

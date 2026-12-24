@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'app_surfaces.dart';
 
 /// Fixed colors for UI outside the semantic dark theme: accent presets,

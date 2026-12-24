@@ -32,6 +32,26 @@ void main() {
     expect(prefs.prefs.getString('manga_progress_2'), '0:2');
   });
 
+  test('collapse identical download copies defaults on and persists '
+      'independently from auto-merge', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = MangaPreferences(await SharedPreferences.getInstance());
+    expect(prefs.readCollapseDownloadCopies(), isTrue);
+    expect(prefs.readAutoMerge(), isFalse);
+
+    await prefs.writeCollapseDownloadCopies(false);
+    expect(prefs.readCollapseDownloadCopies(), isFalse);
+    expect(prefs.readAutoMerge(), isFalse);
+
+    await prefs.writeAutoMerge(true);
+    expect(prefs.readAutoMerge(), isTrue);
+    expect(prefs.readCollapseDownloadCopies(), isFalse);
+
+    await prefs.writeCollapseDownloadCopies(true);
+    expect(prefs.readCollapseDownloadCopies(), isTrue);
+    expect(prefs.readAutoMerge(), isTrue);
+  });
+
   test('auto-merge defaults off and ignore/merge policy persists', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = MangaPreferences(await SharedPreferences.getInstance());

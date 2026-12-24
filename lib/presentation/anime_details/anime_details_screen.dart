@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/app_features.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/color_provider.dart';
@@ -68,9 +69,8 @@ class AnimeDetailsScreen extends ConsumerWidget {
                           : Color(cachedAmbient);
                     } else {
                       ambient = ref.watch(
-                        animeColorProvider(
-                          animeColorTarget(anime),
-                        ).select((color) => color.valueOrNull),
+                        animeColorProvider(animeColorTarget(anime))
+                            .select((color) => color.value),
                       );
                     }
                     final accent =
@@ -160,14 +160,16 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                       children: [
                                                         Text(
                                                           anime.title,
-                                                          style: Theme.of(context)
-                                                              .textTheme
-                                                              .headlineLarge
-                                                              ?.copyWith(
-                                                                height: 1.12,
-                                                                letterSpacing:
-                                                                    -.5,
-                                                              ),
+                                                          style:
+                                                              Theme.of(context)
+                                                                  .textTheme
+                                                                  .headlineLarge
+                                                                  ?.copyWith(
+                                                                    height:
+                                                                        1.12,
+                                                                    letterSpacing:
+                                                                        -.5,
+                                                                  ),
                                                           maxLines: 3,
                                                           overflow: TextOverflow
                                                               .ellipsis,

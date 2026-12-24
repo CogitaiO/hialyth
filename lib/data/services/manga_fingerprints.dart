@@ -3,7 +3,7 @@ import 'manga_archive_types.dart';
 
 /// Version of archive/folder parsing and fingerprint rules. Bump when listing
 /// or chapter grouping behavior changes so cached source stamps invalidate.
-const int kMangaScanParserVersion = 1;
+const int kMangaScanParserVersion = 2;
 
 /// Ordered page-size fingerprint; null when any page size is unknown.
 String? mangaChapterSizeSignature(List<MangaPage> pages) {

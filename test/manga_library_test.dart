@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1055,7 +1055,9 @@ void main() {
       await tester.tap(find.text('Try again'));
       await _pumpUntil(
         tester,
-        () => find.textContaining('Skipped archive').evaluate().isEmpty,
+        () =>
+            find.byType(LinearProgressIndicator).evaluate().isEmpty &&
+            find.textContaining('Skipped archive').evaluate().isEmpty,
       );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
@@ -1120,7 +1122,9 @@ void main() {
       await tester.tap(find.text('Try again'));
       await _pumpUntil(
         tester,
-        () => find.textContaining('unavailable').evaluate().isEmpty,
+        () =>
+            find.byType(LinearProgressIndicator).evaluate().isEmpty &&
+            find.textContaining('unavailable').evaluate().isEmpty,
       );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);

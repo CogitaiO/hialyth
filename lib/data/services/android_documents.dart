@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:android_file_picker/android_file_picker.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 class AndroidDocuments {
@@ -9,12 +7,6 @@ class AndroidDocuments {
 
   static bool isDocumentUri(String value) =>
       Uri.tryParse(value)?.scheme == 'content';
-
-  static Future<String?> pickFolder() => FilePicker.getDirectoryPath(
-    androidOptions: const FilePickerAndroidOptions(
-      safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime),
-    ),
-  );
 
   static Future<List<Map<String, String>>> scan(String uri) async {
     final result = await _channel.invokeListMethod<dynamic>('scan', {
