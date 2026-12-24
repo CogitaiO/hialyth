@@ -78,7 +78,7 @@ Get the latest signed Android beta (**0.7.0-beta.2**) from the [Releases page](h
 | `armeabi-v7a` | Older 32-bit devices |
 | `x86_64` | Compatible emulators and x86 devices |
 
-The release app uses `com.example.nekaido_pre`; debug builds use `com.example.nekaido_pre.debug` and keep separate data. Installing a release build will not pick up the debug library. Back up app data before upgrading.
+The release app uses `com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug` and keep separate data. Installing a release build will not pick up the debug library. Builds through `0.7.0-beta.2` used `com.example.nekaido_pre` and install side-by-side as a separate app — back up app data and re-add folders when migrating.
 
 ## Project status
 

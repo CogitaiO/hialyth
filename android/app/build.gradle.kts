@@ -13,7 +13,7 @@ val releaseSigning = listOf(
 val hasReleaseSigning = releaseSigning.values.all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.example.nekaido_pre"
+    namespace = "com.cogitaio.hialyth"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -23,8 +23,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.nekaido_pre"
+        applicationId = "com.cogitaio.hialyth"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
