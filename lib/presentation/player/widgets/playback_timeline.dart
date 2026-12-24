@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+
 import '../../../domain/anime.dart';
-import '../../../theme/app_palette.dart';
 import '../../../theme/app_motion.dart';
-import '../../../theme/app_theme_extension.dart';
+import '../../../theme/player_tokens.dart';
 import 'skip_interval_track_shape.dart';
 
 /// Smooths small playback samples locally; seeks and backward jumps stay instant.
@@ -39,10 +39,12 @@ class PlaybackTimeline extends StatefulWidget {
 }
 
 class _PlaybackTimelineState extends State<PlaybackTimeline> {
+  final FocusNode _sliderFocus = FocusNode();
   double? _dragValue;
   double? _pendingSeek;
   Timer? _seekTimeout;
   bool _hovering = false;
+  bool _focused = false;
   bool _animate = false;
   Duration? _lastSampleAt;
   int _sampleIntervalMs = 200;
@@ -53,6 +55,18 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
     if (!_interactionActive) return;
     _interactionActive = false;
     widget.onInteractionEnd?.call();
+  }
+
+  void _handleFocusChange() {
+    if (!mounted) return;
+    final focused = _sliderFocus.hasFocus;
+    if (focused != _focused) setState(() => _focused = focused);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sliderFocus.addListener(_handleFocusChange);
   }
 
   @override
@@ -81,6 +95,8 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
 
   @override
   void dispose() {
+    _sliderFocus.removeListener(_handleFocusChange);
+    _sliderFocus.dispose();
     _seekTimeout?.cancel();
     _finishInteraction();
     super.dispose();
@@ -94,32 +110,35 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
                 _pendingSeek ??
                 widget.position.inMilliseconds.toDouble())
             .clamp(0.0, maximum > 0 ? maximum : 1.0);
-    const accent = Colors.white;
-    final tokens = context.appTheme;
-    final inactive = widget.mobileStyle ? Colors.white30 : tokens.borderStrong;
-    final active = _hovering || _dragValue != null;
+    final accent = Theme.of(context).colorScheme.primary;
+    final active = _hovering || _focused || _dragValue != null;
+    final activeTrack = widget.mobileStyle || active;
+    final thumbRadius = widget.mobileStyle
+        ? (_dragValue != null ? 7.0 : 5.0)
+        : (active ? 6.0 : 0.0);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       cursor: SystemMouseCursors.click,
       child: SizedBox(
-        height: widget.mobileStyle ? 48 : 28,
+        height: widget.mobileStyle
+            ? PlayerTokens.timelineMobileHeight
+            : PlayerTokens.timelineDesktopHeight,
         child: SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            trackHeight: widget.mobileStyle || active ? 4 : 2,
-            thumbShape: RoundSliderThumbShape(
-              enabledThumbRadius: widget.mobileStyle || active ? 6 : 0,
-            ),
-            overlayShape: SliderComponentShape.noOverlay,
+            trackHeight: activeTrack ? 4 : 2,
+            thumbShape: RoundSliderThumbShape(enabledThumbRadius: thumbRadius),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+            overlayColor: accent.withValues(alpha: .20),
             activeTrackColor: accent,
-            inactiveTrackColor: inactive,
-            thumbColor: accent,
+            inactiveTrackColor: PlayerTokens.trackInactive,
+            thumbColor: PlayerTokens.ivory,
             trackShape: SkipIntervalTrackShape(
               intervals: widget.intervals,
               durationInSeconds: maximum / 1000,
-              skipColor: AppPalette.skipMarker,
+              skipColor: PlayerTokens.cue,
               activeFallbackColor: accent,
-              inactiveFallbackColor: inactive,
+              inactiveFallbackColor: PlayerTokens.trackInactive,
             ),
           ),
           child: Stack(
@@ -136,6 +155,7 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
                     : Duration.zero,
                 curve: Curves.linear,
                 builder: (context, value, _) => Slider(
+                  focusNode: _sliderFocus,
                   value: value.clamp(0, maximum > 0 ? maximum : 1),
                   max: maximum > 0 ? maximum : 1,
                   onChangeStart: maximum <= 0

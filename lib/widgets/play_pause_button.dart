@@ -4,11 +4,11 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_motion.dart';
-import '../theme/app_theme_extension.dart';
+import '../theme/player_tokens.dart';
 import 'animated_play_pause_icon.dart';
 
-/// A borderless transport button with independent press and playback timelines.
-/// The fixed hit target doesn't shrink with the painted surface.
+/// Solid ivory transport disc with independent press and playback timelines.
+/// The fixed hit target doesn't shrink with the painted disc or press scale.
 class PlayPauseButton extends StatefulWidget {
   const PlayPauseButton({
     super.key,
@@ -33,6 +33,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
     with SingleTickerProviderStateMixin {
   final _states = WidgetStatesController();
   late final AnimationController _feedback;
+  late final Listenable _repaint;
   Timer? _release;
   int? _pointer;
   bool _held = false;
@@ -46,6 +47,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
   void initState() {
     super.initState();
     _feedback = AnimationController(vsync: this);
+    _repaint = Listenable.merge([_feedback, _states]);
     _states.addListener(_updateFeedback);
   }
 
@@ -112,7 +114,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.appTheme;
+    final accent = Theme.of(context).colorScheme.primary;
     return SizedBox.square(
       dimension: widget.size,
       child: Listener(
@@ -124,26 +126,41 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
         onPointerUp: _endPointer,
         onPointerCancel: _endPointer,
         child: AnimatedBuilder(
-          animation: _feedback,
+          animation: _repaint,
           builder: (context, child) {
             final value = _feedback.value;
-            final surface = Color.lerp(
-              Colors.black54,
-              const Color(0xCC383838),
-              value,
-            );
+            final focused = _states.value.contains(WidgetState.focused);
+            final disc = Color.lerp(PlayerTokens.ivory, accent, .28 * value)!;
             return Transform.scale(
-              scale: _reduceMotion ? 1 : 1 - .03 * value,
+              scale: _reduceMotion ? 1 : 1 - .05 * value,
               transformHitTests: false,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: surface,
-                  border: Border.all(
-                    color: Color.lerp(Colors.white24, Colors.white70, value)!,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (focused)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        key: const ValueKey('play-pause-focus-ring'),
+                        painter: _FocusRingPainter(
+                          accent: accent,
+                          ink: PlayerTokens.ink,
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    left: 4,
+                    top: 4,
+                    right: 4,
+                    bottom: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: disc,
+                      ),
+                    ),
                   ),
-                ),
-                child: child,
+                  child!,
+                ],
               ),
             );
           },
@@ -154,7 +171,7 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
             iconSize: widget.iconSize,
             style: IconButton.styleFrom(
               fixedSize: Size.square(widget.size),
-              foregroundColor: tokens.textPrimary,
+              foregroundColor: PlayerTokens.ink,
               backgroundColor: Colors.transparent,
               hoverColor: Colors.transparent,
               focusColor: Colors.transparent,
@@ -162,10 +179,48 @@ class _PlayPauseButtonState extends State<PlayPauseButton>
               side: BorderSide.none,
               shape: const CircleBorder(),
             ),
-            icon: AnimatedPlayPauseIcon(playing: widget.playing),
+            icon: AnimatedPlayPauseIcon(
+              playing: widget.playing,
+              color: PlayerTokens.ink,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _FocusRingPainter extends CustomPainter {
+  const _FocusRingPainter({required this.accent, required this.ink});
+
+  final Color accent;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final outerRadius = size.shortestSide / 2;
+    final accentPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = PlayerTokens.focusRingWidth
+      ..color = accent;
+    final inkPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = PlayerTokens.focusRingWidth
+      ..color = ink;
+    canvas.drawCircle(
+      center,
+      outerRadius - PlayerTokens.focusRingWidth / 2,
+      accentPaint,
+    );
+    canvas.drawCircle(
+      center,
+      outerRadius - PlayerTokens.focusRingWidth - 1,
+      inkPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _FocusRingPainter oldDelegate) =>
+      oldDelegate.accent != accent || oldDelegate.ink != ink;
 }

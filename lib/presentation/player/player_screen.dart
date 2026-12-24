@@ -5,19 +5,22 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/services.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
 import 'package:window_manager/window_manager.dart';
+
 import '../../../providers/player/player_provider.dart';
 import 'widgets/seek_ripple_overlay.dart';
 import 'widgets/player_overlay.dart';
 import '../player/widgets/intents.dart';
 import '../player/widgets/pip_overlay.dart';
 import '../../core/logger.dart';
+
 import 'dart:async';
 import 'dart:io';
+
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_theme.dart';
 import '../../core/localization/l10n.dart';
 import 'widgets/player_status_overlay.dart';
+import 'widgets/player_subtitle_layer.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
   final int animeId;
@@ -35,7 +38,6 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _playerUi = MethodChannel('hialyth/player_ui');
-  static final _neutralTheme = AppTheme.dark(accent: Colors.white);
   late final VideoController _videoController;
   late final AppLifecycleListener _lifecycleListener;
   final FocusNode _playerFocusNode = FocusNode();
@@ -113,10 +115,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           isVideoCompleted: s.isVideoCompleted,
           isLoading: s.isLoading,
           errorCode: s.errorCode,
+          hasActiveSkip: s.activeSkip != null,
         ),
       ),
     );
+    final reduceTransparency = ref.watch(
+      settingsProvider.select((s) => s.reduceTransparency),
+    );
     final tokens = context.appTheme;
+    final statusVisible =
+        playerState.isLoading || playerState.errorCode != null;
+    final mobile = Platform.isAndroid || Platform.isIOS;
 
     final player = Scaffold(
       backgroundColor: tokens.videoSurface,
@@ -223,9 +232,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       onDoubleTapDown: (Platform.isAndroid || Platform.isIOS)
                           ? null
                           : (TapDownDetails details) {
-                              final screenWidth = MediaQuery.of(
-                                context,
-                              ).size.width;
+                              final screenWidth = MediaQuery.of(context)
+                                  .size
+                                  .width;
                               final tapX = details.globalPosition.dx;
                               _seekHideTimer?.cancel();
 
@@ -289,12 +298,38 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                   controller: _videoController,
                                   controls: NoVideoControls,
                                   fit: BoxFit.contain,
+                                  subtitleViewConfiguration:
+                                      const SubtitleViewConfiguration(
+                                        visible: false,
+                                      ),
                                 ),
                               ),
                             ),
                           ),
-                          if (playerState.isLoading ||
-                              playerState.errorCode != null)
+                          Positioned.fill(
+                            child: PlayerSubtitleLayer(
+                              subtitleStream: notifier.player.stream.subtitle,
+                              initialSubtitle: notifier.player.state.subtitle,
+                              sidebarOpen: playerState.isSidebarOpen,
+                              hasSkip: playerState.hasActiveSkip,
+                              visible: !statusVisible,
+                              mobileStyle: mobile,
+                              reduceTransparency: reduceTransparency,
+                            ),
+                          ),
+                          if (!AppMotion.isReduced(context))
+                            Positioned.fill(
+                              child: SeekRippleOverlay(
+                                isLeft: _showLeftRipple,
+                                isRight: _showRightRipple,
+                                seconds: _seekAccumulator,
+                              ),
+                            ),
+                          if (playerState.isPiP)
+                            const PipOverlay()
+                          else if (!statusVisible && !playerState.isSidebarOpen)
+                            const PlayerOverlay(),
+                          if (statusVisible)
                             Positioned.fill(
                               child: PlayerStatusOverlay(
                                 loading: playerState.isLoading,
@@ -309,18 +344,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                 },
                               ),
                             ),
-                          if (!AppMotion.isReduced(context))
-                            Positioned.fill(
-                              child: SeekRippleOverlay(
-                                isLeft: _showLeftRipple,
-                                isRight: _showRightRipple,
-                                seconds: _seekAccumulator,
-                              ),
-                            ),
-                          if (playerState.isPiP)
-                            const PipOverlay()
-                          else
-                            const PlayerOverlay(),
                           AnimatedSwitcher(
                             duration: AppMotion.resolveDuration(
                               context,
@@ -358,7 +381,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           _playerFocusNode.requestFocus();
         }
       },
-      child: Theme(data: _neutralTheme, child: player),
+      child: player,
     );
   }
 

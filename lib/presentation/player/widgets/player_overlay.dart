@@ -1,73 +1,91 @@
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../../widgets/custom_title_bar.dart';
-import 'player_progress_bar.dart';
-import '../../../theme/app_icons.dart';
-import '../../../theme/app_theme_extension.dart';
-import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
-import '../../../../widgets/glass_surface.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme_extension.dart';
+import '../../../theme/player_tokens.dart';
 import 'mobile_player_overlay.dart';
+import 'player_chrome_metrics.dart';
 import 'player_control_fade.dart';
+import 'player_controls.dart';
+import 'player_dock.dart';
+import 'player_identity.dart';
+import 'player_progress_bar.dart';
 
 class PlayerOverlay extends ConsumerWidget {
   const PlayerOverlay({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
     final isVisible = ref.watch(playerProvider.select((s) => s.isUiVisible));
     final mobile = Platform.isAndroid || Platform.isIOS;
     final activeSkip = ref.watch(playerProvider.select((s) => s.activeSkip));
     final reduceTransparency = ref.watch(
       settingsProvider.select((s) => s.reduceTransparency),
     );
+    final sidebarOpen = ref.watch(
+      playerProvider.select((s) => s.isSidebarOpen),
+    );
+    final loading = ref.watch(playerProvider.select((s) => s.isLoading));
+    final errorCode = ref.watch(playerProvider.select((s) => s.errorCode));
+    if (sidebarOpen || loading || errorCode != null) {
+      return const SizedBox.shrink();
+    }
 
     final videoPath =
         ref.watch(playerProvider.select((s) => s.videoPath)) ?? '';
     final animeId = ref.watch(playerProvider.select((s) => s.animeId));
     final playlist = ref.watch(playerProvider.select((s) => s.playlist));
 
-    final sidebarOpen = ref.watch(
-      playerProvider.select((s) => s.isSidebarOpen),
-    );
-
-    final isOp = activeSkip?.type == 'op';
-
-    String displayTitle = context.l10n.playerLoading;
-
-    if (videoPath.isNotEmpty) {
-      // Start with the file name as a fallback.
-      displayTitle = videoPath.split(Platform.pathSeparator).last;
-    }
-
+    String? animeTitle;
+    String? artwork;
+    var episodeIndex = 0;
     if (animeId != null) {
       final animeSync = ref.watch(animeDetailsProvider(animeId));
-      if (animeSync.value != null) {
-        final anime = animeSync.value!;
-        // Playlist indices are zero-based.
-        final epIndex = playlist.indexOf(videoPath) + 1;
-
-        if (epIndex > 0) {
-          displayTitle =
-              '${anime.title} · ${context.l10n.playerEpisodeNumber(epIndex)}';
-        } else {
-          displayTitle = anime.title;
-        }
+      final anime = animeSync.value;
+      if (anime != null) {
+        animeTitle = anime.title;
+        artwork = anime.coverUrl;
+        final index = playlist.indexOf(videoPath);
+        if (index >= 0) episodeIndex = index + 1;
       }
     }
+    final fileName = videoPath.isNotEmpty
+        ? videoPath.split(Platform.pathSeparator).last
+        : context.l10n.playerLoading;
+    final info = PlayerMediaInfo.resolve(
+      animeTitle: animeTitle,
+      fileName: fileName,
+      episodeIndex: episodeIndex,
+      artwork: artwork,
+      localizeEpisodeNumber: context.l10n.playerEpisodeNumber,
+    );
 
     final fadeDuration = AppMotion.resolveDuration(
       context,
       const Duration(milliseconds: 300),
     );
 
-    if (mobile) return MobilePlayerOverlay(title: displayTitle);
+    if (mobile) {
+      return MobilePlayerOverlay(
+        title: info.title,
+        episodeLabel: info.episodeLabel,
+        artwork: info.artwork,
+      );
+    }
 
+    final tokens = context.appTheme;
+    final l10n = context.l10n;
+    final notifier = ref.read(playerProvider.notifier);
+    final isOp = activeSkip?.type == 'op';
     return Stack(
       children: [
         Positioned(
@@ -78,58 +96,62 @@ class PlayerOverlay extends ConsumerWidget {
             visible: isVisible,
             duration: fadeDuration,
             child: Container(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+              padding: const EdgeInsets.only(
+                bottom: PlayerChromeMetrics.desktopGradientTopPadding,
+              ),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [tokens.scrim(0.8), Colors.transparent],
+                  colors: [
+                    tokens.scrim(.86),
+                    tokens.scrim(.58),
+                    tokens.scrim(0),
+                  ],
+                  stops: const [0, .72, 1],
                 ),
               ),
-              child: CustomTitleBar(
-                backgroundColor: Colors.transparent,
-                leading: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(width: AppSpacing.xxs),
-                    Tooltip(
-                      message: context.l10n.playerBack,
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      margin: const EdgeInsets.only(top: AppSpacing.s10),
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceOverlay.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        border: Border.all(color: tokens.borderStrong),
-                      ),
-                      textStyle: TextStyle(
-                        color: tokens.textSubtle,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      waitDuration: const Duration(milliseconds: 500),
-                      showDuration: const Duration(seconds: 2),
-                      child: IconButton(
-                        icon: Icon(
-                          AppIcons.back,
-                          color: tokens.textPrimary,
-                          size: 24,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CustomTitleBar(
+                    backgroundColor: tokens.scrim(0),
+                    title: const SizedBox.shrink(),
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: AppSpacing.xxs),
+                        PlayerControlButton(
+                          key: const ValueKey('desktop-player-back'),
+                          icon: const Icon(AppIcons.back),
+                          tooltip: l10n.playerBack,
+                          size: 40,
+                          iconSize: 22,
+                          onPressed: () => Navigator.pop(context),
                         ),
-                        onPressed: () => Navigator.pop(context),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      PlayerChromeMetrics.desktopIdentityHorizontalInset,
+                      PlayerChromeMetrics.desktopIdentityTopGap,
+                      PlayerChromeMetrics.desktopIdentityHorizontalInset,
+                      0,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: PlayerChromeMetrics.desktopIdentityMaxWidth,
+                        ),
+                        child: PlayerIdentity(info: info),
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                  ],
-                ),
-                title: Text(
-                  displayTitle,
-                  style: TextStyle(
-                    color: tokens.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                ],
               ),
             ),
           ),
@@ -143,80 +165,93 @@ class PlayerOverlay extends ConsumerWidget {
             duration: fadeDuration,
             child: Container(
               padding: const EdgeInsets.only(
-                top: AppSpacing.s64,
-                bottom: AppSpacing.md,
+                top: PlayerChromeMetrics.desktopGradientBottomPadding,
               ),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.bottomCenter,
                   end: Alignment.topCenter,
-                  colors: [tokens.scrim(0.9), Colors.transparent],
+                  colors: [
+                    tokens.scrim(.92),
+                    tokens.scrim(.64),
+                    tokens.scrim(0),
+                  ],
+                  stops: const [0, .55, 1],
                 ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GlassSurface(
-                  reduceTransparency: reduceTransparency || sidebarOpen,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: const PlayerProgressBar(),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: 120,
-          right: 48,
-          child: PlayerControlFade(
-            visible: isVisible,
-            duration: fadeDuration,
-            child: AnimatedSwitcher(
-              duration: AppMotion.resolveDuration(
-                context,
-                const Duration(milliseconds: 300),
-              ),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(opacity: animation, child: child);
-              },
-              child: activeSkip == null
-                  ? const SizedBox.shrink(key: ValueKey('empty_skip'))
-                  : GlassSurface(
-                      key: const ValueKey('skip_button'),
-                      reduceTransparency: reduceTransparency || sidebarOpen,
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
-                      child: TextButton.icon(
-                        key: const ValueKey('desktop-player-skip'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: tokens.textPrimary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                            vertical: AppSpacing.md,
-                          ),
-                        ),
-                        icon: const Icon(AppIcons.skipForward, size: 24),
-                        label: Text(
-                          isOp
-                              ? context.l10n.playerSkipOpening
-                              : context.l10n.playerSkipEnding,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        onPressed: () {
-                          ref
-                              .read(playerProvider.notifier)
-                              .seek(
-                                Duration(
-                                  milliseconds: (activeSkip.endTime * 1000)
-                                      .toInt(),
-                                ),
-                              );
-                        },
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: AppMotion.resolveDuration(
+                        context,
+                        const Duration(milliseconds: 300),
                       ),
+                      switchInCurve: AppMotion.enter,
+                      switchOutCurve: AppMotion.exit,
+                      layoutBuilder: (currentChild, previousChildren) =>
+                          currentChild ?? const SizedBox.shrink(),
+                      transitionBuilder: (child, animation) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: activeSkip == null
+                          ? const SizedBox.shrink(
+                              key: ValueKey('empty_desktop_skip'),
+                            )
+                          : Column(
+                              key: const ValueKey('desktop-skip-row'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: PlayerChromeMetrics
+                                        .desktopDockHorizontalInset,
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: PlayerTokens.dockMaxWidth,
+                                      ),
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: PlayerSkipButton(
+                                          key: const ValueKey(
+                                            'desktop-player-skip',
+                                          ),
+                                          label: isOp
+                                              ? l10n.playerSkipOpening
+                                              : l10n.playerSkipEnding,
+                                          reduceTransparency:
+                                              reduceTransparency || sidebarOpen,
+                                          onPressed: () => notifier.seek(
+                                            Duration(
+                                              milliseconds:
+                                                  (activeSkip.endTime * 1000)
+                                                      .toInt(),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(
+                                  height: PlayerChromeMetrics.desktopSkipGap,
+                                ),
+                              ],
+                            ),
                     ),
+                    PlayerDock(
+                      reduceTransparency: reduceTransparency || sidebarOpen,
+                      horizontalInset:
+                          PlayerChromeMetrics.desktopDockHorizontalInset,
+                      bottomInset: PlayerChromeMetrics.desktopDockBottomInset,
+                      child: const PlayerProgressBar(),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
