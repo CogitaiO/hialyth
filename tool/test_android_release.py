@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 from android_release import (
     ABIS,
@@ -159,11 +160,54 @@ class AndroidReleaseTests(unittest.TestCase):
             package_apks(source, destination, "0.2.0")
         self.assertFalse(destination.exists())
 
-    def test_packaging_preserves_apks_and_writes_verifiable_checksums(self):
+    def make_apks(self, empty=None, omit=None):
         source = self.root / "source"
-        source.mkdir()
+        source.mkdir(exist_ok=True)
         for abi in ABIS:
-            (source / f"app-{abi}-release.apk").write_bytes(abi.encode())
+            libs = [
+                "app", "flutter", "isar", "mpv", "mediakitandroidhelper",
+                "dartjni", "datastore_shared_counter",
+            ]
+            if abi == "arm64-v8a":
+                libs.append("archive")
+            with zipfile.ZipFile(source / f"app-{abi}-release.apk", "w") as apk:
+                for name in libs:
+                    if (abi, name) != omit:
+                        apk.writestr(
+                            f"lib/{abi}/lib{name}.so",
+                            b"" if (abi, name) == empty else b"fixture",
+                        )
+        return source
+
+    def test_rejects_incomplete_native_runtime_before_copying_any_split(self):
+        destination = self.root / "dist"
+        for problem, abi, name in [
+            ("omit", "arm64-v8a", "archive"),
+            ("empty", "x86_64", "mpv"),
+            ("omit", "armeabi-v7a", "isar"),
+        ]:
+            with self.subTest(abi=abi, name=name):
+                source = self.make_apks(**{problem: (abi, name)})
+                with self.assertRaisesRegex(ValueError, f"lib/{abi}/lib{name}.so"):
+                    package_apks(source, destination, "0.2.0")
+                self.assertFalse(destination.exists())
+
+    def test_rejects_an_apk_with_the_wrong_abi(self):
+        source = self.make_apks()
+        (source / "app-x86_64-release.apk").write_bytes(
+            (source / "app-arm64-v8a-release.apk").read_bytes()
+        )
+        with self.assertRaisesRegex(ValueError, "lib/x86_64/libflutter.so"):
+            package_apks(source, self.root / "dist", "0.2.0")
+
+    def test_rejects_a_nonempty_corrupt_apk(self):
+        source = self.make_apks()
+        (source / "app-arm64-v8a-release.apk").write_bytes(b"not an apk")
+        with self.assertRaisesRegex(ValueError, "invalid APK archive"):
+            package_apks(source, self.root / "dist", "0.2.0")
+
+    def test_packaging_preserves_apks_and_writes_verifiable_checksums(self):
+        source = self.make_apks()
         destination = self.root / "dist"
         package_apks(source, destination, "0.2.0")
         checksums = (destination / "SHA256SUMS").read_text().splitlines()

@@ -10,9 +10,14 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
 
 ABIS = ("armeabi-v7a", "arm64-v8a", "x86_64")
+RUNTIME_LIBRARIES = {
+    "libapp.so", "libflutter.so", "libisar.so", "libmpv.so",
+    "libmediakitandroidhelper.so", "libdartjni.so", "libdatastore_shared_counter.so",
+}
 SIGNING_SETTINGS = (
     "ANDROID_KEYSTORE_BASE64",
     "ANDROID_KEYSTORE_PASSWORD",
@@ -107,10 +112,27 @@ def prepare_signing(settings, directory):
         return Path(output.name)
 
 
+def validate_apk_libraries(apk, abi):
+    required = {f"lib/{abi}/{name}" for name in RUNTIME_LIBRARIES}
+    if abi == "arm64-v8a":
+        required.add(f"lib/{abi}/libarchive.so")
+    try:
+        with zipfile.ZipFile(apk) as archive:
+            missing = required.difference(
+                item.filename for item in archive.infolist() if item.file_size
+            )
+    except zipfile.BadZipFile as error:
+        raise ValueError(f"{apk.name}: invalid APK archive") from error
+    if missing:
+        raise ValueError(f"{apk.name}: missing or empty: {', '.join(sorted(missing))}")
+
+
 def package_apks(source, destination, version):
     sources = [source / f"app-{abi}-release.apk" for abi in ABIS]
     if any(not path.is_file() or not path.stat().st_size for path in sources):
         raise ValueError("All three nonempty split release APKs must exist before packaging")
+    for abi, apk in zip(ABIS, sources):
+        validate_apk_libraries(apk, abi)
     destination.mkdir(parents=True, exist_ok=True)
     checksums = []
     for abi, apk in zip(ABIS, sources):
