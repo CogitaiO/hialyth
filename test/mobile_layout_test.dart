@@ -130,7 +130,7 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [playerProvider.overrideWith((ref) => notifier)],
+        overrides: [playerProvider.overrideWith(() => notifier)],
         child: MaterialApp(
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -378,7 +378,7 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [playerProvider.overrideWith((ref) => notifier)],
+        overrides: [playerProvider.overrideWith(() => notifier)],
         child: MaterialApp(
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -417,7 +417,7 @@ void main() {
         );
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [playerProvider.overrideWith((ref) => notifier)],
+            overrides: [playerProvider.overrideWith(() => notifier)],
             child: MaterialApp(
               theme: AppTheme.dark(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -520,7 +520,7 @@ void main() {
       notifier.seed(paths);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [playerProvider.overrideWith((ref) => notifier)],
+          overrides: [playerProvider.overrideWith(() => notifier)],
           child: MaterialApp(
             theme: AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,

@@ -128,7 +128,7 @@ class _DetailsFixture {
             yield* _updates.stream;
           }),
           playerProvider.overrideWith(
-            (ref) => _NavigationNotifier(_repository, prefs),
+            () => _NavigationNotifier(_repository, prefs),
           ),
         ],
         child: MaterialApp(

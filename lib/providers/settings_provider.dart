@@ -1,22 +1,35 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_palette.dart';
 import 'library_provider.dart';
+import 'standalone_notifier.dart';
 
 final savedFoldersProvider =
-    StateNotifierProvider<SavedFoldersNotifier, List<String>>((ref) {
-      final prefs = ref.watch(sharedPrefsProvider);
-      return SavedFoldersNotifier(prefs);
-    });
+    NotifierProvider<SavedFoldersNotifier, List<String>>(
+      SavedFoldersNotifier.fromProvider,
+    );
 
-class SavedFoldersNotifier extends StateNotifier<List<String>> {
-  final SharedPreferences _prefs;
+class SavedFoldersNotifier extends StandaloneNotifier<List<String>> {
   static const _key = 'library_folders';
-  SavedFoldersNotifier(this._prefs) : super(_prefs.getStringList(_key) ?? []);
+
+  SavedFoldersNotifier(SharedPreferences prefs) : _prefs = prefs {
+    initDetached(prefs.getStringList(_key) ?? []);
+  }
+
+  SavedFoldersNotifier.fromProvider();
+
+  late SharedPreferences _prefs;
+
+  @override
+  List<String> build() {
+    final prefs = ref.watch(sharedPrefsProvider);
+    _prefs = prefs;
+    return attach(prefs.getStringList(_key) ?? []);
+  }
 
   void addFolder(String path) {
     if (!state.contains(path)) {
@@ -85,35 +98,39 @@ class AppSettings {
   }
 }
 
-final settingsProvider =
-    StateNotifierProvider<AppSettingsNotifier, AppSettings>((ref) {
-      final prefs = ref.watch(sharedPrefsProvider);
-      return AppSettingsNotifier(prefs);
-    });
+final settingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
+  AppSettingsNotifier.fromProvider,
+);
 
-class AppSettingsNotifier extends StateNotifier<AppSettings> {
-  final SharedPreferences _prefs;
+class AppSettingsNotifier extends StandaloneNotifier<AppSettings> {
+  AppSettingsNotifier(SharedPreferences prefs) : _prefs = prefs {
+    initDetached(_read(prefs));
+  }
 
-  AppSettingsNotifier(this._prefs)
-    : super(
-        AppSettings(
-          audioLanguage:
-              _prefs.getString('pref_alang') ??
-              AppSettings.defaultAudioLanguage,
-          subLanguage:
-              _prefs.getString('pref_slang') ??
-              AppSettings.defaultSubtitleLanguage,
-          hwdec: AppSettings.decoderForPlatform(_prefs.getString('pref_hwdec')),
-          discordRpcEnabled: _prefs.getBool('pref_discord') ?? true,
-          autoSkipEnabled: _prefs.getBool('pref_autoskip') ?? false,
-          reduceMotion: _prefs.getBool('pref_reduce_motion') ?? false,
-          reduceTransparency:
-              _prefs.getBool('pref_reduce_transparency') ?? false,
-          accentColorValue:
-              _prefs.getInt('pref_color') ??
-              AppPalette.fallbackAccent.toARGB32(),
-        ),
-      );
+  AppSettingsNotifier.fromProvider();
+
+  late SharedPreferences _prefs;
+
+  static AppSettings _read(SharedPreferences prefs) => AppSettings(
+    audioLanguage:
+        prefs.getString('pref_alang') ?? AppSettings.defaultAudioLanguage,
+    subLanguage:
+        prefs.getString('pref_slang') ?? AppSettings.defaultSubtitleLanguage,
+    hwdec: AppSettings.decoderForPlatform(prefs.getString('pref_hwdec')),
+    discordRpcEnabled: prefs.getBool('pref_discord') ?? true,
+    autoSkipEnabled: prefs.getBool('pref_autoskip') ?? false,
+    reduceMotion: prefs.getBool('pref_reduce_motion') ?? false,
+    reduceTransparency: prefs.getBool('pref_reduce_transparency') ?? false,
+    accentColorValue:
+        prefs.getInt('pref_color') ?? AppPalette.fallbackAccent.toARGB32(),
+  );
+
+  @override
+  AppSettings build() {
+    final prefs = ref.watch(sharedPrefsProvider);
+    _prefs = prefs;
+    return attach(_read(prefs));
+  }
 
   void updateAudioLang(String langCode) {
     state = state.copyWith(audioLanguage: langCode);

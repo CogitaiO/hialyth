@@ -96,7 +96,7 @@ void main() {
         'Beta',
         'Zulu',
       ]);
-      container.read(searchQueryProvider.notifier).state = 'zulu';
+      container.read(searchQueryProvider.notifier).setQuery('zulu');
       expect(container.read(filteredAnimeProvider).single.title, 'Zulu');
     },
   );

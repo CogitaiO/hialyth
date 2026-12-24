@@ -100,11 +100,11 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
   }
 
   void _select(int index, List<String> collections) {
-    ref.read(selectedSidebarIndexProvider.notifier).state = index;
+    ref.read(selectedSidebarIndexProvider.notifier).select(index);
     if (index == 5 &&
         ref.read(selectedCollectionProvider) == null &&
         collections.isNotEmpty) {
-      ref.read(selectedCollectionProvider.notifier).state = collections.first;
+      ref.read(selectedCollectionProvider.notifier).select(collections.first);
     }
   }
 
