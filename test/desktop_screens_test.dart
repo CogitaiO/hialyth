@@ -2,7 +2,7 @@
 library;
 
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
 import 'package:nekaido_pre/presentation/anime_details/widgets/left_control_panel.dart';
 import 'package:nekaido_pre/presentation/anime_details/widgets/right_info_panel.dart';

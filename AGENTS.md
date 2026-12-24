@@ -40,8 +40,18 @@ Run targeted tests by default instead of the full suite after every edit:
   Pass several paths for related files; add `--fail-fast` while debugging.
 - **Fast contour** (excludes `slow`-tagged widget/golden suites):
   `flutter test --no-pub --exclude-tags slow`
-- **Full suite** (before merge / in CI): `flutter test --no-pub`, optionally
-  with `-j 4` to `-j 6` on a local machine.
+- **Full suite** (before merge / in CI): `flutter test --no-pub -j 4`
+  (use `-j 2` when an IDE, browser or other agents are open). Do not let
+  Flutter use all cores on a 16 GB laptop.
+- **Resource limits**: do not run builds, tests and analyze in parallel.
+  Wrap heavy commands (`flutter build`, full `flutter test`, `flutter analyze`)
+  in `tool/mem_run.sh`, for example
+  `tool/mem_run.sh flutter build apk --debug --no-pub --target-platform android-arm64`.
+  It runs the command in a systemd cgroup (`MemoryHigh=6G`, `MemoryMax=8G`,
+  `MemorySwapMax=2G` by default) and falls back to a normal command when
+  systemd-run is unavailable. Gradle heap/worker limits live in
+  `android/gradle.properties`; after Android builds stop the daemon with
+  `(cd android && ./gradlew --stop)`.
 - Tag a test file with `@Tags(['slow'])` (declared in `dart_test.yaml`) only
   for heavy widget/golden suites; new tests default to the fast contour.
 

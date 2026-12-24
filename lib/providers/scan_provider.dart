@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'library_provider.dart';
 import '../data/services/file_discovery_service.dart';
+import 'standalone_notifier.dart';
 
 /// What the user should see for the current manual scan.
 enum ScanOutcome {
@@ -69,15 +71,35 @@ class ScanState {
   }
 }
 
-final scanProvider = StateNotifierProvider<ScanController, ScanState>(
-  (ref) => ScanController(ref.watch(scannerProvider)),
+final scanProvider = NotifierProvider<ScanController, ScanState>(
+  ScanController.fromProvider,
 );
 
-class ScanController extends StateNotifier<ScanState> {
-  ScanController(this._scanner) : super(const ScanState());
-  final FileDiscoveryService _scanner;
+class ScanController extends StandaloneNotifier<ScanState> {
+  ScanController(FileDiscoveryService scanner) : _scanner = scanner {
+    initDetached(const ScanState());
+  }
+
+  ScanController.fromProvider();
+
+  late FileDiscoveryService _scanner;
   bool _cancel = false;
   Completer<void>? _cancellation;
+
+  @override
+  ScanState build() {
+    _scanner = ref.watch(scannerProvider);
+    ref.onDispose(_abort);
+    return attach(const ScanState());
+  }
+
+  void _abort() {
+    _cancel = true;
+    final cancellation = _cancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
+    }
+  }
 
   void cancel() {
     _cancel = true;
@@ -156,9 +178,8 @@ class ScanController extends StateNotifier<ScanState> {
     return state;
   }
 
-  @override
   void dispose() {
-    cancel();
-    super.dispose();
+    _abort();
+    markDetachedDisposed();
   }
 }

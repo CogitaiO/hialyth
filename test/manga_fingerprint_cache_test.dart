@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show getCrc32;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/manga_archive_reader.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
@@ -263,6 +264,10 @@ void main() {
       ),
       onComplete: (value) => firstMetrics = value,
     );
+    debugPrint(
+      'M0 first scan (cold, no known mismatches): '
+      '${firstMetrics!.formatSummary()}',
+    );
     expect(firstMetrics!.calls(MangaScanStage.hash), greaterThan(0));
     expect(first.mangas.single.chapters, hasLength(2));
     expect(
@@ -281,6 +286,10 @@ void main() {
         ),
       ),
       onComplete: (value) => secondMetrics = value,
+    );
+    debugPrint(
+      'M0 repeat scan (warm input: hashMismatches from first scan): '
+      '${secondMetrics!.formatSummary()}',
     );
     expect(secondMetrics!.calls(MangaScanStage.hash), 0);
     expect(second.mangas.single.chapters, hasLength(2));

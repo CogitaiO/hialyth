@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
+import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 
@@ -40,6 +43,8 @@ Manga _manga({
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory databaseDirectory;
   late Isar isar;
   late MangaRepository repository;
@@ -942,4 +947,362 @@ void main() {
       expect(migrated.isProgressUnresolved, isTrue);
     },
   );
+
+  test('saveManga preserves fresh progress, metadata and completion', () async {
+    final root = databaseDirectory.path;
+    final saved = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Title',
+        title: 'Title',
+        chapters: [
+          ['a.jpg', 'b.jpg'],
+          ['c.jpg'],
+        ],
+      ),
+    ])).single;
+    final stale = (await repository.getMangaById(saved.id))!;
+    stale.chapters[0]
+      ..contentHash = 'manual-hash'
+      ..pages[0].contentHash = 'manual-page-hash';
+
+    await repository.saveProgressByKey(saved.id, 'chapter-2', 0);
+    await repository.completeManga(saved.id);
+    final completedAt = (await repository.getMangaById(saved.id))!.completedAt;
+    final metadataUpdatedAt = DateTime(2026, 3, 4, 5, 6, 7);
+    await repository.updateMetadata(
+      saved.id,
+      description: 'Fresh description',
+      genres: const ['Fresh Genre'],
+      alternativeTitles: const ['Fresh Alt'],
+      author: 'Fresh Author',
+      status: 'ongoing',
+      year: 2026,
+      metadataSource: 'fresh-source',
+      externalId: 'fresh-id',
+      metadataCoverUrl: 'https://example.test/cover.jpg',
+      metadataCoverCachePath: '/cache/fresh.jpg',
+      metadataUpdatedAt: metadataUpdatedAt,
+    );
+
+    await repository.saveManga(stale);
+
+    final stored = (await repository.getMangaById(saved.id))!;
+    expect(stored.currentChapterKey, 'chapter-2');
+    expect(stored.currentPage, 0);
+    expect(stored.completed, isTrue);
+    expect(stored.completedAt, completedAt);
+    expect(stored.description, 'Fresh description');
+    expect(stored.genres, ['Fresh Genre']);
+    expect(stored.alternativeTitles, ['Fresh Alt']);
+    expect(stored.author, 'Fresh Author');
+    expect(stored.status, 'ongoing');
+    expect(stored.year, 2026);
+    expect(stored.metadataSource, 'fresh-source');
+    expect(stored.externalId, 'fresh-id');
+    expect(stored.metadataCoverUrl, 'https://example.test/cover.jpg');
+    expect(stored.metadataCoverCachePath, '/cache/fresh.jpg');
+    expect(stored.metadataUpdatedAt, metadataUpdatedAt);
+    expect(stored.chapters[0].contentHash, 'manual-hash');
+    expect(stored.chapters[0].pages[0].contentHash, 'manual-page-hash');
+  });
+
+  test('saveManga does not resurrect a deleted record', () async {
+    final root = databaseDirectory.path;
+    final saved = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Deleted',
+        title: 'Deleted',
+        chapters: [
+          ['a.jpg'],
+        ],
+      ),
+    ])).single;
+    final stale = (await repository.getMangaById(saved.id))!;
+    stale.chapters.single.contentHash = 'manual-hash';
+
+    await repository.deleteManga(saved.id);
+    await repository.saveManga(stale);
+
+    expect(await repository.getMangaById(saved.id), isNull);
+    expect(await repository.getAllMangas(), isEmpty);
+  });
+
+  test('saveManga does not revert a concurrent chapter merge', () async {
+    final root = databaseDirectory.path;
+    final incoming = _manga(
+      root: root,
+      relativePath: 'Merged',
+      title: 'Merged',
+      chapters: [
+        ['a.jpg'],
+        ['b.jpg'],
+      ],
+    );
+    for (final chapter in incoming.chapters) {
+      chapter
+        ..duplicateGroup = 'chapter:merge-hash'
+        ..contentHash = 'merge-hash';
+    }
+    final saved = (await repository.reconcileScan(root, [incoming])).single;
+    final stale = (await repository.getMangaById(saved.id))!;
+    stale.chapters.first.pages.first.contentHash = 'manual-page-hash';
+
+    final merged = await repository.mergeChapters(
+      saved.id,
+      'chapter:merge-hash',
+      contentHash: 'merge-hash',
+    );
+    expect(merged!.chapters, hasLength(1));
+    await repository.saveManga(stale);
+
+    final stored = (await repository.getMangaById(saved.id))!;
+    expect(stored.chapters, hasLength(1));
+    expect(
+      stored.chapters.single.mergedSourceKeys,
+      containsAll(['chapter-1', 'chapter-2']),
+    );
+    expect(stored.chapters.single.pages.first.contentHash, 'manual-page-hash');
+  });
+
+  test('saveManga skips hashes when sourceStamp changed', () async {
+    final root = databaseDirectory.path;
+    Manga incoming(String stamp) {
+      final chapter = MangaChapter.from(
+        title: 'Chapter 1',
+        source: '$root/Series/ch-1',
+        stableKey: 'chapter-1',
+        pages: [
+          MangaPage.image(source: 'page-1.png', size: 10),
+          MangaPage.image(source: 'page-2.png', size: 20),
+        ],
+      )..sourceStamp = stamp;
+      applyMangaChapterFingerprints(chapter);
+      return Manga()
+        ..sourceKey = '$root::Series'
+        ..title = 'Series'
+        ..rootPath = root
+        ..relativePath = 'Series'
+        ..folderPath = '$root/Series'
+        ..chapters = [chapter];
+    }
+
+    final saved = (await repository.reconcileScan(root, [
+      incoming('stamp-1'),
+    ])).single;
+    final stale = (await repository.getMangaById(saved.id))!;
+    stale.chapters.single
+      ..contentHash = 'stale-hash'
+      ..pages[0].contentHash = 'stale-page-1'
+      ..pages[1].contentHash = 'stale-page-2';
+
+    await repository.reconcileScan(root, [incoming('stamp-2')]);
+    await repository.saveManga(stale);
+
+    final stored = (await repository.getMangaById(saved.id))!;
+    expect(stored.chapters.single.sourceStamp, 'stamp-2');
+    expect(stored.chapters.single.contentHash, isEmpty);
+    expect(
+      stored.chapters.single.pages.every((page) => page.contentHash.isEmpty),
+      isTrue,
+    );
+  });
+
+  test(
+    'duplicate resolution rebases on concurrent metadata and progress',
+    () async {
+      const root = 'content://provider/tree/metadata-race';
+      final seeded = (await repository.reconcileScan(root, [
+        _contentDuplicateManga(root),
+      ])).single;
+      await repository.saveProgressByKey(seeded.id, 'chapter-a', 0);
+
+      final gate = _gateDocumentReads();
+      final resolution = repository.resolveLibraryDuplicates(
+        const MangaScanOptions(autoMerge: true),
+      );
+      await gate.started.future;
+
+      final metadataUpdatedAt = DateTime(2026, 3, 4, 5, 6, 7);
+      try {
+        await repository.updateMetadata(
+          seeded.id,
+          description: 'Fresh description',
+          genres: const ['Fresh Genre'],
+          alternativeTitles: const ['Fresh Alt'],
+          author: 'Fresh Author',
+          status: 'ongoing',
+          year: 2026,
+          metadataSource: 'fresh-source',
+          externalId: 'fresh-id',
+          metadataCoverUrl: 'https://example.test/cover.jpg',
+          metadataCoverCachePath: '/cache/fresh.jpg',
+          metadataUpdatedAt: metadataUpdatedAt,
+        );
+        final newer = await repository.saveProgressByKey(
+          seeded.id,
+          'chapter-a',
+          1,
+        );
+        expect(newer?.page, 1);
+        await repository.completeManga(seeded.id);
+      } finally {
+        gate.release.complete();
+      }
+
+      final resolved = await resolution;
+      expect(resolved, hasLength(1));
+      expect(resolved.single.chapters, hasLength(1));
+      final stored = await repository.getMangaById(seeded.id);
+      expect(stored, isNotNull);
+      expect(stored!.description, 'Fresh description');
+      expect(stored.genres, ['Fresh Genre']);
+      expect(stored.alternativeTitles, ['Fresh Alt']);
+      expect(stored.author, 'Fresh Author');
+      expect(stored.status, 'ongoing');
+      expect(stored.year, 2026);
+      expect(stored.metadataSource, 'fresh-source');
+      expect(stored.externalId, 'fresh-id');
+      expect(stored.metadataCoverUrl, 'https://example.test/cover.jpg');
+      expect(stored.metadataCoverCachePath, '/cache/fresh.jpg');
+      expect(stored.metadataUpdatedAt, metadataUpdatedAt);
+      expect(stored.completed, isTrue);
+      expect(stored.completedAt, isNotNull);
+      expect(
+        await repository.getProgress(seeded.id),
+        const MangaProgress(
+          chapterKey: 'chapter-a',
+          chapter: 0,
+          page: 1,
+          completed: true,
+        ),
+      );
+      expect(
+        stored.chapters.single.mergedSourceKeys,
+        containsAll(['chapter-a', 'chapter-b']),
+      );
+    },
+  );
+
+  test(
+    'duplicate resolution keeps a record added after its snapshot',
+    () async {
+      const root = 'content://provider/tree/new-record-race';
+      final seeded = (await repository.reconcileScan(root, [
+        _contentDuplicateManga(root),
+      ])).single;
+
+      final gate = _gateDocumentReads();
+      final resolution = repository.resolveLibraryDuplicates(
+        const MangaScanOptions(autoMerge: true),
+      );
+      await gate.started.future;
+
+      final otherRoot =
+          '${databaseDirectory.path}${Platform.pathSeparator}other';
+      late final Manga added;
+      try {
+        added = (await repository.reconcileScan(otherRoot, [
+          _manga(
+            root: otherRoot,
+            relativePath: 'Added',
+            title: 'Added',
+            chapters: [
+              ['new.jpg'],
+            ],
+          ),
+        ])).single;
+      } finally {
+        gate.release.complete();
+      }
+
+      final resolved = await resolution;
+      expect(
+        resolved.map((manga) => manga.id),
+        containsAll([seeded.id, added.id]),
+      );
+      expect(await repository.getMangaById(added.id), isNotNull);
+      expect(
+        (await repository.getAllMangas()).map((manga) => manga.id),
+        containsAll([seeded.id, added.id]),
+      );
+      final resolvedSeed = resolved.firstWhere(
+        (manga) => manga.id == seeded.id,
+      );
+      expect(resolvedSeed.chapters, hasLength(1));
+    },
+  );
+
+  test('duplicate resolution does not resurrect a deleted record', () async {
+    const root = 'content://provider/tree/delete-race';
+    final seeded = (await repository.reconcileScan(root, [
+      _contentDuplicateManga(root),
+    ])).single;
+
+    final gate = _gateDocumentReads();
+    final resolution = repository.resolveLibraryDuplicates(
+      const MangaScanOptions(autoMerge: true),
+    );
+    await gate.started.future;
+    try {
+      await repository.deleteManga(seeded.id);
+      expect(await repository.getMangaById(seeded.id), isNull);
+    } finally {
+      gate.release.complete();
+    }
+
+    final resolved = await resolution;
+    expect(resolved, isEmpty);
+    expect(await repository.getMangaById(seeded.id), isNull);
+    expect(await repository.getAllMangas(), isEmpty);
+  });
+}
+
+Manga _contentDuplicateManga(String root) {
+  MangaChapter chapter(String key, int ordinal) {
+    final item = MangaChapter.from(
+      title: 'Chapter ${ordinal + 1}',
+      source: '$root/Series/$key',
+      stableKey: key,
+      pages: [
+        MangaPage.image(source: 'content://provider/document/$key-1', size: 10),
+        MangaPage.image(source: 'content://provider/document/$key-2', size: 20),
+      ],
+    );
+    applyMangaChapterFingerprints(item);
+    return item;
+  }
+
+  return Manga()
+    ..sourceKey = '$root::Series'
+    ..title = 'Series'
+    ..rootPath = root
+    ..relativePath = 'Series'
+    ..folderPath = '$root/Series'
+    ..chapters = [chapter('chapter-a', 0), chapter('chapter-b', 1)];
+}
+
+({Completer<void> started, Completer<void> release}) _gateDocumentReads() {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  final pageBytes = buildPng(width: 2, height: 3);
+  const channel = MethodChannel('hialyth/manga_documents');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, (call) async {
+    if (call.method != 'readBytes') {
+      throw StateError('Unexpected method ${call.method}');
+    }
+    if (!started.isCompleted) {
+      started.complete();
+      await release.future;
+    }
+    return pageBytes;
+  });
+  addTearDown(() {
+    if (!release.isCompleted) release.complete();
+    messenger.setMockMethodCallHandler(channel, null);
+  });
+  return (started: started, release: release);
 }

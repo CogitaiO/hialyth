@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../widgets/animated_state_icon.dart';
 import '../../../widgets/animated_play_pause_icon.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
