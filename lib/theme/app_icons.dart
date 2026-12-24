@@ -1,5 +1,5 @@
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:material_ui/material_ui.dart' show Icons;
 
 /// Semantic icon names keep the UI independent of the icon family.
 ///

@@ -1,7 +1,3 @@
-import 'dart:io';
-
-import 'package:android_file_picker/android_file_picker.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 
 import 'manga_archive_types.dart';
@@ -27,16 +23,6 @@ class MangaDocuments {
 
   static bool isDocumentUri(String value) =>
       Uri.tryParse(value)?.scheme == 'content';
-
-  static Future<String?> pickFolder() => FilePicker.getDirectoryPath(
-    androidOptions: const FilePickerAndroidOptions(
-      safOptions: AndroidSAFOptions(grant: AndroidSAFGrant.lifetime),
-    ),
-  );
-
-  /// SAF tree picker on Android, native directory picker on desktop.
-  static Future<String?> pickMangaFolder() =>
-      Platform.isAndroid ? pickFolder() : FilePicker.getDirectoryPath();
 
   Future<MangaDocumentTree> scanTree(String uri) async {
     try {

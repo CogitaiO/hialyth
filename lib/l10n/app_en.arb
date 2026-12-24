@@ -322,6 +322,10 @@
       "title": { "type": "String" }
     }
   },
+  "mangaSetCover": "Set cover",
+  "mangaResetCover": "Reset cover",
+  "mangaCoverPage": "Page number",
+  "mangaCoverError": "Could not load this cover",
   "mangaReaderImageError": "Page failed to load",
   "mangaReaderLoading": "Loading page...",
   "mangaReaderRetry": "Retry",
@@ -339,7 +343,9 @@
 
   ,
   "settingsMangaIndexing": "Indexing",
-  "settingsMangaIndexingDescription": "Manga auto-merge duplicates and ignored titles",
+  "settingsMangaIndexingDescription": "Manga duplicate handling and ignored titles",
+  "mangaCollapseDownloadCopiesTitle": "Collapse identical download copies",
+  "mangaCollapseDownloadCopiesDescription": "Show files such as Volume 1.cbz and Volume 1 (1).cbz together when all pages match. Separate from auto-merge; applies on the next scan. On by default.",
   "mangaAutoMergeTitle": "Auto-merge duplicate manga",
   "mangaAutoMergeDescription": "Combine identical chapters or volumes into one assembled unit. Off by default.",
   "mangaIgnoredTitle": "Ignored items",
