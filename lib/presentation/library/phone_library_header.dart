@@ -155,7 +155,7 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final collection = ref.watch(selectedCollectionProvider);
     final collections = ref.watch(allCollectionsProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final count = ref.watch(filteredAnimeProvider).length;
     final running = ref.watch(scanProvider).running;
     final view = ref.watch(libraryViewProvider);

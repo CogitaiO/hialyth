@@ -1,15 +1,17 @@
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../theme/app_palette.dart';
 import 'library_provider.dart';
 
 final savedFoldersProvider =
     StateNotifierProvider<SavedFoldersNotifier, List<String>>((ref) {
-  final prefs = ref.watch(sharedPrefsProvider);
-  return SavedFoldersNotifier(prefs);
-});
+      final prefs = ref.watch(sharedPrefsProvider);
+      return SavedFoldersNotifier(prefs);
+    });
 
 class SavedFoldersNotifier extends StateNotifier<List<String>> {
   final SharedPreferences _prefs;
@@ -71,31 +73,35 @@ class AppSettings {
     int? accentColorValue,
   }) {
     return AppSettings(
-        audioLanguage: audioLanguage ?? this.audioLanguage,
-        subLanguage: subLanguage ?? this.subLanguage,
-        hwdec: hwdec ?? this.hwdec,
-        discordRpcEnabled: discordRpcEnabled ?? this.discordRpcEnabled,
-        autoSkipEnabled: autoSkipEnabled ?? this.autoSkipEnabled,
-        reduceTransparency: reduceTransparency ?? this.reduceTransparency,
-        reduceMotion: reduceMotion ?? this.reduceMotion,
-        accentColorValue: accentColorValue ?? this.accentColorValue);
+      audioLanguage: audioLanguage ?? this.audioLanguage,
+      subLanguage: subLanguage ?? this.subLanguage,
+      hwdec: hwdec ?? this.hwdec,
+      discordRpcEnabled: discordRpcEnabled ?? this.discordRpcEnabled,
+      autoSkipEnabled: autoSkipEnabled ?? this.autoSkipEnabled,
+      reduceTransparency: reduceTransparency ?? this.reduceTransparency,
+      reduceMotion: reduceMotion ?? this.reduceMotion,
+      accentColorValue: accentColorValue ?? this.accentColorValue,
+    );
   }
 }
 
 final settingsProvider =
     StateNotifierProvider<AppSettingsNotifier, AppSettings>((ref) {
-  final prefs = ref.watch(sharedPrefsProvider);
-  return AppSettingsNotifier(prefs);
-});
+      final prefs = ref.watch(sharedPrefsProvider);
+      return AppSettingsNotifier(prefs);
+    });
 
 class AppSettingsNotifier extends StateNotifier<AppSettings> {
   final SharedPreferences _prefs;
 
   AppSettingsNotifier(this._prefs)
-      : super(AppSettings(
-          audioLanguage: _prefs.getString('pref_alang') ??
+    : super(
+        AppSettings(
+          audioLanguage:
+              _prefs.getString('pref_alang') ??
               AppSettings.defaultAudioLanguage,
-          subLanguage: _prefs.getString('pref_slang') ??
+          subLanguage:
+              _prefs.getString('pref_slang') ??
               AppSettings.defaultSubtitleLanguage,
           hwdec: AppSettings.decoderForPlatform(_prefs.getString('pref_hwdec')),
           discordRpcEnabled: _prefs.getBool('pref_discord') ?? true,
@@ -103,9 +109,11 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
           reduceMotion: _prefs.getBool('pref_reduce_motion') ?? false,
           reduceTransparency:
               _prefs.getBool('pref_reduce_transparency') ?? false,
-          accentColorValue: _prefs.getInt('pref_color') ??
+          accentColorValue:
+              _prefs.getInt('pref_color') ??
               AppPalette.fallbackAccent.toARGB32(),
-        ));
+        ),
+      );
 
   void updateAudioLang(String langCode) {
     state = state.copyWith(audioLanguage: langCode);
