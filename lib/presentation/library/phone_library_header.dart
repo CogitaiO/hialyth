@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
@@ -100,11 +100,11 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
   }
 
   void _select(int index, List<String> collections) {
-    ref.read(selectedSidebarIndexProvider.notifier).state = index;
+    ref.read(selectedSidebarIndexProvider.notifier).select(index);
     if (index == 5 &&
         ref.read(selectedCollectionProvider) == null &&
         collections.isNotEmpty) {
-      ref.read(selectedCollectionProvider.notifier).state = collections.first;
+      ref.read(selectedCollectionProvider.notifier).select(collections.first);
     }
   }
 
@@ -155,7 +155,7 @@ class _PhoneLibraryHeaderState extends ConsumerState<PhoneLibraryHeader> {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final collection = ref.watch(selectedCollectionProvider);
     final collections = ref.watch(allCollectionsProvider);
-    final titles = ref.watch(libraryProvider).valueOrNull ?? <Anime>[];
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final count = ref.watch(filteredAnimeProvider).length;
     final running = ref.watch(scanProvider).running;
     final view = ref.watch(libraryViewProvider);

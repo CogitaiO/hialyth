@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'manga_archive_types.dart';
+import 'manga_comic_info.dart';
 import 'manga_source.dart';
 import 'manga_zip_archive.dart';
 
@@ -149,6 +150,37 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
       );
     }
   }
+
+  Future<MangaComicInfo?> readComicInfo(
+    String archiveLocation, {
+    required String cacheKey,
+  }) async {
+    final path = await _filePath(archiveLocation, cacheKey);
+    try {
+      if (path != null) {
+        return await Isolate.run(() => _readCbzComicInfoInIsolate(path));
+      }
+      final archiveBytes = await _bytes(archiveLocation, cacheKey);
+      final archive = await MangaZipArchive.openBytes(archiveBytes);
+      try {
+        return await archive.readComicInfo();
+      } finally {
+        await archive.close();
+      }
+    } on MangaArchiveException {
+      rethrow;
+    } on MangaZipException catch (error) {
+      throw MangaArchiveException(
+        'Unable to read ComicInfo from CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": ${error.message}',
+      );
+    } catch (error) {
+      throw MangaArchiveException(
+        'Unable to read ComicInfo from CBZ archive '
+        '"${mangaLocationLeafName(archiveLocation)}": $error',
+      );
+    }
+  }
 }
 
 Future<Map<String, String>> _hashCbzEntriesInIsolate(
@@ -189,6 +221,15 @@ Future<Uint8List> _readCbzEntryInIsolate((String, String) request) async {
   final archive = await MangaZipArchive.openFile(request.$1);
   try {
     return await archive.readEntry(request.$2);
+  } finally {
+    await archive.close();
+  }
+}
+
+Future<MangaComicInfo?> _readCbzComicInfoInIsolate(String path) async {
+  final archive = await MangaZipArchive.openFile(path);
+  try {
+    return await archive.readComicInfo();
   } finally {
     await archive.close();
   }

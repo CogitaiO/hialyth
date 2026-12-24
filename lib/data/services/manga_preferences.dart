@@ -18,6 +18,7 @@ class MangaPreferences {
   static const libraryListKey = 'manga_library_list';
   static const progressPrefix = 'manga_progress_';
   static const autoMergeKey = 'manga_auto_merge';
+  static const collapseDownloadCopiesKey = 'manga_collapse_download_copies';
   static const ignoredEntriesKey = 'manga_ignored_entries';
   static const mergeDecisionsKey = 'manga_merge_decisions';
   static const hashMismatchesKey = 'manga_hash_mismatches';
@@ -31,6 +32,14 @@ class MangaPreferences {
       prefs.setString(mediaModeKey, mode);
 
   String? readReaderMode() => prefs.getString(readerModeKey);
+
+  String? archiveDirection(String key) =>
+      prefs.getString('manga_direction_$key');
+
+  Future<bool> setArchiveDirection(String key, String? direction) =>
+      direction == null
+      ? prefs.remove('manga_direction_$key')
+      : prefs.setString('manga_direction_$key', direction);
 
   Future<bool> writeReaderMode(String mode) =>
       prefs.setString(readerModeKey, mode);
@@ -50,6 +59,12 @@ class MangaPreferences {
 
   Future<bool> writeAutoMerge(bool enabled) =>
       prefs.setBool(autoMergeKey, enabled);
+
+  bool readCollapseDownloadCopies() =>
+      prefs.getBool(collapseDownloadCopiesKey) ?? true;
+
+  Future<bool> writeCollapseDownloadCopies(bool enabled) =>
+      prefs.setBool(collapseDownloadCopiesKey, enabled);
 
   bool readDuplicateHintSeen() => prefs.getBool(duplicateHintSeenKey) ?? false;
 

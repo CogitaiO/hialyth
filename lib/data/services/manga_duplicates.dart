@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../domain/manga.dart';
 import 'manga_archive_types.dart';
 import 'manga_content_hash.dart';
+import 'manga_filename_parser.dart';
 import 'manga_fingerprints.dart';
 
 /// Options supplied by the indexer to the scanner. All defaults keep complete
@@ -10,6 +11,7 @@ import 'manga_fingerprints.dart';
 class MangaScanOptions {
   const MangaScanOptions({
     this.autoMerge = false,
+    this.collapseDownloadCopies = true,
     this.ignoredTitleKeys = const {},
     this.ignoredChapterKeys = const {},
     this.mergedGroups = const {},
@@ -17,6 +19,10 @@ class MangaScanOptions {
   });
 
   final bool autoMerge;
+
+  /// Collapses sibling flat archive download copies (`Name (1).cbz`, etc.)
+  /// onto the original archive after full content hashes confirm they match.
+  final bool collapseDownloadCopies;
 
   /// Manga source keys or `title:<sourceKey>` entries.
   final Set<String> ignoredTitleKeys;
@@ -55,18 +61,51 @@ class MangaDuplicateResolution {
   final Map<String, String> decisionMigrations;
 }
 
+const String _seriesSourceKeyMarker = '::series:';
+
+/// Grouped titles use `<rawFolderKey>::series:<normalized>`, while persisted
+/// ignore decisions from before grouping refer to `<rawFolderKey>`.
+Iterable<String> _sourceKeyVariants(String sourceKey) sync* {
+  if (sourceKey.isEmpty) return;
+  var current = sourceKey;
+  yield current;
+  while (true) {
+    final index = current.lastIndexOf(_seriesSourceKeyMarker);
+    if (index <= 0) break;
+    current = current.substring(0, index);
+    yield current;
+  }
+}
+
+Iterable<String> _mangaSourceKeyVariants(Manga manga) sync* {
+  final seen = <String>{};
+  for (final key in [manga.sourceKey, ...manga.mergedSourceKeys]) {
+    for (final variant in _sourceKeyVariants(key)) {
+      if (seen.add(variant)) yield variant;
+    }
+  }
+}
+
 bool _isIgnoredTitle(Manga manga, Set<String> keys) {
   if (keys.isEmpty) return false;
-  return keys.contains(manga.sourceKey) ||
-      keys.contains(mangaTitleIgnoreKey(manga.sourceKey));
+  for (final sourceKey in _mangaSourceKeyVariants(manga)) {
+    if (keys.contains(sourceKey) ||
+        keys.contains(mangaTitleIgnoreKey(sourceKey))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool _isIgnoredChapter(Manga manga, MangaChapter chapter, Set<String> keys) {
   if (keys.isEmpty) return false;
-  return keys.contains(
-        mangaChapterIgnoreKey(manga.sourceKey, chapter.stableKey),
-      ) ||
-      keys.contains(chapter.stableKey);
+  if (keys.contains(chapter.stableKey)) return true;
+  for (final sourceKey in _mangaSourceKeyVariants(manga)) {
+    if (keys.contains(mangaChapterIgnoreKey(sourceKey, chapter.stableKey))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 String _pageVariantKey(MangaPageSource source) =>
@@ -333,6 +372,175 @@ bool _titleContentHashesOverlapEnough(Manga a, Manga b) {
 bool mangaTitlesContentHashesMatch(Manga a, Manga b) =>
     _titleContentHashesOverlapEnough(a, b);
 
+class _DownloadCopyEntry {
+  const _DownloadCopyEntry({
+    required this.chapter,
+    required this.parent,
+    required this.stem,
+    required this.extension,
+    required this.isCopy,
+  });
+
+  final MangaChapter chapter;
+  final String parent;
+  final String stem;
+  final String extension;
+  final bool isCopy;
+
+  String get groupKey => '$parent\u0000$stem\u0000$extension';
+}
+
+/// Parses a flat archive chapter's raw stable key (`archive:<relativePath>`).
+/// Chaptered archives (`archive:path#chapter`) and loose image chapters are
+/// not download copies.
+_DownloadCopyEntry? _parseDownloadCopy(MangaChapter chapter) {
+  if (!chapter.isArchive) return null;
+  final stableKey = chapter.stableKey;
+  if (!stableKey.startsWith('archive:')) return null;
+  final rawPath = stableKey.substring('archive:'.length);
+  if (rawPath.isEmpty || rawPath.contains('#')) return null;
+  final normalized = rawPath.replaceAll('\\', '/');
+  final slash = normalized.lastIndexOf('/');
+  final parent = slash < 0 ? '' : normalized.substring(0, slash);
+  final fileName = slash < 0 ? normalized : normalized.substring(slash + 1);
+  final dot = fileName.lastIndexOf('.');
+  if (dot <= 0 || dot == fileName.length - 1) return null;
+  final extension = fileName.substring(dot).toLowerCase();
+  final parsed = parseMangaFilename(fileName);
+  if (parsed.isDuplicateCopy &&
+      !RegExp(r' \([1-9]\d*\)$').hasMatch(parsed.rawTitle)) {
+    return null;
+  }
+  final stem = parsed.copyBase;
+  if (stem.trim().isEmpty) return null;
+  return _DownloadCopyEntry(
+    chapter: chapter,
+    parent: parent,
+    stem: stem,
+    extension: extension,
+    isCopy: parsed.isDuplicateCopy,
+  );
+}
+
+bool _sameOrderedPageHashes(MangaChapter a, MangaChapter b) {
+  if (a.pages.isEmpty || a.pages.length != b.pages.length) return false;
+  for (var i = 0; i < a.pages.length; i++) {
+    final aHash = a.pages[i].contentHash;
+    final bHash = b.pages[i].contentHash;
+    if (aHash.isEmpty || bHash.isEmpty || aHash != bHash) return false;
+  }
+  return true;
+}
+
+/// Combines verified download copies by page position so repeated pages keep
+/// distinct alternatives and no pages are appended or duplicated.
+void _mergeDownloadCopyInto(MangaChapter target, MangaChapter other) {
+  final targetKeys = <String>{
+    if (target.stableKey.isNotEmpty) target.stableKey,
+    ...target.mergedSourceKeys,
+  };
+  final otherKeys = <String>{
+    if (other.stableKey.isNotEmpty) other.stableKey,
+    ...other.mergedSourceKeys,
+  };
+  final alignedByPosition =
+      target.pages.length == other.pages.length &&
+      (_sameOrderedPageHashes(target, other) ||
+          (target.contentHash.isNotEmpty &&
+              target.contentHash == other.contentHash));
+  if (!alignedByPosition) {
+    mergeChapterInto(target, other);
+    return;
+  }
+  target.mergedSourceKeys = <String>{...targetKeys, ...otherKeys}.toList();
+  for (var i = 0; i < target.pages.length; i++) {
+    final page = target.pages[i];
+    final otherPage = other.pages[i];
+    _addAlternative(page, _sourceFor(otherPage));
+    for (final alternative in otherPage.alternatives) {
+      _addAlternative(page, alternative);
+    }
+  }
+  target.duplicateKeys = [];
+}
+
+/// Collapses only sibling flat archive download copies that share parent,
+/// raw stem (ignoring a trailing `(1)`/`(2)` suffix), and extension, and only
+/// when full content hashes confirm equality. The original archive (or the
+/// first sorted copy when no original exists) stays primary.
+Future<void> _collapseDownloadCopies(
+  Manga manga,
+  MangaChapterHasher hashChapter,
+  Set<String> knownMismatches,
+  Set<String> newMismatches,
+) async {
+  final groups = <String, List<_DownloadCopyEntry>>{};
+  for (final chapter in manga.chapters) {
+    final entry = _parseDownloadCopy(chapter);
+    if (entry == null) continue;
+    groups.putIfAbsent(entry.groupKey, () => []).add(entry);
+  }
+  if (groups.isEmpty) return;
+
+  final remove = <MangaChapter>{};
+  for (final entries in groups.values) {
+    if (entries.length < 2) continue;
+    if (!entries.any((entry) => entry.isCopy)) continue;
+    entries.sort((a, b) {
+      if (a.isCopy != b.isCopy) return a.isCopy ? 1 : -1;
+      return compareMangaNames(a.chapter.stableKey, b.chapter.stableKey);
+    });
+
+    final hashes = <MangaChapter, String?>{};
+    Future<String?> hashOf(MangaChapter chapter) async {
+      if (hashes.containsKey(chapter)) return hashes[chapter];
+      final hash = await _hashCached(chapter, hashChapter);
+      hashes[chapter] = hash;
+      return hash;
+    }
+
+    final representatives = <_DownloadCopyEntry>[entries.first];
+    for (final copy in entries.skip(1)) {
+      final other = copy.chapter;
+      var merged = false;
+      for (final representative in representatives) {
+        final target = representative.chapter;
+        if (target.pages.length != other.pages.length) continue;
+        if (!mangaChapterFingerprintsMatch(target, other)) continue;
+        final mismatchKey = mangaChapterMismatchKey(target, other);
+        if (knownMismatches.contains(mismatchKey)) continue;
+        final targetHash = await hashOf(target);
+        final otherHash = await hashOf(other);
+        if (targetHash != null &&
+            otherHash != null &&
+            targetHash.isNotEmpty &&
+            otherHash.isNotEmpty) {
+          if (targetHash == otherHash) {
+            _mergeDownloadCopyInto(target, other);
+            target
+              ..duplicateGroup = ''
+              ..duplicateKeys = [];
+            remove.add(other);
+            merged = true;
+            break;
+          }
+          if (knownMismatches.add(mismatchKey)) {
+            newMismatches.add(mismatchKey);
+          }
+        }
+      }
+      if (!merged) representatives.add(copy);
+    }
+  }
+
+  if (remove.isNotEmpty) {
+    manga.chapters = [
+      for (final chapter in manga.chapters)
+        if (!remove.contains(chapter)) chapter,
+    ];
+  }
+}
+
 /// Resolves ignore-list entries, marks fingerprint-compatible duplicates as
 /// possible duplicates, and only merges after full content hashes match.
 Future<MangaDuplicateResolution> resolveMangaDuplicatesAsync(
@@ -372,6 +580,9 @@ Future<MangaDuplicateResolution> resolveMangaDuplicatesAsync(
 
   // Chapter-level candidates and confirmed merges within each title.
   for (final manga in list) {
+    if (options.collapseDownloadCopies) {
+      await _collapseDownloadCopies(manga, hashChapter, known, newMismatches);
+    }
     final buckets = <String, List<MangaChapter>>{};
     for (final chapter in manga.chapters) {
       final signature = chapter.sizeSignature;

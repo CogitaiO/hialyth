@@ -6,9 +6,9 @@ list(APPEND FLUTTER_PLUGIN_LIST
   discord_rpc
   isar_community_flutter_libs
   media_kit_libs_linux
-  media_kit_video
   screen_retriever_linux
   url_launcher_linux
+  media_kit_video
   window_manager
 )
 

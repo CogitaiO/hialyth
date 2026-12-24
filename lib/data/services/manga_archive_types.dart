@@ -13,11 +13,20 @@ class MangaArchiveException implements Exception {
 }
 
 class MangaArchiveEntry {
-  const MangaArchiveEntry({required this.name, required this.size, this.crc32});
+  const MangaArchiveEntry({
+    required this.name,
+    required this.size,
+    this.crc32,
+    this.hasComicInfo = false,
+  });
 
   final String name;
   final int size;
   final int? crc32;
+
+  /// Whether the archive contains a `ComicInfo.xml` metadata entry. Filled
+  /// while listing a CBZ so callers can skip reopening archives without it.
+  final bool hasComicInfo;
 }
 
 /// Common interface for local archive formats. Everything outside this layer
