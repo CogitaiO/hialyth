@@ -2,6 +2,14 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.6] - 2026-12-25
+
+- Unified the Anime and Manga details screens: Manga Details now uses a cover-derived backdrop, exact 2:3 cover, one full-width Read/Continue CTA, an equal-width secondary action grid, distinct automatic fetch vs manual search actions, a single empty metadata message, shared expandable descriptions, flat metadata tags, and a separated danger-styled remove action.
+- Anime Details adds a primary Start/Continue CTA near the title and episode list with responsive 320 dp / 200% text layout, plus flat episode rows with thin dividers and a high-contrast tonal side-bar marker for the current episode.
+- Long-press or `…` on anime cards and manga grid/list cards opens a shared bottom action sheet with the cover and title, platform actions, duplicate actions for manga, and danger-styled removal with named confirmation text.
+- Collection dialog visually separates creating a new collection from selecting an existing one with an explicit checkmark and selected surface, clear Create/Add button labels and disabled states, and keyboard-aware scrolling in compact landscape.
+- Planned titles now auto-promote to Watching when the first playback progress or watched episode is saved without overriding manual Completed or Dropped; legacy Planned records with existing progress are normalized on startup, filter counts share one source, and Continue Watching shows the exact resume point (`Ep. N · M:SS`).
+
 ## [0.7.2-beta.5] - 2026-12-25
 
 - Chapter sheet header now shows the manga title, and empty chapter titles fall back to a numbered chapter label instead of a generic heading.
