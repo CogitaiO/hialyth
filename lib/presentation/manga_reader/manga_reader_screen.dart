@@ -139,15 +139,27 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     ReadingMode.longStripGaps => context.l10n.readerModeStripGaps,
   };
 
-  String _chapterLabel() {
-    final title = widget.chapterTitle ?? '';
+  static final RegExp _genericChapterTitle = RegExp(
+    r'^(chapter|ch\.?|глава|гл\.?|том|vol\.?|volume)\s*[-#]?\s*\d+.*$',
+    caseSensitive: false,
+  );
+
+  String _chapterLabel(BuildContext context) {
+    final rawTitle = widget.chapterTitle?.trim() ?? '';
     final index = widget.chapterIndex;
     final count = widget.chapterCount;
-    if (index != null && count != null && count > 0) {
-      final prefix = '${index + 1}/$count';
-      return title.isEmpty ? prefix : '$prefix · $title';
+    final hasPosition =
+        index != null &&
+        count != null &&
+        count > 0 &&
+        index >= 0 &&
+        index < count;
+    if (!hasPosition) return rawTitle;
+    final position = context.l10n.mangaReaderChapterPosition(index + 1, count);
+    if (rawTitle.isEmpty || _genericChapterTitle.hasMatch(rawTitle)) {
+      return position;
     }
-    return title;
+    return '$rawTitle · $position';
   }
 
   @override
@@ -155,6 +167,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     final l10n = context.l10n;
     final tokens = context.appTheme;
     final rtl = _mode.isRtl;
+    final chapterLabel = _chapterLabel(context);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -266,10 +279,12 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      if (widget.chapterTitle != null &&
-                                          widget.chapterTitle!.isNotEmpty)
+                                      if (chapterLabel.isNotEmpty)
                                         Text(
-                                          _chapterLabel(),
+                                          chapterLabel,
+                                          key: const ValueKey(
+                                            'reader-chapter-label',
+                                          ),
                                           style: Theme.of(context)
                                               .textTheme
                                               .bodySmall

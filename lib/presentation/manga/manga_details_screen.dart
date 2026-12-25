@@ -13,6 +13,7 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/destructive_action.dart';
 import '../../widgets/manga_cover.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
@@ -35,13 +36,14 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<bool> _confirmRemoveTitle() async {
+  Future<bool> _confirmRemoveTitle(Manga manga) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         final l10n = dialogContext.l10n;
         return AlertDialog(
-          title: Text(l10n.mangaRemoveTitleConfirmTitle),
+          key: const ValueKey('manga-remove-title-dialog'),
+          title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
           content: Text(l10n.mangaRemoveTitleConfirmBody),
           actions: [
             TextButton(
@@ -50,7 +52,8 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
               child: Text(l10n.dialogCancel),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+              key: const ValueKey('manga-remove-title-confirm'),
+              style: destructiveConfirmButtonStyle(dialogContext),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.dialogRemove),
             ),
@@ -62,7 +65,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   Future<void> _removeFromLibrary(Manga manga) async {
-    if (!await _confirmRemoveTitle()) return;
+    if (!await _confirmRemoveTitle(manga)) return;
     if (!mounted) return;
     await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
     if (mounted) Navigator.of(context).maybePop();

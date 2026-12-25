@@ -321,8 +321,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hide extra copy'));
     await tester.pumpAndSettle();
-    expect(find.text('Remove chapter / source?'), findsOneWidget);
-    await tester.tap(find.text('Remove'));
+    expect(
+      find.byKey(const ValueKey('manga-chapter-confirm-dialog')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Hide "'), findsOneWidget);
+    expect(
+      find.textContaining('Files on disk are not deleted'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Hide'));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
