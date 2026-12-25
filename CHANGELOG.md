@@ -2,6 +2,10 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.1-beta.3] - 2026-12-25
+
+- Redesigned the mobile landscape video player overlay in YouTube style: centered `64 dp` semi-transparent black play/pause and `48 dp` previous/next episode circle controls (dimmed at `35%` opacity when unavailable), removed the bottom dock panel in favor of a `3 dp` progress bar with `12 dp`/`18 dp` thumb and inline `2 dp`-gapped skip segments, soft top/bottom gradients, and `200 ms` control fade.
+
 ## [0.7.1-beta.2] - 2026-12-25
 
 - Restored the Hialyth Android `applicationId` and namespace (`com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug`) from `develop`, aligning beta packaging with the Hialyth app identity.
