@@ -6,6 +6,7 @@ Android-first, local-first anime and manga library, video player, and reader bui
 
 - **0.6.0 (historical stable):** Completed the Android M1–M10 reliability and UX pass, and shipped the local-first manga library and reader MVP (`manga.isar`, CBZ/CBR/RAR archives, Android SAF support, duplicate detection, and optional Shikimori metadata).
 - **0.7.0 (stable):** Finalized the modernization pass: Flutter 3.50.4 / Dart 3.14 / AGP 9.1.1, Riverpod 3 `Notifier`, `material_ui` with verified compatibility wrappers, cooperative scan cancellation, viewport/DPR-sized cover decodes, manga volume/series grouping (`ComicInfo.xml`), copy grouping with manual covers, shared persisted SAF selection and one unified Android document channel. Releases use `MAJOR.MINOR.PATCH` via `tool/android_release.py`; see [M9 checks](test/fixtures/modernization-m9.md) and [M8 upgrade checks](test/fixtures/modernization-m8.md).
+- **0.7.1-beta (in progress):** Added Screening Room player foundations (`PlayerTokens`, dock, identity, cue rail, status overlay), the non-interactive subtitle layer (`P0-1`), separated manga card chapter action from progress (`P0-2`), restored Hialyth Android `applicationId` (`com.cogitaio.hialyth`), and redesigned the mobile landscape player overlay in YouTube style (`0.7.1-beta.3`).
 
 ## Product principles
 
@@ -22,8 +23,8 @@ Dedicated UI overhaul preserving existing playback behavior, Riverpod state, and
 
 | Stage | Focus | Status |
 | --- | --- | --- |
-| Stage 1 | **Core player UI.** Separate the series title from the episode label, consolidate playback controls into a single dock, give play/pause clear visual priority, separate OP/ED skip cues from playback progress, and show only relevant actions on loading/error states. | **Ready** |
-| Stage 2 | **Real-video validation.** Review the core UI on mobile and desktop across bright/dark scenes, narrow viewports, landscape orientation, large text scales, and user-selected accents. | **Queued** (requires Stage 1) |
+| Stage 1 | **Core player UI.** Separate the series title from the episode label, consolidate playback controls into a single dock, give play/pause clear visual priority, separate OP/ED skip cues from playback progress, and show only relevant actions on loading/error states. Mobile landscape overlay follows `DESIGN.md` (overrides mobile player rules in `docs/design/screening-room-spec.md`). | **Core implemented (`0.7.1-beta.1` / `0.7.1-beta.3`)** |
+| Stage 2 | **Real-video validation.** Review the core UI on mobile and desktop across bright/dark scenes, narrow viewports, landscape orientation, large text scales, and user-selected accents. | **Ready** |
 | Stage 3 | **Secondary player surfaces.** Apply the validated design to the up-next panel, track selector, sidebar, and PiP while preserving all playback flows. | **Queued** (requires Stage 2) |
 
 ### Manga reader follow-ups
