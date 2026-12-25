@@ -240,16 +240,35 @@ void main() {
     expect(tester.takeException(), isNull);
 
     for (final manga in mangas) {
+      final cardFinder = find.byKey(ValueKey('manga-list-card-${manga.id}'));
       final progressFinder = find.byKey(
         ValueKey('manga-list-progress-${manga.id}'),
       );
       final buttonFinder = find.byKey(
         ValueKey('manga-list-chapters-${manga.id}'),
       );
+      final menuFinder = find.byKey(ValueKey('manga-menu-${manga.id}'));
+      expect(cardFinder, findsOneWidget, reason: manga.title);
       expect(progressFinder, findsOneWidget, reason: manga.title);
+      expect(buttonFinder, findsOneWidget, reason: manga.title);
+      final cardRect = tester.getRect(cardFinder);
       final progressRect = tester.getRect(progressFinder);
       final buttonRect = tester.getRect(buttonFinder);
+      final menuRect = tester.getRect(menuFinder);
       expect(progressRect.overlaps(buttonRect), isFalse);
+      expect(progressRect.overlaps(menuRect), isFalse);
+      expect(
+        cardRect.contains(buttonRect.topLeft) &&
+            cardRect.contains(buttonRect.bottomRight),
+        isTrue,
+        reason: '${manga.title}: chapter action must live inside the card',
+      );
+      expect(
+        cardRect.contains(menuRect.topLeft) &&
+            cardRect.contains(menuRect.bottomRight),
+        isTrue,
+        reason: '${manga.title}: menu must live inside the card',
+      );
 
       final progressText = tester.widget<Text>(progressFinder);
       expect(progressText.maxLines, isNull);

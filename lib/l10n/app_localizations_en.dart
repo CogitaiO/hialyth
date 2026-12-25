@@ -1051,6 +1051,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaCoverError => 'Could not load this cover';
 
   @override
+  String get mangaCoverLoading => 'Loading cover';
+
+  @override
+  String get mangaCoverMissing => 'No cover';
+
+  @override
+  String get mangaCoverUnavailable => 'Cover unavailable';
+
+  @override
+  String get mangaCoverFocus => 'Spread crop';
+
+  @override
+  String get mangaCoverFocusHint => 'Used for two-page spread covers';
+
+  @override
+  String get mangaCoverFocusLeft => 'Left';
+
+  @override
+  String get mangaCoverFocusCenter => 'Center';
+
+  @override
+  String get mangaCoverFocusRight => 'Right';
+
+  @override
   String get mangaReaderImageError => 'Page failed to load';
 
   @override

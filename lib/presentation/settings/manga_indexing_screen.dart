@@ -151,7 +151,7 @@ class MangaIndexingScreen extends ConsumerWidget {
                             leading: Icon(
                               entry.isTitle
                                   ? AppIcons.library
-                                  : AppIcons.fileFormat,
+                                  : AppIcons.chapters,
                               color: tokens.textMuted,
                             ),
                             title: Text(

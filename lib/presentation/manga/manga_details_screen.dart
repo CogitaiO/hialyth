@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +13,7 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
-import '../../widgets/cover_image.dart';
+import '../../widgets/manga_cover.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
 
@@ -128,7 +126,13 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     if (selection == null || !mounted) return;
     final chapter = manga.chapters[selection.chapter];
     final page = chapter.pages[selection.page];
-    await _applyManualCover(manga, chapter, page, selection.page);
+    await _applyManualCover(
+      manga,
+      chapter,
+      page,
+      selection.page,
+      selection.focus,
+    );
   }
 
   Future<void> _applyManualCover(
@@ -136,6 +140,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     MangaChapter chapter,
     MangaPage page,
     int pageIndex,
+    MangaCoverFocus focus,
   ) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -150,12 +155,12 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       final coverCache = MangaCoverCache(coverDirectory);
       final key =
           'manual|${manga.sourceKey}|${chapter.stableKey}|$pageIndex|'
-          '${page.archiveEntry ?? page.source}';
+          '${page.archiveEntry ?? page.source}|${focus.name}';
       final path = await coverCache.store(key, bytes);
       if (path == null) {
         throw StateError('Could not cache cover');
       }
-      await repository.setManualCover(manga.id, path);
+      await repository.setManualCover(manga.id, path, focus: focus);
     } catch (_) {
       message = errorMessage;
     } finally {
@@ -335,7 +340,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                   icon: const Icon(AppIcons.image, size: 18),
                                   label: Text(l10n.mangaSetCover),
                                 ),
-                                if (manga.coverSourceKey == 'manual')
+                                if (MangaCoverCache.isManualCoverSourceKey(
+                                  manga.coverSourceKey,
+                                ))
                                   TextButton.icon(
                                     key: const ValueKey('manga-reset-cover'),
                                     style: TextButton.styleFrom(
@@ -513,10 +520,13 @@ class _DetailsHeader extends StatelessWidget {
     ];
     final cover = SizedBox(
       width: 120,
-      height: 172,
+      height: 180,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        child: _MangaDetailsCover(manga: manga),
+        child: MangaCover(
+          key: ValueKey('manga-cover-${manga.id}'),
+          manga: manga,
+        ),
       ),
     );
     final info = Column(
@@ -572,47 +582,6 @@ class _DetailsHeader extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-class _MangaDetailsCover extends StatelessWidget {
-  const _MangaDetailsCover({required this.manga});
-
-  final Manga manga;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.appTheme;
-    final placeholder = ColoredBox(
-      color: tokens.container,
-      child: Center(
-        child: Icon(AppIcons.image, color: tokens.textMuted, size: 32),
-      ),
-    );
-    final path = _coverPath(manga);
-    if (path == null) return placeholder;
-    return CoverImage(source: FileImage(File(path)), placeholder: placeholder);
-  }
-
-  static String? _coverPath(Manga manga) {
-    final manual = manga.coverCachePath;
-    if (manga.coverSourceKey == 'manual' &&
-        manual != null &&
-        manual.isNotEmpty &&
-        File(manual).existsSync()) {
-      return manual;
-    }
-    final cover = manga.coverCachePath;
-    if (cover != null && cover.isNotEmpty && File(cover).existsSync()) {
-      return cover;
-    }
-    final metadataCover = manga.metadataCoverCachePath;
-    if (metadataCover != null &&
-        metadataCover.isNotEmpty &&
-        File(metadataCover).existsSync()) {
-      return metadataCover;
-    }
-    return null;
   }
 }
 
@@ -773,10 +742,15 @@ class _DetailsError extends StatelessWidget {
 }
 
 class _MangaCoverSelection {
-  const _MangaCoverSelection({required this.chapter, required this.page});
+  const _MangaCoverSelection({
+    required this.chapter,
+    required this.page,
+    required this.focus,
+  });
 
   final int chapter;
   final int page;
+  final MangaCoverFocus focus;
 }
 
 class _MangaCoverDialog extends StatefulWidget {
@@ -791,6 +765,7 @@ class _MangaCoverDialog extends StatefulWidget {
 class _MangaCoverDialogState extends State<_MangaCoverDialog> {
   late int _chapterIndex;
   late final TextEditingController _pageController;
+  MangaCoverFocus _focus = MangaCoverFocus.left;
   String? _error;
 
   @override
@@ -839,8 +814,13 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
       setState(() => _error = l10n.mangaCoverError);
       return;
     }
-    Navigator.of(context)
-        .pop(_MangaCoverSelection(chapter: _chapterIndex, page: page - 1));
+    Navigator.of(context).pop(
+      _MangaCoverSelection(
+        chapter: _chapterIndex,
+        page: page - 1,
+        focus: _focus,
+      ),
+    );
   }
 
   @override
@@ -850,8 +830,14 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
     final chapters = widget.manga.chapters;
     final chapter = chapters.isEmpty ? null : chapters[_chapterIndex];
     final pageCount = chapter?.pages.length ?? 0;
+    final focusOptions = [
+      (MangaCoverFocus.left, l10n.mangaCoverFocusLeft),
+      (MangaCoverFocus.center, l10n.mangaCoverFocusCenter),
+      (MangaCoverFocus.right, l10n.mangaCoverFocusRight),
+    ];
     return AlertDialog(
       key: const ValueKey('manga-cover-dialog'),
+      scrollable: true,
       title: Text(l10n.mangaSetCover),
       content: SizedBox(
         width: 320,
@@ -898,6 +884,32 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
                 errorStyle: TextStyle(color: tokens.danger),
               ),
               onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l10n.mangaCoverFocus,
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              l10n.mangaCoverFocusHint,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: tokens.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final option in focusOptions)
+                  ChoiceChip(
+                    key: ValueKey('manga-cover-focus-${option.$1.name}'),
+                    label: Text(option.$2),
+                    selected: _focus == option.$1,
+                    showCheckmark: true,
+                    onSelected: (_) => setState(() => _focus = option.$1),
+                  ),
+              ],
             ),
           ],
         ),
