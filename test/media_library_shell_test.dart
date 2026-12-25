@@ -245,7 +245,7 @@ void main() {
         semantics.dispose();
       }
 
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'manga');
       expect(find.byType(MangaLibraryScreen), findsOneWidget);
@@ -253,13 +253,13 @@ void main() {
       stack = tester.widget<IndexedStack>(find.byType(IndexedStack));
       expect(stack.index, 1);
 
-      await tester.tap(find.text('Anime'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'anime');
       expect(find.byType(LibraryScreen), findsOneWidget);
 
       // Switching back to Manga persists the new mode in the same key.
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'manga');
       expect(find.byType(MangaLibraryScreen), findsOneWidget);
@@ -289,11 +289,11 @@ void main() {
           expect(target.height, greaterThanOrEqualTo(48), reason: key);
           expect(target.width, greaterThanOrEqualTo(48), reason: key);
         }
-        await tester.tap(find.text('Manga'));
+        await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
         await tester.pumpAndSettle();
         expect(find.byType(MangaLibraryScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Anime'));
+        await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
         await tester.pumpAndSettle();
         expect(find.byType(LibraryScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -305,10 +305,10 @@ void main() {
     tester,
   ) async {
     await _mountShell(tester, disableAnimations: true);
-    await tester.tap(find.text('Manga'));
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
     await tester.pumpAndSettle();
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
-    await tester.tap(find.text('Anime'));
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
     await tester.pumpAndSettle();
     expect(find.byType(LibraryScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -348,12 +348,14 @@ void main() {
       // 1. Start scan in Manga tab, switch to Anime, finish, and switch back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;
       await tester.pump();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
-      await tester.tap(find.text('Anime'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(LibraryScreen), findsOneWidget);
@@ -364,7 +366,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(scanner.scanCalls, 1);
       expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -373,6 +375,8 @@ void main() {
       // 2. Start scan, push an opaque route, finish off-route, and pop back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;
       await tester.pump();

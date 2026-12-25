@@ -936,7 +936,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryMediaManga => 'Manga';
 
   @override
+  String get librarySearch => 'Search';
+
+  @override
+  String get libraryDrawerBrowse => 'Browse';
+
+  @override
+  String get libraryDrawerStatus => 'Status';
+
+  @override
   String get mangaLibraryTitle => 'Manga library';
+
+  @override
+  String mangaTitleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count manga',
+      one: '1 manga',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get mangaEmptyTitle => 'Your manga library is empty';

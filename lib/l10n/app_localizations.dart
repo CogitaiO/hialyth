@@ -1723,11 +1723,35 @@ abstract class AppLocalizations {
   /// **'Manga'**
   String get libraryMediaManga;
 
+  /// No description provided for @librarySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get librarySearch;
+
+  /// No description provided for @libraryDrawerBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get libraryDrawerBrowse;
+
+  /// No description provided for @libraryDrawerStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get libraryDrawerStatus;
+
   /// No description provided for @mangaLibraryTitle.
   ///
   /// In en, this message translates to:
   /// **'Manga library'**
   String get mangaLibraryTitle;
+
+  /// No description provided for @mangaTitleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 manga} other{{count} manga}}'**
+  String mangaTitleCount(int count);
 
   /// No description provided for @mangaEmptyTitle.
   ///

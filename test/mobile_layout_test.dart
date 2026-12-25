@@ -302,9 +302,15 @@ void main() {
         closeTo(size.width - 16 - 23, 1),
       );
       if (size.width < 600) {
-        final search = find.byType(TextField);
+        final searchButton = find.byKey(
+          const ValueKey('library-search-button'),
+        );
         final sort = find.byTooltip('Sort library');
         final list = find.byTooltip('List view');
+        expect(searchButton, findsOneWidget);
+        await tester.tap(searchButton);
+        await tester.pumpAndSettle();
+        final search = find.byType(TextField);
         expect(
           tester.getCenter(search).dy,
           greaterThan(tester.getCenter(sort).dy + 20),
@@ -317,6 +323,8 @@ void main() {
         await tester.tap(find.byTooltip('Clear search'));
         await tester.pumpAndSettle();
         tester.testTextInput.hide();
+        await tester.tap(searchButton);
+        await tester.pumpAndSettle();
       }
       final navigation = find.byTooltip('Library navigation');
       if (navigation.evaluate().isEmpty) {

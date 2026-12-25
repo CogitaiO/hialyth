@@ -1,35 +1,162 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../domain/anime.dart';
 import '../../providers/library_provider.dart';
+import '../../providers/manga_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../manga/manga_folder_actions.dart';
 import '../settings/settings_screen.dart';
+import '../debug/showcase_console_screen.dart';
 import 'library_drawer_host.dart';
+import 'library_folder_actions.dart';
 import 'scan_status_banner.dart';
 
-/// The phone navigation surface. It follows the same "stacked pills" rhythm
-/// as the rest of the mobile shell: a quiet panel, one rounded row per
-/// destination, and the artwork accent reserved for the active row.
 class LibraryDrawer extends ConsumerWidget {
-  const LibraryDrawer({super.key});
+  const LibraryDrawer({super.key, this.showcaseMode = false});
+
+  final bool showcaseMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
+    final mode = ref.watch(mediaLibraryModeProvider);
+    final width = (MediaQuery.sizeOf(context).width * .86).clamp(264.0, 320.0);
+
+    return Drawer(
+      width: width,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
+      ),
+      child: ColoredBox(
+        color: tokens.container,
+        child: SafeArea(
+          child: Column(
+            children: [
+              _DrawerHeader(
+                subtitle: mode == MediaLibraryMode.anime
+                    ? context.l10n.libraryTitle
+                    : context.l10n.libraryMediaManga,
+              ),
+              Expanded(
+                child: mode == MediaLibraryMode.anime
+                    ? _AnimeDrawerBody(showcaseMode: showcaseMode)
+                    : _MangaDrawerBody(showcaseMode: showcaseMode),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerHeader extends StatelessWidget {
+  const _DrawerHeader({required this.subtitle});
+
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppSurfaces.artworkWash(
+                scheme.primary,
+                tokens.containerHigh,
+                strength: .38,
+              ),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              AppIcons.appLogo,
+              color: AppSurfaces.accentInk(scheme.primary),
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.l10n.appTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge!
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall!
+                      .copyWith(color: tokens.textMuted),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const Icon(AppIcons.close, size: 20),
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            padding: EdgeInsets.zero,
+            onPressed: () => LibraryDrawerHost.close(context),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DrawerSectionHeader extends StatelessWidget {
+  const _DrawerSectionHeader(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: tokens.textMuted, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _AnimeDrawerBody extends ConsumerWidget {
+  const _AnimeDrawerBody({required this.showcaseMode});
+
+  final bool showcaseMode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final titles = ref.watch(libraryProvider).value ?? <Anime>[];
     final collections = ref.watch(allCollectionsProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
-    final width = (MediaQuery.sizeOf(context).width * .86).clamp(264.0, 320.0);
 
     final destinations = [
       (context.l10n.libraryAllTitles, AppIcons.all),
@@ -63,158 +190,219 @@ class LibraryDrawer extends ConsumerWidget {
       LibraryDrawerHost.close(context);
     }
 
-    return Drawer(
-      width: width,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.horizontal(right: Radius.circular(28)),
+    Widget destination(int index) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _DrawerDestination(
+        label: destinations[index].$1,
+        icon: destinations[index].$2,
+        count: counts[index],
+        selected: selected == index,
+        onTap: () => select(index),
       ),
-      child: ColoredBox(
-        color: tokens.container,
-        child: SafeArea(
-          child: Column(
+    );
+
+    final scanState = ref.watch(scanProvider);
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppSurfaces.artworkWash(
-                          scheme.primary,
-                          tokens.containerHigh,
-                          strength: .38,
-                        ),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        AppIcons.appLogo,
-                        color: AppSurfaces.accentInk(scheme.primary),
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.appTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleLarge!
-                                .copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Text(
-                            context.l10n.libraryTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall!
-                                .copyWith(color: tokens.textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: MaterialLocalizations.of(context)
-                          .closeButtonTooltip,
-                      icon: const Icon(AppIcons.close, size: 20),
-                      onPressed: () => LibraryDrawerHost.close(context),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                  children: [
-                    for (var i = 0; i < destinations.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _DrawerDestination(
-                          label: destinations[i].$1,
-                          icon: destinations[i].$2,
-                          count: counts[i],
-                          selected: selected == i,
-                          onTap: () => select(i),
-                        ),
-                      ),
-                    if (selected == 5 && collections.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                        child: Text(
-                          context.l10n.libraryCollections,
-                          style: Theme.of(context).textTheme.labelSmall!
-                              .copyWith(
-                                color: tokens.textMuted,
-                                letterSpacing: .8,
-                              ),
-                        ),
-                      ),
-                      for (final collection in collections)
-                        _CollectionDestination(
-                          name: collection,
-                          selected:
-                              ref.watch(selectedCollectionProvider) ==
-                              collection,
-                          onTap: () {
-                            ref
-                                .read(selectedCollectionProvider.notifier)
-                                .select(collection);
-                            LibraryDrawerHost.close(context);
-                          },
-                        ),
-                    ],
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                child: Column(
-                  children: [
-                    const ScanStatusBanner(margin: EdgeInsets.only(bottom: 8)),
-                    _DrawerDestination(
-                      label: context.l10n.settingsRescanLibrary,
-                      icon: AppIcons.rescan,
-                      selected: false,
-                      busy: running,
-                      onTap: running || folders.isEmpty
-                          ? null
-                          : () => ref.read(scanProvider.notifier).scan(folders),
-                    ),
-                    const SizedBox(height: 8),
-                    _DrawerDestination(
-                      label: context.l10n.settingsTitle,
-                      icon: AppIcons.settings,
-                      selected: false,
-                      onTap: () {
-                        LibraryDrawerHost.close(context);
-                        Navigator.push(
-                          context,
-                          AppMotion.pageRoute(
-                            context,
-                            builder: (_) => const SettingsScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
+              _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
+              destination(0),
+              destination(5),
+              if (selected == 5 && collections.isNotEmpty)
+                for (final collection in collections)
+                  _CollectionDestination(
+                    name: collection,
+                    selected:
+                        ref.watch(selectedCollectionProvider) == collection,
+                    onTap: () {
+                      ref
+                          .read(selectedCollectionProvider.notifier)
+                          .select(collection);
+                      LibraryDrawerHost.close(context);
+                    },
+                  ),
+              const SizedBox(height: 4),
+              _DrawerSectionHeader(context.l10n.libraryDrawerStatus),
+              destination(1),
+              destination(2),
+              destination(3),
+              destination(4),
             ],
           ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Column(
+            children: [
+              const ScanStatusBanner(margin: EdgeInsets.only(bottom: 8)),
+              _DrawerDestination(
+                key: const ValueKey('drawer-add-folder'),
+                label: context.l10n.libraryAddFolder,
+                icon: AppIcons.addFolder,
+                selected: false,
+                onTap: scanState.running
+                    ? null
+                    : () {
+                        LibraryDrawerHost.close(context);
+                        unawaited(addLibraryFolder(context, ref));
+                      },
+              ),
+              const SizedBox(height: 8),
+              _DrawerDestination(
+                label: context.l10n.settingsRescanLibrary,
+                icon: AppIcons.rescan,
+                selected: false,
+                busy: running,
+                onTap: running || folders.isEmpty
+                    ? null
+                    : () => ref.read(scanProvider.notifier).scan(folders),
+              ),
+              const SizedBox(height: 8),
+              _DrawerDestination(
+                label: context.l10n.settingsTitle,
+                icon: AppIcons.settings,
+                selected: false,
+                onTap: () {
+                  LibraryDrawerHost.close(context);
+                  Navigator.push(
+                    context,
+                    AppMotion.pageRoute(
+                      context,
+                      builder: (_) => const SettingsScreen(),
+                    ),
+                  );
+                },
+              ),
+              if (showcaseMode) ...[
+                const SizedBox(height: 8),
+                _DrawerDestination(
+                  key: const ValueKey('drawer-showcase-console'),
+                  label: 'Showcase developer console',
+                  icon: AppIcons.fileFormat,
+                  selected: false,
+                  onTap: () {
+                    LibraryDrawerHost.close(context);
+                    Navigator.push(
+                      context,
+                      AppMotion.pageRoute(
+                        context,
+                        builder: (_) => const ShowcaseConsoleScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MangaDrawerBody extends ConsumerWidget {
+  const _MangaDrawerBody({required this.showcaseMode});
+
+  final bool showcaseMode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folders = ref.watch(mangaFoldersProvider);
+    final scan = ref.watch(mangaScanProvider);
+    return Column(
+      children: [
+        const Expanded(child: SizedBox.shrink()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: Column(
+            children: [
+              _DrawerDestination(
+                key: const ValueKey('manga-drawer-add-folder'),
+                label: context.l10n.mangaAddFolder,
+                icon: AppIcons.addFolder,
+                selected: false,
+                onTap: scan.running
+                    ? null
+                    : () {
+                        LibraryDrawerHost.close(context);
+                        unawaited(addMangaFolder(context, ref));
+                      },
+              ),
+              const SizedBox(height: 8),
+              _DrawerDestination(
+                key: const ValueKey('manga-drawer-rescan'),
+                label: context.l10n.mangaRescan,
+                icon: AppIcons.rescan,
+                selected: false,
+                busy: scan.running,
+                onTap: folders.isEmpty || scan.running
+                    ? null
+                    : () {
+                        final notifier = ref.read(mangaScanProvider.notifier);
+                        LibraryDrawerHost.close(context);
+                        notifier.rescanAll();
+                      },
+              ),
+              const SizedBox(height: 8),
+              _DrawerDestination(
+                key: const ValueKey('manga-drawer-folders'),
+                label: context.l10n.mangaFolders,
+                icon: AppIcons.folder,
+                selected: false,
+                onTap: () {
+                  unawaited(openMangaFoldersSheet(context, closeDrawer: true));
+                },
+              ),
+              const SizedBox(height: 8),
+              _DrawerDestination(
+                label: context.l10n.settingsTitle,
+                icon: AppIcons.settings,
+                selected: false,
+                onTap: () {
+                  LibraryDrawerHost.close(context);
+                  Navigator.push(
+                    context,
+                    AppMotion.pageRoute(
+                      context,
+                      builder: (_) => const SettingsScreen(),
+                    ),
+                  );
+                },
+              ),
+              if (showcaseMode) ...[
+                const SizedBox(height: 8),
+                _DrawerDestination(
+                  key: const ValueKey('drawer-showcase-console'),
+                  label: 'Showcase developer console',
+                  icon: AppIcons.fileFormat,
+                  selected: false,
+                  onTap: () {
+                    LibraryDrawerHost.close(context);
+                    Navigator.push(
+                      context,
+                      AppMotion.pageRoute(
+                        context,
+                        builder: (_) => const ShowcaseConsoleScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _DrawerDestination extends StatelessWidget {
   const _DrawerDestination({
+    super.key,
     required this.label,
     required this.icon,
     required this.selected,

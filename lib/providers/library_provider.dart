@@ -27,6 +27,23 @@ class SearchQueryNotifier extends Notifier<String> {
   }
 }
 
+/// Whether the Anime library search field is expanded under the toolbar.
+final librarySearchOpenProvider =
+    NotifierProvider<LibrarySearchOpenNotifier, bool>(
+      LibrarySearchOpenNotifier.new,
+    );
+
+class LibrarySearchOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOpen(bool open) {
+    state = open;
+  }
+
+  void close() => state = false;
+}
+
 /// True while the compact Library drawer is open. The drawer carries its own
 /// scan status; the pinned header banner yields until the drawer is dismissed.
 final libraryDrawerOpenProvider =

@@ -281,7 +281,16 @@
   "libraryMediaSwitchLabel": "Switch library media",
   "libraryMediaAnime": "Anime",
   "libraryMediaManga": "Manga",
+  "librarySearch": "Search",
+  "libraryDrawerBrowse": "Browse",
+  "libraryDrawerStatus": "Status",
   "mangaLibraryTitle": "Manga library",
+  "mangaTitleCount": "{count, plural, =1{1 manga} other{{count} manga}}",
+  "@mangaTitleCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "mangaEmptyTitle": "Your manga library is empty",
   "mangaEmptyBody": "Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.",
   "mangaAddFolder": "Add manga folder",

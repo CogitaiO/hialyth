@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../theme/app_surfaces.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:nekaido_pre/data/services/shikimori_service.dart';
@@ -10,10 +12,31 @@ import '../../providers/repositories_provider.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
 import '../theme/app_icons.dart';
 import 'anime_artwork.dart';
+import '../theme/app_breakpoints.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
 import '../core/localization/l10n.dart';
 import '../presentation/player/player_screen.dart';
+
+/// Height of the title + one info line + padding block below an AnimeCard
+/// poster. Kept in sync with [AnimeCard] so the grid can size a strict 2:3
+/// poster while still respecting the system text scale.
+double animeCardTextBlockHeight(BuildContext context) {
+  final tokens = context.appTheme;
+  final theme = Theme.of(context);
+  final scaler = MediaQuery.textScalerOf(context);
+  final titleStyle = theme.textTheme.titleMedium!.copyWith(
+    color: tokens.textPrimary,
+    height: 1.25,
+  );
+  final titleHeight =
+      scaler.scale(titleStyle.fontSize!) * titleStyle.height! * 2;
+  final infoStyle = theme.textTheme.bodySmall!;
+  final infoLineHeight =
+      scaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
+  final infoHeight = infoLineHeight > 14 ? infoLineHeight : 14.0;
+  return AppSpacing.sm * 2 + titleHeight + AppSpacing.xxs + infoHeight;
+}
 
 class AnimeCard extends ConsumerStatefulWidget {
   final Anime anime;
@@ -153,10 +176,13 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
       color: tokens.textPrimary,
       height: 1.25,
     );
+    final textScaler = MediaQuery.textScalerOf(context);
     final titleHeight =
-        MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) *
-        titleStyle.height! *
-        2;
+        textScaler.scale(titleStyle.fontSize!) * titleStyle.height! * 2;
+    final infoStyle = theme.textTheme.bodySmall!;
+    final infoLineHeight =
+        textScaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
+    final infoHeight = infoLineHeight > 14 ? infoLineHeight : 14.0;
     final active = _isHovered || _isFocused;
     final watched = widget.anime.episodePaths
         .toSet()
@@ -204,207 +230,204 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
             child: AnimatedContainer(
               duration: AppMotion.resolveDuration(context, AppMotion.normal),
               curve: AppMotion.enter,
-              padding: const EdgeInsets.all(AppSpacing.xs),
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: active ? tokens.cardSurface : Colors.transparent,
+                color: active ? tokens.container : tokens.cardSurface,
                 borderRadius: BorderRadius.circular(AppRadii.lg),
-                border: Border.all(
-                  color: _isFocused
-                      ? scheme.primary
-                      : (active ? tokens.borderSubtle : Colors.transparent),
-                  width: 1,
-                ),
+                border: _isFocused ? Border.all(color: scheme.primary) : null,
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
+                  AspectRatio(
+                    aspectRatio: AppBreakpoints.posterAspect,
                     child: Hero(
                       tag: 'poster_${widget.anime.id}_library',
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadii.xl),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AnimeArtwork(
-                              cover: widget.anime.coverUrl,
-                              title: widget.anime.title,
-                              radius: 0,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AnimeArtwork(
+                            cover: widget.anime.coverUrl,
+                            title: widget.anime.title,
+                            radius: 0,
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 72,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [
+                                    tokens.scrim(0.75),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
                             ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              height: 72,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: [
-                                      tokens.scrim(0.75),
-                                      Colors.transparent,
+                          ),
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              ignoring: !active,
+                              child: ExcludeSemantics(
+                                excluding: !active,
+                                child: AnimatedOpacity(
+                                  opacity: active ? 1 : 0,
+                                  duration: AppMotion.resolveDuration(
+                                    context,
+                                    AppMotion.medium,
+                                  ),
+                                  curve: AppMotion.enter,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      ColoredBox(color: tokens.scrim(0.28)),
+                                      if (widget.anime.episodePaths.isNotEmpty)
+                                        Center(
+                                          child: IconButton.filled(
+                                            tooltip: context.l10n.detailsContinue(
+                                              widget.anime.sortedEpisodes.indexOf(
+                                                    widget
+                                                            .anime
+                                                            .nextEpisodeToPlay ??
+                                                        widget
+                                                            .anime
+                                                            .sortedEpisodes
+                                                            .first,
+                                                  ) +
+                                                  1,
+                                            ),
+                                            iconSize: 30,
+                                            padding: const EdgeInsets.all(16),
+                                            onPressed: _play,
+                                            icon: const Icon(AppIcons.play),
+                                          ),
+                                        ),
+                                      Positioned(
+                                        top: 4,
+                                        right: 4,
+                                        child: Builder(
+                                          builder: (buttonContext) => IconButton(
+                                            tooltip:
+                                                context.l10n.detailsMoreOptions,
+                                            style: IconButton.styleFrom(
+                                              backgroundColor:
+                                                  tokens.surfaceOverlay,
+                                              foregroundColor:
+                                                  tokens.textPrimary,
+                                            ),
+                                            icon: const Icon(AppIcons.more),
+                                            onPressed: () {
+                                              final box =
+                                                  buttonContext
+                                                          .findRenderObject()!
+                                                      as RenderBox;
+                                              _showContextMenu(
+                                                context,
+                                                ref,
+                                                box.localToGlobal(Offset.zero),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
                               ),
                             ),
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                ignoring: !active,
-                                child: ExcludeSemantics(
-                                  excluding: !active,
-                                  child: AnimatedOpacity(
-                                    opacity: active ? 1 : 0,
-                                    duration: AppMotion.resolveDuration(
-                                      context,
-                                      AppMotion.medium,
-                                    ),
-                                    curve: AppMotion.enter,
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        ColoredBox(color: tokens.scrim(0.28)),
-                                        if (widget
-                                            .anime
-                                            .episodePaths
-                                            .isNotEmpty)
-                                          Center(
-                                            child: IconButton.filled(
-                                              tooltip: context.l10n.detailsContinue(
-                                                widget.anime.sortedEpisodes.indexOf(
-                                                      widget
-                                                              .anime
-                                                              .nextEpisodeToPlay ??
-                                                          widget
-                                                              .anime
-                                                              .sortedEpisodes
-                                                              .first,
-                                                    ) +
-                                                    1,
-                                              ),
-                                              iconSize: 30,
-                                              padding: const EdgeInsets.all(16),
-                                              onPressed: _play,
-                                              icon: const Icon(AppIcons.play),
-                                            ),
-                                          ),
-                                        Positioned(
-                                          top: 4,
-                                          right: 4,
-                                          child: Builder(
-                                            builder: (buttonContext) => IconButton(
-                                              tooltip: context
-                                                  .l10n
-                                                  .detailsMoreOptions,
-                                              style: IconButton.styleFrom(
-                                                backgroundColor:
-                                                    tokens.surfaceOverlay,
-                                                foregroundColor:
-                                                    tokens.textPrimary,
-                                              ),
-                                              icon: const Icon(AppIcons.more),
-                                              onPressed: () {
-                                                final box =
-                                                    buttonContext
-                                                            .findRenderObject()!
-                                                        as RenderBox;
-                                                _showContextMenu(
-                                                  context,
-                                                  ref,
-                                                  box.localToGlobal(
-                                                    Offset.zero,
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                          ),
+                          Positioned(
+                            top: AppSpacing.xs,
+                            left: AppSpacing.xs,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: tokens.surfaceOverlay,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                                border: Border.all(color: tokens.borderFaint),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.xs,
+                                  vertical: 3,
+                                ),
+                                child: Text(
+                                  statusLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: statusColor),
                                 ),
                               ),
                             ),
+                          ),
+                          if (widget.anime.watchProgress > 0)
                             Positioned(
-                              top: AppSpacing.xs,
-                              left: AppSpacing.xs,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: tokens.surfaceOverlay,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.pill,
-                                  ),
-                                  border: Border.all(color: tokens.borderFaint),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.xs,
-                                    vertical: 3,
-                                  ),
-                                  child: Text(
-                                    statusLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(color: statusColor),
-                                  ),
-                                ),
+                              bottom: 0,
+                              left: 0,
+                              right: 0,
+                              child: LinearProgressIndicator(
+                                value: widget.anime.watchProgress.clamp(0, 1),
+                                minHeight: 3,
+                                color: progressInk,
+                                backgroundColor: tokens.surfaceOverlay,
                               ),
                             ),
-                            if (widget.anime.watchProgress > 0)
-                              Positioned(
-                                bottom: 0,
-                                left: 0,
-                                right: 0,
-                                child: LinearProgressIndicator(
-                                  value: widget.anime.watchProgress.clamp(0, 1),
-                                  minHeight: 3,
-                                  color: progressInk,
-                                  backgroundColor: tokens.surfaceOverlay,
-                                ),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SizedBox(
-                    height: titleHeight,
-                    child: Text(
-                      widget.anime.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: titleStyle,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Semantics(
-                    label: context.l10n.detailsWatched(
-                      widget.anime.episodePaths.length,
-                      watched,
-                    ),
-                    excludeSemantics: true,
-                    child: Row(
-                      children: [
-                        Icon(
-                          AppIcons.checkCircle,
-                          size: 14,
-                          color: tokens.textMuted,
-                        ),
-                        const SizedBox(width: AppSpacing.xxs),
-                        Flexible(
-                          child: Text(
-                            widget.anime.progressFraction,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall,
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            height: titleHeight,
+                            child: Text(
+                              widget.anime.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: titleStyle,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: AppSpacing.xxs),
+                          SizedBox(
+                            height: infoHeight,
+                            child: Semantics(
+                              label: context.l10n.detailsWatched(
+                                widget.anime.episodePaths.length,
+                                watched,
+                              ),
+                              excludeSemantics: true,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    AppIcons.checkCircle,
+                                    size: 14,
+                                    color: tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xxs),
+                                  Expanded(
+                                    child: Text(
+                                      widget.anime.progressFraction,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: infoStyle,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
