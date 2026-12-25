@@ -97,7 +97,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/icon/sounds/sunder.mp3
     - assets/showcase/posters/
 
   fonts:
