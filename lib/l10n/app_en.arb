@@ -33,6 +33,7 @@
   "detailsEpisodesLabel": "Episodes",
   "detailsError": "Error: {error}",
   "detailsCollection": "Collection",
+  "detailsAddToCollection": "Add to collection",
   "detailsInformation": "Information",
   "detailsAdded": "Added:",
   "detailsWatchedLabel": "Watched:",
@@ -457,8 +458,8 @@
     }
   },
   "mangaDetailsMetadataNone": "No metadata yet. Lookup uses Shikimori and works offline once cached.",
-  "mangaMetadataFetch": "Fetch metadata",
-  "mangaMetadataSearch": "Search metadata",
+  "mangaMetadataFetch": "Fetch automatically",
+  "mangaMetadataSearch": "Search manually",
   "mangaMetadataSearchTitle": "Search Shikimori",
   "mangaMetadataSearchHint": "Manga title",
   "mangaMetadataSearchAction": "Search",

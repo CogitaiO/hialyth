@@ -122,6 +122,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsCollection => 'Collection';
 
   @override
+  String get detailsAddToCollection => 'Add to collection';
+
+  @override
   String get detailsInformation => 'Information';
 
   @override
@@ -1286,10 +1289,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No metadata yet. Lookup uses Shikimori and works offline once cached.';
 
   @override
-  String get mangaMetadataFetch => 'Fetch metadata';
+  String get mangaMetadataFetch => 'Fetch automatically';
 
   @override
-  String get mangaMetadataSearch => 'Search metadata';
+  String get mangaMetadataSearch => 'Search manually';
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';

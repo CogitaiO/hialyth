@@ -132,31 +132,35 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                     : 0,
                                                 bottom: 24,
                                               ),
-                                              child: Row(
+                                              child: Column(
                                                 crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
+                                                    CrossAxisAlignment.stretch,
                                                 children: [
-                                                  SizedBox(
-                                                    width: posterWidth,
-                                                    height: posterHeight,
-                                                    child: Hero(
-                                                      tag: heroTag,
-                                                      child: StickerPoster(
-                                                        child: AnimeArtwork(
-                                                          cover: anime.coverUrl,
-                                                          title: anime.title,
+                                                  Row(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      SizedBox(
+                                                        width: posterWidth,
+                                                        height: posterHeight,
+                                                        child: Hero(
+                                                          tag: heroTag,
+                                                          child: StickerPoster(
+                                                            child: AnimeArtwork(
+                                                              cover: anime
+                                                                  .coverUrl,
+                                                              title:
+                                                                  anime.title,
+                                                            ),
+                                                          ),
                                                         ),
                                                       ),
-                                                    ),
-                                                  ),
-                                                  SizedBox(width: posterGap),
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .stretch,
-                                                      children: [
-                                                        Text(
+                                                      SizedBox(
+                                                        width: posterGap,
+                                                      ),
+                                                      Expanded(
+                                                        child: Text(
                                                           anime.title,
                                                           style:
                                                               Theme.of(context)
@@ -172,17 +176,15 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                           overflow: TextOverflow
                                                               .ellipsis,
                                                         ),
-                                                        const SizedBox(
-                                                          height: 16,
-                                                        ),
-                                                        LeftControlPanel(
-                                                          anime: anime,
-                                                          accentColor: accent,
-                                                          heroTag: heroTag,
-                                                          showPoster: false,
-                                                        ),
-                                                      ],
-                                                    ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 16),
+                                                  LeftControlPanel(
+                                                    anime: anime,
+                                                    accentColor: accent,
+                                                    heroTag: heroTag,
+                                                    showPoster: false,
                                                   ),
                                                 ],
                                               ),
