@@ -646,7 +646,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerNoNotes.
   ///
   /// In en, this message translates to:
-  /// **'There are no notes for this series'**
+  /// **'No notes for this episode yet'**
   String get playerNoNotes;
 
   /// No description provided for @playerNoTracks.
@@ -666,6 +666,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get playerTrackOff;
+
+  /// No description provided for @playerTrackFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {number}'**
+  String playerTrackFallback(int number);
+
+  /// No description provided for @playerNotesScopeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes are saved at the current moment of this episode.'**
+  String get playerNotesScopeHint;
+
+  /// No description provided for @playerNotesAtTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Note at {time}'**
+  String playerNotesAtTime(String time);
+
+  /// No description provided for @playerSaveNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Save note'**
+  String get playerSaveNote;
+
+  /// No description provided for @playerDeleteNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete note'**
+  String get playerDeleteNote;
 
   /// No description provided for @playerBack.
   ///
@@ -2167,6 +2197,12 @@ abstract class AppLocalizations {
   /// **'Remove from library'**
   String get mangaRemoveFromLibrary;
 
+  /// No description provided for @mangaDetailsRemoveShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get mangaDetailsRemoveShort;
+
   /// No description provided for @mangaRemoveTitleConfirmTitle.
   ///
   /// In en, this message translates to:
@@ -2329,11 +2365,23 @@ abstract class AppLocalizations {
   /// **'Fetch automatically'**
   String get mangaMetadataFetch;
 
+  /// No description provided for @mangaMetadataFetchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Find and apply the best match'**
+  String get mangaMetadataFetchHint;
+
   /// No description provided for @mangaMetadataSearch.
   ///
   /// In en, this message translates to:
   /// **'Search manually'**
   String get mangaMetadataSearch;
+
+  /// No description provided for @mangaMetadataSearchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a match from Shikimori results'**
+  String get mangaMetadataSearchOptionHint;
 
   /// No description provided for @mangaMetadataSearchTitle.
   ///

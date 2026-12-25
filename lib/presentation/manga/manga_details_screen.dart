@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,6 +133,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       builder: (_) => _MangaCoverDialog(manga: manga),
     );
     if (selection == null || !mounted) return;
+    if (selection.reset) {
+      await _resetManualCover(manga);
+      return;
+    }
     final chapter = manga.chapters[selection.chapter];
     final page = chapter.pages[selection.page];
     await _applyManualCover(
@@ -140,6 +146,73 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       selection.page,
       selection.focus,
     );
+  }
+
+  Future<void> _openMetadataOptions(Manga manga) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final tokens = context.appTheme;
+    final action = await showModalBottomSheet<_MangaMetadataAction>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: Text(
+                  l10n.mangaDetailsMetadata,
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                ),
+              ),
+              ListTile(
+                key: const ValueKey('manga-metadata-fetch'),
+                minTileHeight: 64,
+                leading: const Icon(AppIcons.rescan),
+                title: Text(l10n.mangaMetadataFetch),
+                subtitle: Text(
+                  l10n.mangaMetadataFetchHint,
+                  style: TextStyle(color: tokens.textMuted),
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_MangaMetadataAction.fetch),
+              ),
+              ListTile(
+                key: const ValueKey('manga-metadata-search'),
+                minTileHeight: 64,
+                leading: const Icon(AppIcons.search),
+                title: Text(l10n.mangaMetadataSearch),
+                subtitle: Text(
+                  l10n.mangaMetadataSearchOptionHint,
+                  style: TextStyle(color: tokens.textMuted),
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_MangaMetadataAction.search),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _MangaMetadataAction.fetch:
+        await _fetchMetadata(manga);
+      case _MangaMetadataAction.search:
+        await _openSearchDialog(manga);
+    }
   }
 
   Future<void> _applyManualCover(
@@ -333,17 +406,21 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                     ? null
                                     : () => _openCoverDialog(manga),
                               ),
-                              if (MangaCoverCache.isManualCoverSourceKey(
-                                manga.coverSourceKey,
-                              ))
-                                _DetailsAction(
-                                  key: const ValueKey('manga-reset-cover'),
-                                  icon: AppIcons.restore,
-                                  label: l10n.mangaResetCover,
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _resetManualCover(manga),
-                                ),
+                              _DetailsAction(
+                                key: const ValueKey('manga-metadata-action'),
+                                icon: AppIcons.info,
+                                label: l10n.mangaDetailsMetadata,
+                                onPressed: _busy
+                                    ? null
+                                    : () => _openMetadataOptions(manga),
+                              ),
+                              _DetailsAction(
+                                key: const ValueKey('manga-details-remove'),
+                                icon: AppIcons.delete,
+                                label: l10n.mangaDetailsRemoveShort,
+                                danger: true,
+                                onPressed: () => _removeFromLibrary(manga),
+                              ),
                             ],
                           ),
                           if (duplicates.isNotEmpty) ...[
@@ -405,7 +482,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(color: tokens.textMuted),
                             ),
-                            const SizedBox(height: AppSpacing.sm),
                           ] else if (manga.hasMetadata) ...[
                             Text(
                               l10n.mangaDetailsMetadata,
@@ -418,44 +494,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: tokens.textSecondary),
                             ),
-                            const SizedBox(height: AppSpacing.sm),
                           ],
-                          _DetailsActionGrid(
-                            actions: [
-                              _DetailsAction(
-                                key: const ValueKey('manga-metadata-fetch'),
-                                icon: AppIcons.rescan,
-                                label: l10n.mangaMetadataFetch,
-                                onPressed: _busy
-                                    ? null
-                                    : () => _fetchMetadata(manga),
-                              ),
-                              _DetailsAction(
-                                key: const ValueKey('manga-metadata-search'),
-                                icon: AppIcons.search,
-                                label: l10n.mangaMetadataSearch,
-                                onPressed: _busy
-                                    ? null
-                                    : () => _openSearchDialog(manga),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          Divider(color: tokens.borderSubtle, height: 1),
-                          const SizedBox(height: AppSpacing.sm),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              key: const ValueKey('manga-details-remove'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(64, 48),
-                                foregroundColor: tokens.danger,
-                              ),
-                              onPressed: () => _removeFromLibrary(manga),
-                              icon: const Icon(AppIcons.delete, size: 18),
-                              label: Text(l10n.mangaRemoveFromLibrary),
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -637,18 +676,22 @@ class _TagSection extends StatelessWidget {
   }
 }
 
+enum _MangaMetadataAction { fetch, search }
+
 class _DetailsAction {
   const _DetailsAction({
     required this.key,
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.danger = false,
   });
 
   final Key key;
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final bool danger;
 }
 
 class _DetailsActionGrid extends StatelessWidget {
@@ -658,6 +701,11 @@ class _DetailsActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final accent = Theme.of(context).colorScheme.primary;
+    final scaler = MediaQuery.textScalerOf(context);
+    final labelLine = scaler.scale(12) * (16 / 12);
+    final tileHeight = math.max(64.0, 8 + 20 + 4 + labelLine * 2);
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = AppSpacing.xs;
@@ -671,18 +719,38 @@ class _DetailsActionGrid extends StatelessWidget {
             for (final action in actions)
               SizedBox(
                 width: cellWidth,
-                child: OutlinedButton.icon(
+                height: tileHeight,
+                child: OutlinedButton(
                   key: action.key,
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(64, 48),
+                    minimumSize: Size(64, tileHeight),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.xs,
-                      vertical: AppSpacing.xs,
+                      vertical: 4,
+                    ),
+                    foregroundColor: action.danger ? tokens.danger : accent,
+                    disabledForegroundColor: tokens.textDisabled,
+                    side: BorderSide(
+                      color: action.danger
+                          ? tokens.danger.withValues(alpha: .55)
+                          : tokens.borderStrong,
                     ),
                   ),
                   onPressed: action.onPressed,
-                  icon: Icon(action.icon, size: 18),
-                  label: Text(action.label, textAlign: TextAlign.center),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(action.icon, size: 20),
+                      const SizedBox(height: 4),
+                      Text(
+                        action.label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -786,11 +854,18 @@ class _MangaCoverSelection {
     required this.chapter,
     required this.page,
     required this.focus,
-  });
+  }) : reset = false;
+
+  const _MangaCoverSelection.reset()
+    : chapter = 0,
+      page = 0,
+      focus = MangaCoverFocus.left,
+      reset = true;
 
   final int chapter;
   final int page;
   final MangaCoverFocus focus;
+  final bool reset;
 }
 
 class _MangaCoverDialog extends StatefulWidget {
@@ -951,6 +1026,26 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
                   ),
               ],
             ),
+            if (MangaCoverCache.isManualCoverSourceKey(
+              widget.manga.coverSourceKey,
+            )) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('manga-reset-cover'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(64, 48),
+                    foregroundColor: tokens.danger,
+                  ),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .pop(const _MangaCoverSelection.reset()),
+                  icon: const Icon(AppIcons.restore, size: 18),
+                  label: Text(l10n.mangaResetCover),
+                ),
+              ),
+            ],
           ],
         ),
       ),

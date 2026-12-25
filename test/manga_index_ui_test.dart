@@ -395,6 +395,8 @@ void main() {
       ),
       findsWidgets,
     );
+    await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
     await _pumpUntil(
       tester,
@@ -443,6 +445,8 @@ void main() {
       coverDir: coverDir,
       metadataService: service,
     );
+    await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
     await _pumpUntil(
       tester,

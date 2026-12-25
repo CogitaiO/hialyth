@@ -92,10 +92,21 @@
   "playerVideoRequiredForNotes": "Select a video to add notes",
   "playerAddNoteHint": "Add a note to the current frame...",
   "playerErrorDetail": "Error: {error}",
-  "playerNoNotes": "There are no notes for this series",
+  "playerNoNotes": "No notes for this episode yet",
   "playerNoTracks": "No tracks available",
   "playerTrackAuto": "Auto",
   "playerTrackOff": "Off",
+  "playerTrackFallback": "Track {number}",
+  "@playerTrackFallback": {
+    "placeholders": { "number": { "type": "int" } }
+  },
+  "playerNotesScopeHint": "Notes are saved at the current moment of this episode.",
+  "playerNotesAtTime": "Note at {time}",
+  "@playerNotesAtTime": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "playerSaveNote": "Save note",
+  "playerDeleteNote": "Delete note",
   "playerBack": "Back",
   "playerSpeedNormal": "Normal",
   "playerDubsSubs": "Dubs & Subs",
@@ -410,6 +421,7 @@
     }
   },
   "mangaRemoveFromLibrary": "Remove from library",
+  "mangaDetailsRemoveShort": "Remove",
   "mangaRemoveTitleConfirmTitle": "Remove \"{title}\" from library?",
   "@mangaRemoveTitleConfirmTitle": {
     "placeholders": {
@@ -468,7 +480,9 @@
   },
   "mangaDetailsMetadataNone": "No metadata yet. Lookup uses Shikimori and works offline once cached.",
   "mangaMetadataFetch": "Fetch automatically",
+  "mangaMetadataFetchHint": "Find and apply the best match",
   "mangaMetadataSearch": "Search manually",
+  "mangaMetadataSearchOptionHint": "Pick a match from Shikimori results",
   "mangaMetadataSearchTitle": "Search Shikimori",
   "mangaMetadataSearchHint": "Manga title",
   "mangaMetadataSearchAction": "Search",
