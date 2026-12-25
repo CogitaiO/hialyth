@@ -47,8 +47,8 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ### Playback
 
 - Local playback through MediaKit / libmpv.
-- Audio and subtitle track selection.
-- Episode notes and progress saved back to Isar.
+- Audio and subtitle track selection with language and release metadata, selected-track visibility, and persisted per-title choices.
+- Episode notes and progress saved back to Isar; the player sidebar shows a compact header, and notes show a live timecode with keyboard-aware scrolling.
 - Automatic opening/ending skip when AniSkip returns timestamps.
 - Next-episode prompt and picture-in-picture.
 
@@ -71,6 +71,8 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 - Chapter sheet header with manga title and numbered fallbacks, danger-styled removal with named targets, high-contrast current chapter rows, and a single chapter label in the reader header.
 - Unified anime and manga details with cover-derived backdrop, exact 2:3 covers, one primary Read/Continue action, flat metadata tags and episode rows, shared expandable descriptions, and long-press cover/title action sheets with danger-styled removal.
 - Collection dialog separates creating a new collection from selecting an existing one with checkmarks, Create/Add labels, and compact-landscape keyboard scrolling; Planned titles auto-promote to Watching on saved progress without overriding manual Completed/Dropped, filter counts stay aligned, and Continue Watching shows the exact resume point (`Ep. N · M:SS`).
+- Title surfaces, dropdown menus, dialogs, sheets, manga chapter lists, and collection menus use the poster/cover color when available; global chrome uses the selected accent, and titles without a usable poster switch to the neutral theme.
+- Compact Settings tabs scroll with fade cues and auto-reveal the active tab, with accessible 48 dp targets and large-text fit.
 - Left navigation drawer with a wide swipe zone; Android's system Back edge stays free.
 - Grid and list layouts, search, sorting, and reduced-motion support.
 

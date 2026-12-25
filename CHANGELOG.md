@@ -2,6 +2,17 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2] - 2026-12-26
+
+Stable release consolidating the 0.7.2 UI/UX pass, including the player secondary surfaces, Settings tabs, and poster/neutral title themes.
+
+- Unified the Anime/Manga library toolbar, refreshed the anime grid and filter strip, readable file/folder/episode labels, shared visual foundation, manga cover states and crop focus, chapter sheet/reader header context, and unified details screens with long-press cover action sheets.
+- Collection dialog separates Create and Select with explicit markers and compact-landscape IME scrolling; Planned titles auto-promote to Watching on saved progress without overriding Completed/Dropped, counts stay aligned, and Continue Watching shows `Ep. N · M:SS`.
+- Track selector now shows language and release metadata, keeps the selected track visible, uses dense 48 dp rows with a non-color marker, and preserves saved preferences.
+- Compact player sidebar header fits at least five episodes at 800×360; episode notes clarify episode scope, show a live `Note at MM:SS` timecode, and scroll with the landscape keyboard; the Next Episode countdown uses PlayerTokens.
+- Title surfaces, dropdown menus, dialogs, bottom sheets, manga chapter lists, and collection menus follow the poster/cover color when available; global chrome follows the selected accent; titles without a usable poster use the neutral theme. Menu, dialog, sheet, drawer, and title-bar surfaces carry stronger theme-tinted tones.
+- Settings compact tabs scroll with edge fade cues, auto-reveal the active tab, keep 48 dp targets and large-text fit; section headers use the shared label tracking token.
+
 ## [0.7.2-beta.6] - 2026-12-25
 
 - Unified the Anime and Manga details screens: Manga Details now uses a cover-derived backdrop, exact 2:3 cover, one full-width Read/Continue CTA, an equal-width secondary action grid, distinct automatic fetch vs manual search actions, a single empty metadata message, shared expandable descriptions, flat metadata tags, and a separated danger-styled remove action.
