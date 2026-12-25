@@ -27,7 +27,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ## Highlights
 
 - **Local-first.** Hialyth indexes the anime and manga folders you choose and never uploads or deletes your media. Libraries, metadata, progress, collections, and settings live in local Isar databases.
-- **Made for a phone.** True-black surfaces, a collapsing library header, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
+- **Made for a phone.** True-black surfaces, a compact shared library toolbar, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
 - **Artwork-led.** Accent colors are drawn from the current poster. When a poster is missing, Hialyth creates a deterministic tinted placeholder from the title.
 - **A player, not a launcher.** MediaKit / libmpv playback with audio and subtitle tracks, resumable progress, next-episode flow, picture-in-picture, and automatic OP/ED skipping through AniSkip.
 - **A poster you can pick up.** On mobile, drag a corner of the title poster to lift, rotate, and settle it back into place. The gesture is disabled on desktop and when Reduce motion is on.
@@ -65,6 +65,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 
 - AMOLED-friendly black surfaces with artwork-derived accents.
 - Compact shared library toolbar with expandable search, fixed Anime/Manga switch, and scrollable quick filters.
+- Readable file, folder, and episode labels with full paths available in tooltips.
 - Left navigation drawer with a wide swipe zone; Android's system Back edge stays free.
 - Grid and list layouts, search, sorting, and reduced-motion support.
 

@@ -2,6 +2,11 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.2] - 2026-12-25
+
+- Added a shared media label formatter that safely decodes percent escapes and SAF paths, strips `content://` route prefixes, keeps full decoded paths in tooltips, and disambiguates duplicate file and folder names.
+- Reworked anime episode rows so the episode number and `Resume at` lead while the formatted filename is secondary; player sidebar and overlay filenames, Manga folders, and Library folders in Settings now show readable labels instead of raw paths.
+
 ## [0.7.2-beta.1] - 2026-12-25
 
 - Added a shared 56 dp library toolbar with a fixed-position Anime/Manga switch, menu button in both libraries, mode-aware drawer actions, Sort/View/Search for anime, and View/Folders for manga.
