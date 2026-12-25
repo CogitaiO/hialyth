@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/player_screen.dart';
 import 'package:nekaido_pre/presentation/player/widgets/mobile_player_overlay.dart';
+import 'package:nekaido_pre/presentation/player/widgets/playback_timeline.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_controls.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_dock.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
@@ -221,7 +222,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('mobile-player-play')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-player-back')), findsNothing);
-      expect(find.byType(PlayerDock), findsNothing);
+      expect(find.byType(PlaybackTimeline), findsNothing);
       expect(find.byType(PlayerControlButton), findsNothing);
 
       notifier.toggleSideBar();
@@ -231,7 +232,7 @@ void main() {
       expect(notifier.state.playbackSpeed, 1.25);
       expect(find.byKey(const ValueKey('mobile-player-play')), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-player-back')), findsOneWidget);
-      expect(find.byType(PlayerDock), findsOneWidget);
+      expect(find.byType(PlaybackTimeline), findsOneWidget);
     },
   );
 

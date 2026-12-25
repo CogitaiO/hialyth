@@ -19,20 +19,19 @@ abstract final class PlayerChromeMetrics {
   static const double desktopGradientBottomPadding = 64;
 
   static const double mobileOuterVerticalPadding = 8;
-  static const double mobileOuterHorizontalPaddingCompact = 8;
+  static const double mobileOuterHorizontalPaddingCompact = 12;
   static const double mobileOuterHorizontalPaddingWide = 28;
   static const double mobileBackGap = 8;
   static const double mobileSkipGap = 8;
-  static const double mobileTimeLabelGap = 2;
+  static const double mobileTimeLabelBottom = 36;
 
   static const double dockInnerHorizontalPadding = 12;
   static const double dockInnerVerticalPadding = 8;
 
   static const double desktopTimelineGap = 4;
   static const double desktopControlRowHeight = PlayerTokens.primaryDesktopSize;
-  static const double mobileTransportGapCompact = 32;
-  static const double mobileTransportGapWide = 40;
-  static const double mobileActionSlotSize = PlayerTokens.controlTouchSize;
+  static const double mobileTransportGap = 44;
+  static const double mobileActionSlotSize = PlayerTokens.mobileStepSize;
 
   static const double skipButtonHeight = 48;
   static const double subtitleHorizontalPadding = 16;
@@ -89,17 +88,16 @@ abstract final class PlayerChromeMetrics {
   static double mobileTimeLabelHeight(BuildContext context) =>
       _lineHeight(AppTypography.monoSmall, MediaQuery.textScalerOf(context));
 
+  static double mobileTimelineAreaHeight(BuildContext context) => math.max(
+    PlayerTokens.timelineMobileHeight,
+    mobileTimeLabelBottom + mobileTimeLabelHeight(context),
+  );
+
   static double mobileBottomChromeHeight(
     BuildContext context, {
     required bool hasSkip,
   }) {
-    final dockHeight =
-        dockInnerVerticalPadding * 2 +
-        mobileTimeLabelHeight(context) +
-        mobileTimeLabelGap +
-        PlayerTokens.timelineMobileHeight;
-    return mobileOuterVerticalPadding +
-        dockHeight +
+    return mobileTimelineAreaHeight(context) +
         (hasSkip ? mobileSkipGap + skipButtonHeight : 0);
   }
 

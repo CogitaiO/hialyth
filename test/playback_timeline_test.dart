@@ -31,19 +31,34 @@ void main() {
     final element = tester.element(finder);
     final theme = SliderTheme.of(element);
     final accent = Theme.of(element).colorScheme.primary;
-    expect(theme.trackHeight, 4);
+    expect(theme.trackHeight, PlayerTokens.mobileTrackHeight);
     expect(theme.activeTrackColor, accent);
-    expect(theme.inactiveTrackColor, PlayerTokens.trackInactive);
+    expect(theme.inactiveTrackColor, PlayerTokens.mobileTrackInactive);
     expect(theme.thumbColor, PlayerTokens.ivory);
-    expect((theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius, 5);
+    expect(
+      (theme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius,
+      PlayerTokens.mobileThumbRadius,
+    );
     expect(theme.overlayShape, isA<RoundSliderOverlayShape>());
+    expect(theme.padding, EdgeInsets.zero);
     expect(tester.getSize(finder).height, 48);
     final slider = tester.widget<Slider>(finder);
     slider.onChangeStart!(7000);
     slider.onChanged!(7000);
+    await tester.pump();
+    final draggingTheme = SliderTheme.of(tester.element(finder));
+    expect(
+      (draggingTheme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius,
+      PlayerTokens.mobileThumbDraggingRadius,
+    );
     expect(sought, isNull);
     slider.onChangeEnd!(7000);
     await tester.pump();
+    final releasedTheme = SliderTheme.of(tester.element(finder));
+    expect(
+      (releasedTheme.thumbShape! as RoundSliderThumbShape).enabledThumbRadius,
+      PlayerTokens.mobileThumbRadius,
+    );
     expect(sought, const Duration(seconds: 7));
     expect(tester.widget<Slider>(finder).value, 7000);
     await tester.pumpWidget(const SizedBox());

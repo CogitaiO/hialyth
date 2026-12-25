@@ -112,10 +112,17 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
             .clamp(0.0, maximum > 0 ? maximum : 1.0);
     final accent = Theme.of(context).colorScheme.primary;
     final active = _hovering || _focused || _dragValue != null;
-    final activeTrack = widget.mobileStyle || active;
     final thumbRadius = widget.mobileStyle
-        ? (_dragValue != null ? 7.0 : 5.0)
+        ? (_dragValue != null
+              ? PlayerTokens.mobileThumbDraggingRadius
+              : PlayerTokens.mobileThumbRadius)
         : (active ? 6.0 : 0.0);
+    final trackHeight = widget.mobileStyle
+        ? PlayerTokens.mobileTrackHeight
+        : (active ? 4.0 : 2.0);
+    final inactiveColor = widget.mobileStyle
+        ? PlayerTokens.mobileTrackInactive
+        : PlayerTokens.trackInactive;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
@@ -126,19 +133,23 @@ class _PlaybackTimelineState extends State<PlaybackTimeline> {
             : PlayerTokens.timelineDesktopHeight,
         child: SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            trackHeight: activeTrack ? 4 : 2,
+            padding: widget.mobileStyle ? EdgeInsets.zero : null,
+            trackHeight: trackHeight,
             thumbShape: RoundSliderThumbShape(enabledThumbRadius: thumbRadius),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+            overlayShape: RoundSliderOverlayShape(
+              overlayRadius: widget.mobileStyle ? 16 : 12,
+            ),
             overlayColor: accent.withValues(alpha: .20),
             activeTrackColor: accent,
-            inactiveTrackColor: PlayerTokens.trackInactive,
+            inactiveTrackColor: inactiveColor,
             thumbColor: PlayerTokens.ivory,
             trackShape: SkipIntervalTrackShape(
               intervals: widget.intervals,
               durationInSeconds: maximum / 1000,
               skipColor: PlayerTokens.cue,
               activeFallbackColor: accent,
-              inactiveFallbackColor: PlayerTokens.trackInactive,
+              inactiveFallbackColor: inactiveColor,
+              inlineSegments: widget.mobileStyle,
             ),
           ),
           child: Stack(
