@@ -15,6 +15,7 @@ import '../manga_reader/manga_image_page.dart';
 import '../manga_reader/manga_reader_screen.dart';
 import '../manga_reader/reader_behavior.dart';
 import '../manga_reader/reader_page.dart';
+import '../../widgets/app_back_button.dart';
 import 'manga_chapter_sheet.dart';
 
 /// Opens the local manga reader on the saved chapter/page (or a chosen
@@ -330,9 +331,8 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _showChapterSheet() async {
@@ -419,7 +419,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(
                 child: Center(
                   child: Padding(
@@ -456,7 +459,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(
                 child: Center(
                   child: Padding(
@@ -482,7 +488,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(child: Center(child: Text(l10n.mangaReaderImageError))),
             ],
           ),

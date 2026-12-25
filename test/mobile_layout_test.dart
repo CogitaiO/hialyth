@@ -22,6 +22,7 @@ import 'package:nekaido_pre/presentation/player/widgets/mobile_player_overlay.da
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -345,9 +346,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
       if (size.width < 600) {
-        expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+        expect(find.byType(AppBackButton).hitTestable(), findsOneWidget);
         expect(
-          tester.getTopLeft(find.byType(BackButton)).dy,
+          tester.getTopLeft(find.byType(AppBackButton)).dy,
           greaterThanOrEqualTo(32),
         );
       } else {

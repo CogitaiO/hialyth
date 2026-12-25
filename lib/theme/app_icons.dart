@@ -35,6 +35,7 @@ abstract final class AppIcons {
   static const videoLibrary = Iconsax.video_square_copy;
   static const videoLibrarySelected = Iconsax.video_square;
   static const playlist = Iconsax.music_playlist_copy;
+  static const chapters = Iconsax.book_1_copy;
   static const image = Iconsax.image_copy;
   static const imageSelected = Iconsax.image;
   static const imageSearch = Iconsax.search_normal_copy;

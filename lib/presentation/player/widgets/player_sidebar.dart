@@ -9,10 +9,12 @@ import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../theme/app_icons.dart';
+import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
 import '../../../utils/media_label_formatter.dart';
+import '../../../widgets/current_row_highlight.dart';
 import '../../../../widgets/glass_surface.dart';
 import 'player_chrome_metrics.dart';
 
@@ -178,51 +180,55 @@ class PlayerSidebar extends ConsumerWidget {
             final isCurrent = path == currentVideo;
             final isWatched = anime.watchedEpisodes.contains(path);
             final fileName = labels[index];
+            final accent = Theme.of(context).colorScheme.primary;
+            final accentInk = AppSurfaces.accentInk(accent);
 
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.xxs,
+            return CurrentRowHighlight(
+              selected: isCurrent,
+              accentColor: accent,
+              borderRadius: const BorderRadius.all(
+                Radius.circular(AppRadii.md),
               ),
-              tileColor: isCurrent
-                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
-                  : Colors.transparent,
-              leading: AnimatedStateIcon(
-                isCurrent
-                    ? AppIcons.playCircle
-                    : (isWatched
-                          ? AppIcons.checkCircleOutline
-                          : AppIcons.circleOutline),
-                color: isCurrent
-                    ? Theme.of(context).colorScheme.primary
-                    : (isWatched ? tokens.success : tokens.textSecondary),
-              ),
-              title: Text(
-                context.l10n.playerEpisodeNumber(index + 1),
-                style: TextStyle(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.xxs,
+                ),
+                leading: AnimatedStateIcon(
+                  isCurrent
+                      ? AppIcons.playCircle
+                      : (isWatched
+                            ? AppIcons.checkCircleOutline
+                            : AppIcons.circleOutline),
                   color: isCurrent
-                      ? Theme.of(context).colorScheme.primary
-                      : tokens.textPrimary,
-                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                      ? accentInk
+                      : (isWatched ? tokens.success : tokens.textSecondary),
                 ),
-              ),
-              subtitle: Tooltip(
-                message: MediaLabelFormatter.detailedLocation(path),
-                child: Text(
-                  fileName,
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 11),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                title: Text(
+                  context.l10n.playerEpisodeNumber(index + 1),
+                  style: TextStyle(
+                    color: isCurrent ? accentInk : tokens.textPrimary,
+                    fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                  ),
                 ),
-              ),
-              onTap: () {
-                final notifier = ref.read(playerProvider.notifier);
-                notifier.toggleSideBar();
+                subtitle: Tooltip(
+                  message: MediaLabelFormatter.detailedLocation(path),
+                  child: Text(
+                    fileName,
+                    style: TextStyle(color: tokens.textSecondary, fontSize: 11),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                onTap: () {
+                  final notifier = ref.read(playerProvider.notifier);
+                  notifier.toggleSideBar();
 
-                if (!isCurrent) {
-                  notifier.loadVideo(animeId, path);
-                }
-              },
+                  if (!isCurrent) {
+                    notifier.loadVideo(animeId, path);
+                  }
+                },
+              ),
             );
           },
         );

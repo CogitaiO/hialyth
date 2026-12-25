@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_palette.dart';
 import 'app_surfaces.dart';
 
@@ -42,39 +43,39 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   /// Dark theme using design contract tokens.
   /// All values are compile-time constants.
   const AppThemeExtension.dark()
-      : pageSurface = AppSurfaces.base, // AppSurfaces.base
-        titleBarSurface = AppSurfaces.raised, // AppSurfaces.raised
-        cardSurface = AppSurfaces.quiet,
-        container = AppSurfaces.container, // AppSurfaces.container
-        containerHigh = AppSurfaces.containerHigh, // AppSurfaces.containerHigh
-        hover = AppSurfaces.hover,
-        surfaceSubtle = const Color(0x0DFFFFFF), // white 0.05
-        surfaceFaint = const Color(0x08FFFFFF), // white 0.03
-        surfaceHover = AppSurfaces.hover,
-        surfaceDisabled = const Color(0x33FFFFFF), // white 0.2
-        surfaceTooltip = AppSurfaces.base, // AppSurfaces.base
-        surfaceOverlay = AppSurfaces.overlay, // AppSurfaces.overlay 0.88
-        glass = AppSurfaces.glass, // AppSurfaces.glass 0.55
-        videoSurface = Colors.black, // AppSurfaces.videoSurface
-        borderFaint = AppSurfaces.borderFaint, // white 0.1
-        borderSubtle = AppSurfaces.borderSubtle, // AppSurfaces.borderSubtle
-        borderStrong = AppSurfaces.borderStrong, // AppSurfaces.borderStrong
-        textPrimary = AppSurfaces.contentPrimary, // AppSurfaces.contentPrimary
-        textSecondary =
-            AppSurfaces.contentSecondary, // AppSurfaces.contentSecondary
-        textMuted = AppSurfaces.contentMuted, // AppSurfaces.contentMuted
-        textSubtle = AppSurfaces.contentSecondary, // white 0.38
-        textDisabled = const Color(0x33FFFFFF), // white 0.2
-        success = AppPalette.success, // 0xFF4ADE80
-        info = AppPalette.info, // 0xFF60A5FA
-        warning = AppPalette.warning, // 0xFFFBBF24
-        danger = AppPalette.danger, // 0xFFF87171
-        destructive = AppPalette.danger, // alias
-        statusPlanned = AppPalette.statusPlanned, // 0xFFC4B5FD
-        statusWatching = AppPalette.statusWatching, // 0xFF7DB7FF
-        statusCompleted = AppPalette.statusCompleted, // 0xFF6EE7B7
-        statusDropped = AppPalette.statusDropped, // 0xFFFCA5A5
-        windowCloseHover = AppPalette.windowCloseHover; // 0xFFE81123
+    : pageSurface = AppSurfaces.base, // AppSurfaces.base
+      titleBarSurface = AppSurfaces.raised, // AppSurfaces.raised
+      cardSurface = AppSurfaces.quiet,
+      container = AppSurfaces.container, // AppSurfaces.container
+      containerHigh = AppSurfaces.containerHigh, // AppSurfaces.containerHigh
+      hover = AppSurfaces.hover,
+      surfaceSubtle = const Color(0x0DFFFFFF), // white 0.05
+      surfaceFaint = const Color(0x08FFFFFF), // white 0.03
+      surfaceHover = AppSurfaces.hover,
+      surfaceDisabled = const Color(0x33FFFFFF), // white 0.2
+      surfaceTooltip = AppSurfaces.base, // AppSurfaces.base
+      surfaceOverlay = AppSurfaces.overlay, // AppSurfaces.overlay 0.88
+      glass = AppSurfaces.glass, // AppSurfaces.glass 0.55
+      videoSurface = Colors.black, // AppSurfaces.videoSurface
+      borderFaint = AppSurfaces.borderFaint, // white 0.1
+      borderSubtle = AppSurfaces.borderSubtle, // AppSurfaces.borderSubtle
+      borderStrong = AppSurfaces.borderStrong, // AppSurfaces.borderStrong
+      textPrimary = AppSurfaces.contentPrimary, // AppSurfaces.contentPrimary
+      textSecondary =
+          AppSurfaces.contentSecondary, // AppSurfaces.contentSecondary
+      textMuted = AppSurfaces.contentMuted, // AppSurfaces.contentMuted
+      textSubtle = AppSurfaces.contentSecondary, // white 0.38
+      textDisabled = const Color(0x33FFFFFF), // white 0.2
+      success = AppPalette.success, // 0xFF4ADE80
+      info = AppPalette.info, // 0xFF60A5FA
+      warning = AppPalette.warning, // 0xFFFBBF24
+      danger = AppPalette.danger, // 0xFFF87171
+      destructive = AppPalette.danger, // alias
+      statusPlanned = AppPalette.statusPlanned, // 0xFFC4B5FD
+      statusWatching = AppPalette.statusWatching, // 0xFF7DB7FF
+      statusCompleted = AppPalette.statusCompleted, // 0xFF6EE7B7
+      statusDropped = AppPalette.statusDropped, // 0xFFFCA5A5
+      windowCloseHover = AppPalette.windowCloseHover; // 0xFFE81123
 
   final Color pageSurface;
   final Color titleBarSurface;
@@ -222,8 +223,11 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       statusWatching: Color.lerp(statusWatching, other.statusWatching, t)!,
       statusCompleted: Color.lerp(statusCompleted, other.statusCompleted, t)!,
       statusDropped: Color.lerp(statusDropped, other.statusDropped, t)!,
-      windowCloseHover:
-          Color.lerp(windowCloseHover, other.windowCloseHover, t)!,
+      windowCloseHover: Color.lerp(
+        windowCloseHover,
+        other.windowCloseHover,
+        t,
+      )!,
     );
   }
 }
@@ -256,7 +260,12 @@ abstract final class AppRadii {
   static const double sm = 6;
   static const double md = 8;
   static const double lg = 12;
+  static const double card = 14;
+  static const double input = 14;
+  static const double chip = 10;
   static const double xl = 16;
+  static const double dialog = 24;
   static const double xxl = 24;
+  static const double sheet = 28;
   static const double pill = 999;
 }

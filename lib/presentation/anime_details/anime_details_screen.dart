@@ -4,10 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/app_features.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/color_provider.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/escapable.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/anime_artwork.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../core/localization/l10n.dart';
 import 'widgets/ambient_background.dart';
@@ -94,10 +94,8 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                 children: [
                                   Align(
                                     alignment: Alignment.centerLeft,
-                                    child: IconButton(
+                                    child: AppBackButton(
                                       key: const ValueKey('details-back'),
-                                      tooltip: context.l10n.playerBack,
-                                      icon: const Icon(AppIcons.back),
                                       onPressed: () => Navigator.pop(context),
                                     ),
                                   ),
