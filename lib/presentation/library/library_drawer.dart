@@ -153,7 +153,7 @@ class _AnimeDrawerBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
+    final statusCounts = ref.watch(libraryStatusCountsProvider);
     final collections = ref.watch(allCollectionsProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
@@ -167,14 +167,11 @@ class _AnimeDrawerBody extends ConsumerWidget {
       (context.l10n.libraryCollections, AppIcons.collections),
     ];
     final counts = [
-      titles.length,
-      for (final status in [
-        AnimeStatus.watching,
-        AnimeStatus.planned,
-        AnimeStatus.completed,
-        AnimeStatus.dropped,
-      ])
-        titles.where((title) => title.status == status).length,
+      statusCounts.total,
+      statusCounts.countFor(AnimeStatus.watching),
+      statusCounts.countFor(AnimeStatus.planned),
+      statusCounts.countFor(AnimeStatus.completed),
+      statusCounts.countFor(AnimeStatus.dropped),
       collections.length,
     ];
 

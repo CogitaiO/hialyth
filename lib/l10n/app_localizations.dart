@@ -343,10 +343,16 @@ abstract class AppLocalizations {
   /// **'New collection'**
   String get detailsNewCollection;
 
+  /// No description provided for @detailsCollectionNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection name'**
+  String get detailsCollectionNameHint;
+
   /// No description provided for @detailsChooseCollection.
   ///
   /// In en, this message translates to:
-  /// **'Or choose an existing collection'**
+  /// **'Existing collections'**
   String get detailsChooseCollection;
 
   /// No description provided for @detailsChooseImage.
@@ -414,6 +420,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add'**
   String get dialogAdd;
+
+  /// No description provided for @dialogCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get dialogCreate;
 
   /// No description provided for @detailsPlayFromStart.
   ///
@@ -1602,6 +1614,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue watching'**
   String get libraryContinueWatching;
+
+  /// No description provided for @libraryResumePoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ep. {episode} · {time}'**
+  String libraryResumePoint(int episode, String time);
 
   /// No description provided for @detailsReadLess.
   ///

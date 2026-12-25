@@ -6,6 +6,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../utils/media_label_formatter.dart';
 import '../../widgets/anime_artwork.dart';
 import '../anime_details/anime_details_screen.dart';
 import '../player/player_screen.dart';
@@ -92,6 +93,16 @@ class ContinueWatchingCard extends StatelessWidget {
         ? colors.cardSurface
         : AppSurfaces.artworkWash(accent, colors.cardSurface, strength: .22);
     final next = anime.nextEpisodeToPlay;
+    final episodeNumber = next == null
+        ? 0
+        : anime.sortedEpisodes.indexOf(next) + 1;
+    final savedSeconds = next == null ? 0 : anime.savedSecondsFor(next);
+    final episodeLabel = episodeNumber == 0
+        ? ''
+        : context.l10n.libraryResumePoint(
+            episodeNumber,
+            MediaLabelFormatter.playbackTime(savedSeconds),
+          );
     final watched = anime.episodePaths
         .toSet()
         .intersection(anime.watchedEpisodes.toSet())
@@ -167,9 +178,7 @@ class ContinueWatchingCard extends StatelessWidget {
                             ? null
                             : 34,
                         child: Tooltip(
-                          message: context.l10n.detailsContinue(
-                            anime.sortedEpisodes.indexOf(next ?? '') + 1,
-                          ),
+                          message: context.l10n.detailsContinue(episodeNumber),
                           child: FilledButton.icon(
                             onPressed: next == null
                                 ? null
@@ -185,9 +194,7 @@ class ContinueWatchingCard extends StatelessWidget {
                                   ),
                             icon: const Icon(AppIcons.play, size: 16),
                             label: Text(
-                              context.l10n.detailsEpisodeNumber(
-                                anime.sortedEpisodes.indexOf(next ?? '') + 1,
-                              ),
+                              episodeLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),

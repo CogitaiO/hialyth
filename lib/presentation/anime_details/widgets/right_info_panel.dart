@@ -313,13 +313,8 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
       final accentInk = AppSurfaces.accentInk(widget.accentColor);
-      final saved =
-          widget.anime.playbackPositions
-              .where((p) => p.path == widget.path)
-              .firstOrNull
-              ?.position ??
-          0;
-      final time = '${saved ~/ 60}:${(saved % 60).toString().padLeft(2, '0')}';
+      final saved = widget.anime.savedSecondsFor(widget.path);
+      final time = MediaLabelFormatter.playbackTime(saved);
       final hasResume = saved > 0 && !missing && !watched;
       final platform = Theme.of(context).platform;
       final locationPath = OSUtils.fileLocationPath(
