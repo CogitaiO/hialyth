@@ -2,6 +2,12 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.1] - 2026-12-25
+
+- Added a shared 56 dp library toolbar with a fixed-position Anime/Manga switch, menu button in both libraries, mode-aware drawer actions, Sort/View/Search for anime, and View/Folders for manga.
+- Refreshed the anime library: full-bleed 2:3 posters in a two-column phone grid, expandable search with Back-to-close and a clearable active-query chip, scrollable quick filters inside the content, proportional Continue Watching next-card peek, and simplified empty states.
+- Moved manga folder management (Add folder/Rescan) into the Manga folders sheet and drawer; added Browse/Status grouping for anime and Add/Rescan/Folders/Settings in the Manga drawer.
+
 ## [0.7.1-beta.3] - 2026-12-25
 
 - Redesigned the mobile landscape video player overlay in YouTube style: centered `64 dp` semi-transparent black play/pause and `48 dp` previous/next episode circle controls (dimmed at `35%` opacity when unavailable), removed the bottom dock panel in favor of a `3 dp` progress bar with `12 dp`/`18 dp` thumb and inline `2 dp`-gapped skip segments, soft top/bottom gradients, and `200 ms` control fade.
