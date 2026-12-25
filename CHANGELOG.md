@@ -2,11 +2,23 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.1-beta.2] - 2026-12-25
+
+- Restored the Hialyth Android `applicationId` and namespace (`com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug`) from `develop`, aligning beta packaging with the Hialyth app identity.
+
 ## [0.7.1-beta.1] - 2026-12-25
 
 - Added Screening Room player foundations: player tokens, dock, identity, control tiles, restyled play/pause button, timeline and cue rail, status overlay, and accent-aware track/speed controls.
 - Added a dedicated non-interactive subtitle layer that reserves space for player chrome and the sidebar, and isolated overlay controls while the sidebar is open (P0-1).
 - Fixed manga grid cards so the chapter action has its own layout area and saved progress remains fully visible at large text scales (P0-2).
+
+## [0.7.0] - 2026-12-24
+
+- Completed the modernization pass on Flutter 3.50.4 / Dart 3.14 / AGP 9.1.1, Riverpod 3 `Notifier`, and `material_ui` with compatibility wrappers for unmigrated packages.
+- Hardened the startup error screen across landscape and large text scales.
+- Added viewport/DPR-sized cover decoding and upgraded `cached_network_image` to 4.1.2.
+- Unified Android SAF access through `hialyth/android_documents`, preserving persisted grants and saving manga reading progress; RAR support requires the `arm64-v8a` build.
+- Introduced stable `MAJOR.MINOR.PATCH` releases and build-number automation in `tool/android_release.py`.
 
 ## [0.7.0-beta.2] - 2026-12-24
 

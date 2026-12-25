@@ -80,7 +80,7 @@ Download the [latest stable Android release](https://github.com/CogitaiO/hialyth
 
 CBZ archives and image folders work on all three Android builds. CBR/RAR reading requires the `arm64-v8a` build, which includes `libarchive`.
 
-The release app uses `com.example.nekaido_pre`; debug builds use `com.example.nekaido_pre.debug` and keep separate data. Installing a release build will not pick up the debug library. Back up app data before upgrading.
+Current development builds use `com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug` and keep separate data. Released builds through `0.7.0` used `com.example.nekaido_pre` and install side-by-side as a separate app — back up app data and re-add folders when migrating. Installing a release build will not pick up the debug library.
 
 ## Project status
 
