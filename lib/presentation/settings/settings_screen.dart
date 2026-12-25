@@ -14,6 +14,7 @@ import '../../providers/repositories_provider.dart';
 
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
+import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_palette.dart';
@@ -62,7 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (phone)
                   Row(
                     children: [
-                      BackButton(color: tokens.textPrimary),
+                      const AppBackButton(),
                       Text(
                         context.l10n.settingsTitle,
                         style: Theme.of(context).textTheme.titleLarge,
@@ -71,7 +72,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 CustomTitleBar(
                   leading: IconButton(
-                    icon: Icon(AppIcons.back, color: tokens.textPrimary),
+                    tooltip: context.l10n.playerBack,
+                    icon: Icon(
+                      AppIcons.back,
+                      color: tokens.textPrimary,
+                      size: AppBackButton.iconSize,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                   title: Text(
@@ -816,7 +822,7 @@ class _LibrarySettings extends ConsumerWidget {
         _SettingsCard(
           child: ListTile(
             key: const ValueKey('settings-manga-indexing'),
-            leading: Icon(AppIcons.playlist, color: tokens.textMuted),
+            leading: Icon(AppIcons.chapters, color: tokens.textMuted),
             title: Text(context.l10n.settingsMangaIndexing),
             subtitle: Text(
               context.l10n.settingsMangaIndexingDescription,

@@ -6,6 +6,7 @@ import '../../data/services/manga_index_models.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/app_back_button.dart';
 
 /// Indexer settings: global auto-merge toggle and the permanent ignore list.
 /// Nothing here touches files on disk; restoring only re-enables indexing.
@@ -20,9 +21,8 @@ class MangaIndexingScreen extends ConsumerWidget {
     await ref.read(mangaScanProvider.notifier).restoreIgnoredEntry(entry);
     ref.read(mangaIgnoredEntriesProvider.notifier).reload();
     if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(context.l10n.mangaRestored)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(context.l10n.mangaRestored)));
   }
 
   @override
@@ -48,7 +48,7 @@ class MangaIndexingScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
                 child: Row(
                   children: [
-                    const BackButton(),
+                    const AppBackButton(),
                     const SizedBox(width: AppSpacing.xxs),
                     Expanded(
                       child: Text(
@@ -115,9 +115,8 @@ class MangaIndexingScreen extends ConsumerWidget {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     l10n.mangaIgnoredNote,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: tokens.textMuted),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   if (ignored.isEmpty)

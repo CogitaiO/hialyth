@@ -13,6 +13,7 @@ import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_page.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_strip.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/app_back_button.dart';
 
 import 'manga_test_support.dart';
 
@@ -293,7 +294,7 @@ void main() {
     await tester.tap(find.text('Open reader'));
     await tester.pumpAndSettle();
     expect(find.text('1 / 6'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     expect(find.text('Open reader'), findsOneWidget);
 

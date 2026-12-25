@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_motion.dart';
 import 'app_palette.dart';
 import 'app_surfaces.dart';
@@ -153,7 +154,7 @@ abstract final class AppTheme {
         modalBackgroundColor: extension.containerHigh,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadii.xxl),
+            top: Radius.circular(AppRadii.sheet),
           ),
         ),
         elevation: 0,
@@ -449,11 +450,11 @@ abstract final class AppTheme {
     return CardThemeData(
       color: ext.cardSurface,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        side: BorderSide(color: ext.borderSubtle),
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide.none,
       ),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -467,10 +468,10 @@ abstract final class AppTheme {
     return DialogThemeData(
       backgroundColor: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.38),
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xxl),
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
       ),
       titleTextStyle: AppTypography.titleLarge.copyWith(color: ext.textPrimary),
       contentTextStyle: AppTypography.body.copyWith(color: ext.textSecondary),
@@ -484,10 +485,8 @@ abstract final class AppTheme {
       style: MenuStyle(
         backgroundColor: WidgetStateProperty.all(ext.containerHigh),
         surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-        elevation: WidgetStateProperty.all(6),
-        shadowColor: WidgetStateProperty.all(
-          Colors.black.withValues(alpha: 0.32),
-        ),
+        elevation: WidgetStateProperty.all(2),
+        shadowColor: WidgetStateProperty.all(AppShadows.color),
         shape: WidgetStateProperty.all(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -509,8 +508,8 @@ abstract final class AppTheme {
     return PopupMenuThemeData(
       color: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shadowColor: Colors.black.withValues(alpha: 0.32),
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.lg),
         side: BorderSide(color: ext.borderSubtle),
@@ -545,7 +544,7 @@ abstract final class AppTheme {
       shadowColor: Colors.transparent,
       pressElevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.pill),
+        borderRadius: BorderRadius.circular(AppRadii.chip),
         side: BorderSide(color: ext.borderSubtle),
       ),
       selectedShadowColor: Colors.transparent,
@@ -605,7 +604,7 @@ abstract final class AppTheme {
   ) {
     OutlineInputBorder outline(Color color, {double width = 1}) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadii.lg),
+          borderRadius: BorderRadius.circular(AppRadii.input),
           borderSide: BorderSide(color: color, width: width),
         );
 

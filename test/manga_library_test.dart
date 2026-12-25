@@ -18,6 +18,7 @@ import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
@@ -235,7 +236,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
@@ -269,7 +270,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('manga_reader_mode'), 'pagedLtr');
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Series'));
@@ -383,7 +384,7 @@ void main() {
     );
     expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('Page failed to load'), findsNothing);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -670,7 +671,7 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.byType(MangaReaderScreen), findsOneWidget);
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -748,7 +749,7 @@ void main() {
       () => find.text('Page failed to load').evaluate().isNotEmpty,
     );
     expect(find.text('2 / 2'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -821,7 +822,7 @@ void main() {
     await tester.tap(find.text('Next chapter'));
     await _pumpUntil(tester, () => find.text('1 / 2').evaluate().isNotEmpty);
     expect(find.text('1 / 2'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -869,7 +870,7 @@ void main() {
     final raw = mounted.prefs.getString('manga_progress_${manga.id}');
     expect(raw, contains('"completed":true'));
 
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -949,7 +950,7 @@ void main() {
             find.text('1 / 2').evaluate().isNotEmpty,
       );
       expect(find.text('1 / 2'), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
@@ -991,7 +992,7 @@ void main() {
             find.text('2 / 2').evaluate().isNotEmpty,
       );
       expect(find.text('2 / 2'), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
@@ -1039,7 +1040,7 @@ void main() {
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
       );
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
@@ -1108,7 +1109,7 @@ void main() {
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
       );
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(AppBackButton));
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,

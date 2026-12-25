@@ -36,7 +36,8 @@ Map<String, dynamic> _detailsItem({
   ..._searchItem(id: id, name: name, russian: russian),
   'description':
       description ??
-      '[b]Summary[/b]\n[url=https://example.com]read more[/url]\n&amp; notes',
+      '[b]Summary[/b]\n[url=https://example.com]read more[/url]\n'
+          '[[Миямото]] · [[outer [[inner]]]]\n&amp; notes',
   'japanese': ['Japanese $name'],
   'english': ['English $name'],
   'synonyms': ['Synonym $name'],
@@ -118,6 +119,10 @@ void main() {
     expect(details!.title, 'Берсерк');
     expect(details.description, contains('Summary'));
     expect(details.description, isNot(contains('[b]')));
+    expect(details.description, isNot(contains('[[')));
+    expect(details.description, isNot(contains(']]')));
+    expect(details.description, contains('Миямото'));
+    expect(details.description, contains('outer inner'));
     expect(details.description, contains('& notes'));
     expect(details.genres, ['Экшен', 'Drama']);
     expect(details.author, 'Автор Один, Author Two');

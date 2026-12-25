@@ -766,7 +766,7 @@ class _MangaGridCard extends StatelessWidget {
                     child: IconButton(
                       key: ValueKey('manga-chapters-${manga.id}'),
                       tooltip: l10n.mangaChooseChapter,
-                      icon: const Icon(AppIcons.playlist),
+                      icon: const Icon(AppIcons.chapters),
                       constraints: const BoxConstraints.tightFor(
                         width: _mangaGridActionHeight,
                         height: _mangaGridActionHeight,
@@ -1050,7 +1050,7 @@ class _MangaListTile extends StatelessWidget {
           child: IconButton(
             key: ValueKey('manga-list-chapters-${manga.id}'),
             tooltip: l10n.mangaChooseChapter,
-            icon: const Icon(AppIcons.playlist),
+            icon: const Icon(AppIcons.chapters),
             constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             padding: EdgeInsets.zero,
             onPressed: onChooseChapter,

@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/l10n.dart';
 import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_metadata_service.dart';
+import '../../data/services/metadata_sanitizer.dart';
 import '../../data/services/manga_page_loader.dart';
 import '../../domain/manga.dart';
 import '../../providers/manga_metadata_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/cover_image.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
@@ -289,7 +291,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                     minimumSize: const Size(64, 48),
                                   ),
                                   onPressed: () => _showChapters(manga),
-                                  icon: const Icon(AppIcons.playlist, size: 18),
+                                  icon: const Icon(AppIcons.chapters, size: 18),
                                   label: Text(l10n.mangaChaptersButton),
                                 ),
                                 OutlinedButton.icon(
@@ -380,20 +382,27 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                             const SizedBox(height: AppSpacing.lg),
                             _DetailsSection(
                               title: l10n.mangaDetailsDescription,
-                              child: Text(
-                                manga.description?.trim().isNotEmpty == true
-                                    ? manga.description!
-                                    : l10n.mangaDetailsMetadataNone,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color:
-                                          manga.description
-                                                  ?.trim()
-                                                  .isNotEmpty ==
-                                              true
-                                          ? tokens.textSecondary
-                                          : tokens.textMuted,
-                                    ),
+                              child: Builder(
+                                builder: (context) {
+                                  final description =
+                                      MetadataSanitizer.cleanDescription(
+                                        manga.description ?? '',
+                                      );
+                                  final hasDescription = description.isNotEmpty;
+                                  return Text(
+                                    hasDescription
+                                        ? description
+                                        : l10n.mangaDetailsMetadataNone,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: hasDescription
+                                              ? tokens.textSecondary
+                                              : tokens.textMuted,
+                                        ),
+                                  );
+                                },
                               ),
                             ),
                             if (manga.alternativeTitles.isNotEmpty) ...[
@@ -470,7 +479,7 @@ class _DetailsTopBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
         child: Row(
           children: [
-            BackButton(onPressed: onBack),
+            AppBackButton(onPressed: onBack),
             Expanded(
               child: Text(
                 title,
@@ -748,7 +757,7 @@ class _DetailsError extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: BackButton(onPressed: onBack),
+          child: AppBackButton(onPressed: onBack),
         ),
         Expanded(
           child: Center(

@@ -1,8 +1,10 @@
 import '../../../../data/services/android_documents.dart';
+import '../../../../data/services/metadata_sanitizer.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../widgets/animated_state_icon.dart';
+import '../../../widgets/expandable_description.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,7 +37,6 @@ class RightInfoPanel extends ConsumerStatefulWidget {
 }
 
 class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
-  bool expanded = false;
   bool _checkingEpisode = false;
   // A stale selection clears the cue but keeps the in-flight check reserved.
   String? _openingPath;
@@ -170,31 +171,25 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                       style: text.titleLarge,
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      anime.descripion ?? context.l10n.detailsNoDescription,
-                      maxLines: expanded ? null : 4,
-                      overflow: expanded
-                          ? TextOverflow.visible
-                          : TextOverflow.ellipsis,
-                      style: text.bodyLarge?.copyWith(
-                        color: tokens.textSecondary,
-                        height: 1.55,
-                      ),
-                    ),
                     if (anime.descripion != null)
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 44),
-                          foregroundColor: AppSurfaces.accentInk(
-                            widget.accentColor,
-                          ),
+                      ExpandableDescription(
+                        text: MetadataSanitizer.cleanDescription(
+                          anime.descripion!,
                         ),
-                        onPressed: () => setState(() => expanded = !expanded),
-                        child: Text(
-                          expanded
-                              ? context.l10n.detailsReadLess
-                              : context.l10n.detailsReadMore,
+                        accentColor: widget.accentColor,
+                        style: text.bodyLarge?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.55,
+                        ),
+                      )
+                    else
+                      Text(
+                        context.l10n.detailsNoDescription,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyLarge?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.55,
                         ),
                       ),
                   ],

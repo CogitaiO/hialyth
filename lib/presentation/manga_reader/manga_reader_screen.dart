@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/escapable.dart';
 import 'reader_behavior.dart';
 import 'reader_page.dart';
@@ -249,7 +250,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                             ),
                             child: Row(
                               children: [
-                                const BackButton(),
+                                const AppBackButton(),
                                 const SizedBox(width: AppSpacing.xxs),
                                 Expanded(
                                   child: Column(
@@ -259,9 +260,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                     children: [
                                       Text(
                                         widget.title,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -303,7 +304,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             const Icon(
-                                              AppIcons.playlist,
+                                              AppIcons.chapters,
                                               size: 20,
                                             ),
                                             const SizedBox(
@@ -426,9 +427,9 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                       ),
                                       textDirection: Directionality.of(context),
                                       textAlign: TextAlign.center,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.labelLarge,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge,
                                     ),
                                   ),
                                   IconButton(
