@@ -12,6 +12,7 @@ import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_page.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_strip.dart';
+import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/widgets/app_back_button.dart';
 
@@ -586,13 +587,26 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(currentTile).selected, isTrue);
-      expect(find.textContaining('Saved page 2'), findsOneWidget);
       expect(
-        find.byKey(const ValueKey('manga-chapter-previous')),
+        find.descendant(
+          of: currentTile,
+          matching: find.byIcon(AppIcons.chapters),
+        ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('manga-chapter-next')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('manga-chapter-next')));
+      expect(find.byIcon(AppIcons.fileFormat), findsNothing);
+      expect(find.textContaining('Saved page 2'), findsOneWidget);
+      final previous = find.byKey(const ValueKey('manga-chapter-previous'));
+      final next = find.byKey(const ValueKey('manga-chapter-next'));
+      expect(previous, findsOneWidget);
+      expect(next, findsOneWidget);
+      final previousRect = tester.getRect(previous);
+      final nextRect = tester.getRect(next);
+      expect(previousRect.width, closeTo(nextRect.width, 0.01));
+      expect(previousRect.height, greaterThanOrEqualTo(48));
+      expect(nextRect.height, greaterThanOrEqualTo(48));
+      expect(previousRect.top, closeTo(nextRect.top, 0.01));
+      await tester.tap(next);
       await tester.pumpAndSettle();
       expect(selected, 2);
     },

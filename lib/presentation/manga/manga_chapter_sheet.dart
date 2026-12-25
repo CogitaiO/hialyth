@@ -147,16 +147,16 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                   AppSpacing.md,
                   AppSpacing.xs,
                 ),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xxs,
-                    children: [
-                      TextButton.icon(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
                         key: const ValueKey('manga-chapter-previous'),
                         style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
                         ),
                         onPressed: currentChapter > 0
                             ? () =>
@@ -164,12 +164,22 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                                       .pop(currentChapter - 1)
                             : null,
                         icon: const Icon(AppIcons.chevronLeft, size: 18),
-                        label: Text(l10n.mangaChapterPrevious),
+                        label: Text(
+                          l10n.mangaChapterPrevious,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      TextButton.icon(
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: TextButton.icon(
                         key: const ValueKey('manga-chapter-next'),
                         style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
                         ),
                         onPressed: currentChapter < chapterCount - 1
                             ? () =>
@@ -178,10 +188,14 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                             : null,
                         iconAlignment: IconAlignment.end,
                         icon: const Icon(AppIcons.chevronRight, size: 18),
-                        label: Text(l10n.mangaChapterNext),
+                        label: Text(
+                          l10n.mangaChapterNext,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             if (notice != null && notice.isNotEmpty)
@@ -259,9 +273,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                         vertical: AppSpacing.xxs,
                       ),
                       leading: Icon(
-                        chapter.isArchive
-                            ? AppIcons.fileFormat
-                            : AppIcons.folder,
+                        AppIcons.chapters,
                         color: selected ? accentInk : tokens.textMuted,
                       ),
                       title: Row(

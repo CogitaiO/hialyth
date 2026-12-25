@@ -1891,6 +1891,54 @@ abstract class AppLocalizations {
   /// **'Could not load this cover'**
   String get mangaCoverError;
 
+  /// No description provided for @mangaCoverLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading cover'**
+  String get mangaCoverLoading;
+
+  /// No description provided for @mangaCoverMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No cover'**
+  String get mangaCoverMissing;
+
+  /// No description provided for @mangaCoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover unavailable'**
+  String get mangaCoverUnavailable;
+
+  /// No description provided for @mangaCoverFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Spread crop'**
+  String get mangaCoverFocus;
+
+  /// No description provided for @mangaCoverFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Used for two-page spread covers'**
+  String get mangaCoverFocusHint;
+
+  /// No description provided for @mangaCoverFocusLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get mangaCoverFocusLeft;
+
+  /// No description provided for @mangaCoverFocusCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get mangaCoverFocusCenter;
+
+  /// No description provided for @mangaCoverFocusRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get mangaCoverFocusRight;
+
   /// No description provided for @mangaReaderImageError.
   ///
   /// In en, this message translates to:
