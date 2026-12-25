@@ -5,6 +5,7 @@ import '../../domain/manga.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/artwork_sheet.dart';
 import '../../widgets/current_row_highlight.dart';
 import '../../widgets/destructive_action.dart';
 
@@ -23,10 +24,13 @@ Future<int?> showMangaChapterSheet(
   MangaChapterAction? onRemoveChapter,
   MangaChapterAction? onMergeDuplicate,
   MangaChapterAction? onHideDuplicate,
+  Color? artworkColor,
+  String? artworkSource,
 }) {
-  return showModalBottomSheet<int>(
-    context: context,
-    isScrollControlled: true,
+  return showArtworkModalBottomSheet<int>(
+    context,
+    artworkColor: artworkColor,
+    artworkSource: artworkSource,
     builder: (_) => _MangaChapterSheetBody(
       manga: manga,
       currentChapter: currentChapter,

@@ -12,8 +12,10 @@ import 'package:nekaido_pre/providers/color_provider.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
+import 'package:nekaido_pre/theme/app_palette.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/app_theme_extension.dart';
 import 'package:nekaido_pre/widgets/expandable_description.dart';
 import 'package:nekaido_pre/widgets/manga_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -158,6 +160,13 @@ void main() {
         expect(read, findsOneWidget);
         expect(tester.widget<FilledButton>(read).onPressed, isNotNull);
         expect(tester.getSize(read).height, greaterThanOrEqualTo(48));
+        const coverTint = Color(0xFF2563EB);
+        final detailsContext = tester.element(read);
+        expect(Theme.of(detailsContext).colorScheme.primary, coverTint);
+        expect(
+          Theme.of(detailsContext).appTheme.containerHigh,
+          AppTheme.artwork(coverTint).appTheme.containerHigh,
+        );
 
         final chapters = find.byKey(const ValueKey('manga-details-chapters'));
         final setCover = find.byKey(const ValueKey('manga-set-cover'));
@@ -201,6 +210,31 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Description'), findsNothing);
+
+        await tester.scrollUntilVisible(
+          chapters,
+          -160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(chapters);
+        await tester.pumpAndSettle();
+        final sheetTitle = find.byKey(
+          const ValueKey('manga-chapter-sheet-title'),
+        );
+        expect(sheetTitle, findsOneWidget);
+        final sheetContext = tester.element(sheetTitle);
+        expect(Theme.of(sheetContext).colorScheme.primary, coverTint);
+        expect(
+          tester
+              .widget<Material>(
+                find.byKey(const ValueKey('artwork-sheet-surface')),
+              )
+              .color,
+          AppTheme.artwork(coverTint).appTheme.containerHigh,
+        );
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
 
         await tester.scrollUntilVisible(
           metadata,
@@ -265,6 +299,11 @@ void main() {
       );
       await _mountDetails(tester, manga, coverDir: coverDir);
       expect(tester.takeException(), isNull);
+      final read = find.byKey(const ValueKey('manga-details-read'));
+      expect(
+        Theme.of(tester.element(read)).colorScheme.primary,
+        AppPalette.neutralAccent,
+      );
 
       expect(find.byType(ExpandableDescription), findsOneWidget);
       expect(find.text('Read more'), findsOneWidget);

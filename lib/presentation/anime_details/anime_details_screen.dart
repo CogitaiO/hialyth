@@ -8,6 +8,8 @@ import '../../widgets/app_back_button.dart';
 import '../../widgets/escapable.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/anime_artwork.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../core/localization/l10n.dart';
 import 'widgets/ambient_background.dart';
@@ -73,156 +75,171 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             .select((color) => color.value),
                       );
                     }
-                    final accent =
-                        ambient ?? Theme.of(context).colorScheme.primary;
-                    return Stack(
-                      children: [
-                        if (ambient != null)
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: 440,
-                            child: AmbientBackground(color: ambient),
-                          ),
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1200),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                              child: Column(
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: AppBackButton(
-                                      key: const ValueKey('details-back'),
-                                      onPressed: () => Navigator.pop(context),
+                    final accent = ambient ?? AppPalette.neutralAccent;
+                    final artworkTheme = AppTheme.forArtworkContext(
+                      context,
+                      ambient,
+                    );
+                    return Theme(
+                      data: artworkTheme,
+                      child: Stack(
+                        children: [
+                          if (ambient != null)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 440,
+                              child: AmbientBackground(color: ambient),
+                            ),
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1200),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  8,
+                                  24,
+                                  24,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: AppBackButton(
+                                        key: const ValueKey('details-back'),
+                                        onPressed: () => Navigator.pop(context),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Expanded(
-                                    child: LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        if (MediaQuery.sizeOf(context).width <
-                                            1000) {
-                                          final ultraCompact =
-                                              constraints.maxWidth < 300;
-                                          final posterWidth = ultraCompact
-                                              ? 120.0
-                                              : 160.0;
-                                          final posterHeight = ultraCompact
-                                              ? 180.0
-                                              : 240.0;
-                                          final posterGap = ultraCompact
-                                              ? 16.0
-                                              : 24.0;
-                                          return RightInfoPanel(
-                                            anime: anime,
-                                            accentColor: accent,
-                                            showTitle: false,
-                                            header: Padding(
-                                              padding: EdgeInsets.only(
-                                                // Leave room for the lifted
-                                                // corners inside the viewport.
-                                                top:
-                                                    StickerPoster.supportsPlatform(
-                                                      context,
-                                                    )
-                                                    ? AppSpacing.lg
-                                                    : 0,
-                                                bottom: 24,
-                                              ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  Row(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      SizedBox(
-                                                        width: posterWidth,
-                                                        height: posterHeight,
-                                                        child: Hero(
-                                                          tag: heroTag,
-                                                          child: StickerPoster(
-                                                            child: AnimeArtwork(
-                                                              cover: anime
-                                                                  .coverUrl,
-                                                              title:
-                                                                  anime.title,
+                                    const SizedBox(height: 8),
+                                    Expanded(
+                                      child: LayoutBuilder(
+                                        builder: (context, constraints) {
+                                          if (MediaQuery.sizeOf(context).width <
+                                              1000) {
+                                            final ultraCompact =
+                                                constraints.maxWidth < 300;
+                                            final posterWidth = ultraCompact
+                                                ? 120.0
+                                                : 160.0;
+                                            final posterHeight = ultraCompact
+                                                ? 180.0
+                                                : 240.0;
+                                            final posterGap = ultraCompact
+                                                ? 16.0
+                                                : 24.0;
+                                            return RightInfoPanel(
+                                              anime: anime,
+                                              accentColor: accent,
+                                              showTitle: false,
+                                              header: Padding(
+                                                padding: EdgeInsets.only(
+                                                  // Leave room for the lifted
+                                                  // corners inside the viewport.
+                                                  top:
+                                                      StickerPoster.supportsPlatform(
+                                                        context,
+                                                      )
+                                                      ? AppSpacing.lg
+                                                      : 0,
+                                                  bottom: 24,
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: [
+                                                    Row(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        SizedBox(
+                                                          width: posterWidth,
+                                                          height: posterHeight,
+                                                          child: Hero(
+                                                            tag: heroTag,
+                                                            child: StickerPoster(
+                                                              child: AnimeArtwork(
+                                                                cover: anime
+                                                                    .coverUrl,
+                                                                title:
+                                                                    anime.title,
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
-                                                      ),
-                                                      SizedBox(
-                                                        width: posterGap,
-                                                      ),
-                                                      Expanded(
-                                                        child: Text(
-                                                          anime.title,
-                                                          style:
-                                                              Theme.of(context)
-                                                                  .textTheme
-                                                                  .headlineLarge
-                                                                  ?.copyWith(
-                                                                    height:
-                                                                        1.12,
-                                                                    letterSpacing:
-                                                                        -.5,
-                                                                  ),
-                                                          maxLines: 3,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
+                                                        SizedBox(
+                                                          width: posterGap,
                                                         ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  const SizedBox(height: 16),
-                                                  LeftControlPanel(
+                                                        Expanded(
+                                                          child: Text(
+                                                            anime.title,
+                                                            style:
+                                                                Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .textTheme
+                                                                    .headlineLarge
+                                                                    ?.copyWith(
+                                                                      height:
+                                                                          1.12,
+                                                                      letterSpacing:
+                                                                          -.5,
+                                                                    ),
+                                                            maxLines: 3,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 16),
+                                                    LeftControlPanel(
+                                                      anime: anime,
+                                                      accentColor: accent,
+                                                      heroTag: heroTag,
+                                                      showPoster: false,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                          return Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              SizedBox(
+                                                width: 280,
+                                                child: SingleChildScrollView(
+                                                  child: LeftControlPanel(
                                                     anime: anime,
                                                     accentColor: accent,
                                                     heroTag: heroTag,
-                                                    showPoster: false,
                                                   ),
-                                                ],
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                        return Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            SizedBox(
-                                              width: 280,
-                                              child: SingleChildScrollView(
-                                                child: LeftControlPanel(
-                                                  anime: anime,
-                                                  accentColor: accent,
-                                                  heroTag: heroTag,
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 32),
-                                            Expanded(
-                                              child: RightInfoPanel(
-                                                anime: anime,
-                                                accentColor: accent,
+                                              const SizedBox(width: 32),
+                                              Expanded(
+                                                child: RightInfoPanel(
+                                                  anime: anime,
+                                                  accentColor: accent,
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        );
-                                      },
+                                            ],
+                                          );
+                                        },
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     );
                   },
                 ),

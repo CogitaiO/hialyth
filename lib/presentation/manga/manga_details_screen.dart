@@ -14,6 +14,8 @@ import '../../providers/color_provider.dart';
 import '../../providers/manga_metadata_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/destructive_action.dart';
@@ -42,46 +44,52 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<bool> _confirmRemoveTitle(Manga manga) async {
+  Future<bool> _confirmRemoveTitle(BuildContext context, Manga manga) async {
+    final dialogTheme = Theme.of(context);
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AlertDialog(
-          key: const ValueKey('manga-remove-title-dialog'),
-          title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
-          content: Text(l10n.mangaRemoveTitleConfirmBody),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.dialogCancel),
-            ),
-            FilledButton(
-              key: const ValueKey('manga-remove-title-confirm'),
-              style: destructiveConfirmButtonStyle(dialogContext),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.dialogRemove),
-            ),
-          ],
-        );
-      },
+      builder: (_) => Theme(
+        data: dialogTheme,
+        child: Builder(
+          builder: (dialogContext) {
+            final l10n = dialogContext.l10n;
+            return AlertDialog(
+              key: const ValueKey('manga-remove-title-dialog'),
+              title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
+              content: Text(l10n.mangaRemoveTitleConfirmBody),
+              actions: [
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(l10n.dialogCancel),
+                ),
+                FilledButton(
+                  key: const ValueKey('manga-remove-title-confirm'),
+                  style: destructiveConfirmButtonStyle(dialogContext),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(l10n.dialogRemove),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
     return result ?? false;
   }
 
-  Future<void> _removeFromLibrary(Manga manga) async {
-    if (!await _confirmRemoveTitle(manga)) return;
+  Future<void> _removeFromLibrary(BuildContext context, Manga manga) async {
+    if (!await _confirmRemoveTitle(context, manga)) return;
     if (!mounted) return;
     await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
-    if (mounted) Navigator.of(context).maybePop();
+    if (mounted) Navigator.of(this.context).maybePop();
   }
 
-  Future<void> _fetchMetadata(Manga manga) async {
+  Future<void> _fetchMetadata(BuildContext context, Manga manga) async {
     if (_busy) return;
     setState(() => _busy = true);
     final result = await ref.read(mangaMetadataProvider).lookup(manga);
-    if (!mounted) return;
+    if (!mounted || !context.mounted) return;
     setState(() => _busy = false);
     if (result.applied) {
       _showMessage(context.l10n.mangaMetadataUpdated);
@@ -92,6 +100,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       return;
     }
     await _openSearchDialog(
+      context,
       manga,
       initialQuery: result.query,
       initialCandidates: result.candidates,
@@ -99,23 +108,28 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   Future<void> _openSearchDialog(
+    BuildContext context,
     Manga manga, {
     String? initialQuery,
     List<MangaMetadataCandidate>? initialCandidates,
   }) async {
+    final dialogTheme = Theme.of(context);
     final candidate = await showDialog<MangaMetadataCandidate>(
       context: context,
-      builder: (_) => _MangaMetadataSearchDialog(
-        initialQuery: initialQuery ?? cleanMangaTitle(manga.title),
-        initialCandidates: initialCandidates,
+      builder: (_) => Theme(
+        data: dialogTheme,
+        child: _MangaMetadataSearchDialog(
+          initialQuery: initialQuery ?? cleanMangaTitle(manga.title),
+          initialCandidates: initialCandidates,
+        ),
       ),
     );
-    if (candidate == null || !mounted) return;
+    if (candidate == null || !mounted || !context.mounted) return;
     setState(() => _busy = true);
     final updated = await ref
         .read(mangaMetadataProvider)
         .selectCandidate(manga, candidate);
-    if (!mounted) return;
+    if (!mounted || !context.mounted) return;
     setState(() => _busy = false);
     _showMessage(
       updated == null
@@ -124,13 +138,17 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     );
   }
 
-  Future<void> _openCoverDialog(Manga manga) async {
+  Future<void> _openCoverDialog(BuildContext context, Manga manga) async {
     if (_busy || !manga.chapters.any((chapter) => chapter.pages.isNotEmpty)) {
       return;
     }
+    final dialogTheme = Theme.of(context);
     final selection = await showDialog<_MangaCoverSelection>(
       context: context,
-      builder: (_) => _MangaCoverDialog(manga: manga),
+      builder: (_) => Theme(
+        data: dialogTheme,
+        child: _MangaCoverDialog(manga: manga),
+      ),
     );
     if (selection == null || !mounted) return;
     if (selection.reset) {
@@ -148,70 +166,77 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     );
   }
 
-  Future<void> _openMetadataOptions(Manga manga) async {
+  Future<void> _openMetadataOptions(BuildContext context, Manga manga) async {
     if (_busy) return;
     final l10n = context.l10n;
-    final tokens = context.appTheme;
+    final sheetTheme = Theme.of(context);
+    final tokens = sheetTheme.appTheme;
     final action = await showModalBottomSheet<_MangaMetadataAction>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  0,
-                  AppSpacing.md,
-                  AppSpacing.xs,
+      backgroundColor: tokens.containerHigh,
+      builder: (sheetContext) => Theme(
+        data: sheetTheme,
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.xs,
+                  ),
+                  child: Text(
+                    l10n.mangaDetailsMetadata,
+                    style: sheetTheme.textTheme.titleLarge,
+                  ),
                 ),
-                child: Text(
-                  l10n.mangaDetailsMetadata,
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                ListTile(
+                  key: const ValueKey('manga-metadata-fetch'),
+                  minTileHeight: 64,
+                  leading: const Icon(AppIcons.rescan),
+                  title: Text(l10n.mangaMetadataFetch),
+                  subtitle: Text(
+                    l10n.mangaMetadataFetchHint,
+                    style: TextStyle(color: tokens.textMuted),
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheetContext)
+                          .pop(_MangaMetadataAction.fetch),
                 ),
-              ),
-              ListTile(
-                key: const ValueKey('manga-metadata-fetch'),
-                minTileHeight: 64,
-                leading: const Icon(AppIcons.rescan),
-                title: Text(l10n.mangaMetadataFetch),
-                subtitle: Text(
-                  l10n.mangaMetadataFetchHint,
-                  style: TextStyle(color: tokens.textMuted),
+                ListTile(
+                  key: const ValueKey('manga-metadata-search'),
+                  minTileHeight: 64,
+                  leading: const Icon(AppIcons.search),
+                  title: Text(l10n.mangaMetadataSearch),
+                  subtitle: Text(
+                    l10n.mangaMetadataSearchOptionHint,
+                    style: TextStyle(color: tokens.textMuted),
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheetContext)
+                          .pop(_MangaMetadataAction.search),
                 ),
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(_MangaMetadataAction.fetch),
-              ),
-              ListTile(
-                key: const ValueKey('manga-metadata-search'),
-                minTileHeight: 64,
-                leading: const Icon(AppIcons.search),
-                title: Text(l10n.mangaMetadataSearch),
-                subtitle: Text(
-                  l10n.mangaMetadataSearchOptionHint,
-                  style: TextStyle(color: tokens.textMuted),
-                ),
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(_MangaMetadataAction.search),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
-    if (!mounted || action == null) return;
+    if (!mounted || !context.mounted || action == null) return;
     switch (action) {
       case _MangaMetadataAction.fetch:
-        await _fetchMetadata(manga);
+        await _fetchMetadata(context, manga);
       case _MangaMetadataAction.search:
-        await _openSearchDialog(manga);
+        await _openSearchDialog(context, manga);
     }
   }
 
@@ -269,12 +294,19 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     }
   }
 
-  Future<void> _showChapters(Manga manga) async {
+  Future<void> _showChapters(
+    BuildContext context,
+    Manga manga, {
+    Color? artworkColor,
+    String? artworkSource,
+  }) async {
     final scan = ref.read(mangaScanProvider.notifier);
     final selected = await showMangaChapterSheet(
       context,
       manga,
       currentChapter: manga.resolvedChapterIndex ?? manga.clampedChapter,
+      artworkColor: artworkColor,
+      artworkSource: artworkSource,
       notice: manga.isProgressUnresolved
           ? context.l10n.mangaProgressUnavailableBody
           : null,
@@ -288,7 +320,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       onHideDuplicate: (item, chapter) =>
           scan.hideDuplicateChapter(item, chapter),
     );
-    if (selected == null || !mounted) return;
+    if (selected == null || !mounted || !context.mounted) return;
     await openMangaReader(context, manga, chapterIndex: selected);
   }
 
@@ -305,11 +337,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.appTheme;
     final l10n = context.l10n;
     final stream = ref.watch(mangaByIdProvider(widget.mangaId));
     return Scaffold(
-      backgroundColor: tokens.pageSurface,
+      backgroundColor: context.appTheme.pageSurface,
       body: SafeArea(
         child: stream.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -331,7 +362,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             final coverColor = coverPath == null
                 ? null
                 : ref.watch(artworkColorProvider(coverPath)).value;
-            final accent = coverColor ?? Theme.of(context).colorScheme.primary;
+            final accent = coverColor ?? AppPalette.neutralAccent;
+            final artworkTheme = AppTheme.forArtworkContext(
+              context,
+              coverColor,
+            );
             final library =
                 ref.watch(mangaLibraryProvider).value ?? const <Manga>[];
             final duplicates = _linkedDuplicates(manga, library);
@@ -347,168 +382,212 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             final hasAnyPages = manga.chapters.any(
               (chapter) => chapter.pages.isNotEmpty,
             );
-            return Stack(
-              children: [
-                if (coverColor != null)
-                  Positioned(
-                    key: const ValueKey('manga-details-backdrop'),
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 440,
-                    child: AmbientBackground(color: coverColor),
-                  ),
-                SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.xs,
-                    AppSpacing.md,
-                    AppSpacing.xl,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 860),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: AppBackButton(
-                              key: const ValueKey('details-back'),
-                              onPressed: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          _DetailsHeader(manga: manga),
-                          const SizedBox(height: AppSpacing.md),
-                          PrimaryActionButton(
-                            buttonKey: const ValueKey('manga-details-read'),
-                            icon: AppIcons.play,
-                            label: manga.hasReadingProgress && !manga.completed
-                                ? l10n.mangaReadContinue
-                                : l10n.mangaReadStart,
-                            onPressed: () => openMangaReader(context, manga),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          _DetailsActionGrid(
-                            actions: [
-                              _DetailsAction(
-                                key: const ValueKey('manga-details-chapters'),
-                                icon: AppIcons.chapters,
-                                label: l10n.mangaChaptersButton,
-                                onPressed: () => _showChapters(manga),
-                              ),
-                              _DetailsAction(
-                                key: const ValueKey('manga-set-cover'),
-                                icon: AppIcons.image,
-                                label: l10n.mangaSetCover,
-                                onPressed: _busy || !hasAnyPages
-                                    ? null
-                                    : () => _openCoverDialog(manga),
-                              ),
-                              _DetailsAction(
-                                key: const ValueKey('manga-metadata-action'),
-                                icon: AppIcons.info,
-                                label: l10n.mangaDetailsMetadata,
-                                onPressed: _busy
-                                    ? null
-                                    : () => _openMetadataOptions(manga),
-                              ),
-                              _DetailsAction(
-                                key: const ValueKey('manga-details-remove'),
-                                icon: AppIcons.delete,
-                                label: l10n.mangaDetailsRemoveShort,
-                                danger: true,
-                                onPressed: () => _removeFromLibrary(manga),
-                              ),
-                            ],
-                          ),
-                          if (duplicates.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            Text(
-                              l10n.mangaDetailsDuplicates,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            for (final duplicate in duplicates)
-                              _DuplicateTile(
-                                manga: duplicate,
-                                onMerge: () =>
-                                    _mergeDuplicate(manga, duplicate),
-                                onHide: () => _hideDuplicate(duplicate),
-                              ),
-                          ],
-                          if (hasDescription) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            Text(
-                              l10n.mangaDetailsDescription,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            ExpandableDescription(
-                              text: description,
-                              accentColor: accent,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    color: tokens.textSecondary,
-                                    height: 1.55,
+            return Theme(
+              data: artworkTheme,
+              child: Builder(
+                builder: (context) {
+                  final tokens = context.appTheme;
+                  return Stack(
+                    children: [
+                      if (coverColor != null)
+                        Positioned(
+                          key: const ValueKey('manga-details-backdrop'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 440,
+                          child: AmbientBackground(color: coverColor),
+                        ),
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                          AppSpacing.md,
+                          AppSpacing.xl,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 860),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: AppBackButton(
+                                    key: const ValueKey('details-back'),
+                                    onPressed: () =>
+                                        Navigator.of(context).maybePop(),
                                   ),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                _DetailsHeader(manga: manga),
+                                const SizedBox(height: AppSpacing.md),
+                                PrimaryActionButton(
+                                  buttonKey: const ValueKey(
+                                    'manga-details-read',
+                                  ),
+                                  icon: AppIcons.play,
+                                  label:
+                                      manga.hasReadingProgress &&
+                                          !manga.completed
+                                      ? l10n.mangaReadContinue
+                                      : l10n.mangaReadStart,
+                                  onPressed: () =>
+                                      openMangaReader(context, manga),
+                                ),
+                                const SizedBox(height: AppSpacing.xs),
+                                _DetailsActionGrid(
+                                  actions: [
+                                    _DetailsAction(
+                                      key: const ValueKey(
+                                        'manga-details-chapters',
+                                      ),
+                                      icon: AppIcons.chapters,
+                                      label: l10n.mangaChaptersButton,
+                                      onPressed: () => _showChapters(
+                                        context,
+                                        manga,
+                                        artworkColor: coverColor,
+                                        artworkSource: coverPath,
+                                      ),
+                                    ),
+                                    _DetailsAction(
+                                      key: const ValueKey('manga-set-cover'),
+                                      icon: AppIcons.image,
+                                      label: l10n.mangaSetCover,
+                                      onPressed: _busy || !hasAnyPages
+                                          ? null
+                                          : () => _openCoverDialog(
+                                              context,
+                                              manga,
+                                            ),
+                                    ),
+                                    _DetailsAction(
+                                      key: const ValueKey(
+                                        'manga-metadata-action',
+                                      ),
+                                      icon: AppIcons.info,
+                                      label: l10n.mangaDetailsMetadata,
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _openMetadataOptions(
+                                              context,
+                                              manga,
+                                            ),
+                                    ),
+                                    _DetailsAction(
+                                      key: const ValueKey(
+                                        'manga-details-remove',
+                                      ),
+                                      icon: AppIcons.delete,
+                                      label: l10n.mangaDetailsRemoveShort,
+                                      danger: true,
+                                      onPressed: () =>
+                                          _removeFromLibrary(context, manga),
+                                    ),
+                                  ],
+                                ),
+                                if (duplicates.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.lg),
+                                  Text(
+                                    l10n.mangaDetailsDuplicates,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  for (final duplicate in duplicates)
+                                    _DuplicateTile(
+                                      manga: duplicate,
+                                      onMerge: () =>
+                                          _mergeDuplicate(manga, duplicate),
+                                      onHide: () => _hideDuplicate(duplicate),
+                                    ),
+                                ],
+                                if (hasDescription) ...[
+                                  const SizedBox(height: AppSpacing.lg),
+                                  Text(
+                                    l10n.mangaDetailsDescription,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  ExpandableDescription(
+                                    text: description,
+                                    accentColor: accent,
+                                    style: Theme.of(context).textTheme.bodyLarge
+                                        ?.copyWith(
+                                          color: tokens.textSecondary,
+                                          height: 1.55,
+                                        ),
+                                  ),
+                                ],
+                                if (manga.alternativeTitles.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _TagSection(
+                                    title: l10n.mangaDetailsAlternativeTitles,
+                                    tags: manga.alternativeTitles,
+                                  ),
+                                ],
+                                if (manga.genres.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.lg),
+                                  _TagSection(
+                                    title: l10n.mangaDetailsGenres,
+                                    tags: manga.genres,
+                                  ),
+                                ],
+                                const SizedBox(height: AppSpacing.lg),
+                                if (!hasMetadataContent) ...[
+                                  Text(
+                                    l10n.mangaDetailsMetadata,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    l10n.mangaDetailsMetadataNone,
+                                    key: const ValueKey('manga-metadata-empty'),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(color: tokens.textMuted),
+                                  ),
+                                ] else if (manga.hasMetadata) ...[
+                                  Text(
+                                    l10n.mangaDetailsMetadata,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    _metadataSourceLine(context, manga),
+                                    key: const ValueKey(
+                                      'manga-metadata-source',
+                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: tokens.textSecondary),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
-                          if (manga.alternativeTitles.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            _TagSection(
-                              title: l10n.mangaDetailsAlternativeTitles,
-                              tags: manga.alternativeTitles,
-                            ),
-                          ],
-                          if (manga.genres.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            _TagSection(
-                              title: l10n.mangaDetailsGenres,
-                              tags: manga.genres,
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.lg),
-                          if (!hasMetadataContent) ...[
-                            Text(
-                              l10n.mangaDetailsMetadata,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              l10n.mangaDetailsMetadataNone,
-                              key: const ValueKey('manga-metadata-empty'),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: tokens.textMuted),
-                            ),
-                          ] else if (manga.hasMetadata) ...[
-                            Text(
-                              l10n.mangaDetailsMetadata,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              _metadataSourceLine(context, manga),
-                              key: const ValueKey('manga-metadata-source'),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.textSecondary),
-                            ),
-                          ],
-                        ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-                if (_busy)
-                  const Positioned(
-                    key: ValueKey('manga-details-busy'),
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: LinearProgressIndicator(minHeight: 2),
-                  ),
-              ],
+                      if (_busy)
+                        const Positioned(
+                          key: ValueKey('manga-details-busy'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                    ],
+                  );
+                },
+              ),
             );
           },
         ),

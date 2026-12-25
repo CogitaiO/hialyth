@@ -237,6 +237,10 @@ extension AppThemeExtensionContext on BuildContext {
       Theme.of(this).extension<AppThemeExtension>()!;
 }
 
+extension AppThemeDataExtension on ThemeData {
+  AppThemeExtension get appTheme => extension<AppThemeExtension>()!;
+}
+
 /// Shared spacing scale. Base unit 4px.
 abstract final class AppSpacing {
   static const double xxs = 4;
