@@ -212,7 +212,7 @@ class LibraryNavigation extends ConsumerWidget {
     final colors = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
+    final statusCounts = ref.watch(libraryStatusCountsProvider);
     final destinations = [
       (context.l10n.libraryAllTitles, AppIcons.all),
       (context.l10n.libraryWatching, AppIcons.watching),
@@ -222,14 +222,11 @@ class LibraryNavigation extends ConsumerWidget {
       (context.l10n.libraryCollections, AppIcons.collections),
     ];
     final counts = [
-      titles.length,
-      for (final status in [
-        AnimeStatus.watching,
-        AnimeStatus.planned,
-        AnimeStatus.completed,
-        AnimeStatus.dropped,
-      ])
-        titles.where((title) => title.status == status).length,
+      statusCounts.total,
+      statusCounts.countFor(AnimeStatus.watching),
+      statusCounts.countFor(AnimeStatus.planned),
+      statusCounts.countFor(AnimeStatus.completed),
+      statusCounts.countFor(AnimeStatus.dropped),
       ref.watch(allCollectionsProvider).length,
     ];
     return Container(
@@ -832,7 +829,7 @@ class _LibraryFilterStrip extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
     final collections = ref.watch(allCollectionsProvider);
-    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
+    final statusCounts = ref.watch(libraryStatusCountsProvider);
     final query = ref.watch(searchQueryProvider).trim();
     final searchOpen = ref.watch(librarySearchOpenProvider);
     final showQuery = query.isNotEmpty && !searchOpen;
@@ -845,14 +842,11 @@ class _LibraryFilterStrip extends ConsumerWidget {
       context.l10n.libraryCollections,
     ];
     final counts = [
-      titles.length,
-      for (final status in [
-        AnimeStatus.watching,
-        AnimeStatus.planned,
-        AnimeStatus.completed,
-        AnimeStatus.dropped,
-      ])
-        titles.where((title) => title.status == status).length,
+      statusCounts.total,
+      statusCounts.countFor(AnimeStatus.watching),
+      statusCounts.countFor(AnimeStatus.planned),
+      statusCounts.countFor(AnimeStatus.completed),
+      statusCounts.countFor(AnimeStatus.dropped),
       collections.length,
     ];
     final offset = showQuery ? 1 : 0;

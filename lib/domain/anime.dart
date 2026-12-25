@@ -63,6 +63,18 @@ class Anime {
   }
 
   @ignore
+  bool get hasWatchedOrSavedProgress =>
+      episodePaths.any(watchedEpisodes.contains) ||
+      playbackPositions.any((entry) => (entry.position ?? 0) > 0);
+
+  int savedSecondsFor(String path) {
+    for (final entry in playbackPositions) {
+      if (entry.path == path) return entry.position ?? 0;
+    }
+    return 0;
+  }
+
+  @ignore
   String get progressFraction {
     return "${episodePaths.toSet().intersection(watchedEpisodes.toSet()).length} / ${episodePaths.toSet().length}";
   }

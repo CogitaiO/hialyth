@@ -42,7 +42,8 @@
   "detailsTitleField": "Title",
   "detailsPosterUrl": "Poster URL",
   "detailsNewCollection": "New collection",
-  "detailsChooseCollection": "Or choose an existing collection",
+  "detailsCollectionNameHint": "Collection name",
+  "detailsChooseCollection": "Existing collections",
   "detailsChooseImage": "Select from computer",
   "detailsSyncingMetadata": "Looking up data for \"{title}\"...",
   "detailsMetadataUpdated": "Data updated successfully!",
@@ -54,6 +55,7 @@
   "detailsReplay": "Replay",
   "commonUnknown": "Unknown",
   "dialogAdd": "Add",
+  "dialogCreate": "Create",
   "detailsPlayFromStart": "Start from episode 1",
   "detailsRewatch": "Rewatch",
   "detailsStatus": "Status",
@@ -252,6 +254,13 @@
   "libraryGrid": "Grid view",
   "libraryList": "List view",
   "libraryContinueWatching": "Continue watching",
+  "libraryResumePoint": "Ep. {episode} · {time}",
+  "@libraryResumePoint": {
+    "placeholders": {
+      "episode": { "type": "int" },
+      "time": { "type": "String" }
+    }
+  },
   "detailsReadLess": "Show less",
   "detailsSavedPosition": "Resume at {time}",
   "settingsClearConfirmation": "Type DELETE to confirm",

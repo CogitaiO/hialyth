@@ -149,7 +149,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsNewCollection => 'New collection';
 
   @override
-  String get detailsChooseCollection => 'Or choose an existing collection';
+  String get detailsCollectionNameHint => 'Collection name';
+
+  @override
+  String get detailsChooseCollection => 'Existing collections';
 
   @override
   String get detailsChooseImage => 'Select from computer';
@@ -187,6 +190,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogAdd => 'Add';
+
+  @override
+  String get dialogCreate => 'Create';
 
   @override
   String get detailsPlayFromStart => 'Start from episode 1';
@@ -865,6 +871,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryContinueWatching => 'Continue watching';
+
+  @override
+  String libraryResumePoint(int episode, String time) {
+    return 'Ep. $episode · $time';
+  }
 
   @override
   String get detailsReadLess => 'Show less';

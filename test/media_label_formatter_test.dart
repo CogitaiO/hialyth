@@ -59,6 +59,15 @@ void main() {
     );
   });
 
+  test('formats playback positions as m:ss', () {
+    expect(MediaLabelFormatter.playbackTime(0), '0:00');
+    expect(MediaLabelFormatter.playbackTime(5), '0:05');
+    expect(MediaLabelFormatter.playbackTime(125), '2:05');
+    expect(MediaLabelFormatter.playbackTime(8 * 60 + 24), '8:24');
+    expect(MediaLabelFormatter.playbackTime(3600), '60:00');
+    expect(MediaLabelFormatter.playbackTime(-5), '0:00');
+  });
+
   test('tolerates malformed percent sequences and keeps them literal', () {
     expect(
       MediaLabelFormatter.displayName('/library/100% done.mkv'),

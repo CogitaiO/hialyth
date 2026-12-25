@@ -197,6 +197,31 @@ final filteredAnimeProvider = Provider<List<Anime>>((ref) {
   ];
 });
 
+class LibraryStatusCounts {
+  const LibraryStatusCounts({required this.total, required this.byStatus});
+
+  final int total;
+  final Map<AnimeStatus, int> byStatus;
+
+  int countFor(AnimeStatus status) => byStatus[status] ?? 0;
+}
+
+/// Single source for sidebar, drawer, and filter-strip counts so they always
+/// match the filtered library lists.
+final libraryStatusCountsProvider = Provider<LibraryStatusCounts>((ref) {
+  final allAnime = ref.watch(libraryProvider).value ?? const <Anime>[];
+  final byStatus = <AnimeStatus, int>{
+    for (final status in AnimeStatus.values) status: 0,
+  };
+  for (final anime in allAnime) {
+    byStatus[anime.status] = byStatus[anime.status]! + 1;
+  }
+  return LibraryStatusCounts(
+    total: allAnime.length,
+    byStatus: Map.unmodifiable(byStatus),
+  );
+});
+
 final continueWatchingProvider = Provider<List<Anime>>((ref) {
   final allAnime = ref.watch(libraryProvider).value ?? [];
   final epoch = DateTime(1970);

@@ -17,6 +17,14 @@ abstract final class MediaLabelFormatter {
   static String folderLabel(String location) =>
       _labels([location], baseSegments: 2).single;
 
+  /// Whole-second playback position in `m:ss` form, e.g. `2:05` or `0:00`.
+  static String playbackTime(int seconds) {
+    final safe = seconds < 0 ? 0 : seconds;
+    final minutes = safe ~/ 60;
+    final remaining = (safe % 60).toString().padLeft(2, '0');
+    return '$minutes:$remaining';
+  }
+
   /// Readable file labels for [locations], disambiguating duplicate basenames
   /// with trailing parent segments while preserving input order.
   static List<String> fileLabels(Iterable<String> locations) =>
