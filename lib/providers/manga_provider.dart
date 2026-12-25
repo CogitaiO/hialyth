@@ -206,35 +206,6 @@ class MangaIgnoredEntriesNotifier
   }
 }
 
-final mangaDuplicateHintDismissedProvider =
-    NotifierProvider<MangaDuplicateHintDismissedNotifier, bool>(
-      MangaDuplicateHintDismissedNotifier.fromProvider,
-    );
-
-class MangaDuplicateHintDismissedNotifier extends StandaloneNotifier<bool> {
-  MangaDuplicateHintDismissedNotifier(MangaPreferences preferences)
-    : _preferences = preferences {
-    initDetached(preferences.readDuplicateHintSeen());
-  }
-
-  MangaDuplicateHintDismissedNotifier.fromProvider();
-
-  late MangaPreferences _preferences;
-
-  @override
-  bool build() {
-    final preferences = ref.watch(mangaPreferencesProvider);
-    _preferences = preferences;
-    return attach(preferences.readDuplicateHintSeen());
-  }
-
-  Future<void> dismiss() async {
-    if (state) return;
-    state = true;
-    await _preferences.writeDuplicateHintSeen(true);
-  }
-}
-
 const Object _stateUnset = Object();
 
 class MangaScanState {
