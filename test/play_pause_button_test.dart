@@ -4,17 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/theme/app_motion.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
+import 'package:nekaido_pre/theme/player_tokens.dart';
 import 'package:nekaido_pre/widgets/play_pause_button.dart';
 
 void main() {
   setUpAll(() async {
+    await (FontLoader('packages/iconsax_flutter/FlutterIconsax')..addFont(
+          rootBundle.load('packages/iconsax_flutter/fonts/FlutterIconsax.ttf'),
+        ))
+        .load();
     await (FontLoader(
-      'MaterialIcons',
-    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+      'Inter',
+    )..addFont(rootBundle.load('assets/fonts/Inter-Variable.ttf'))).load();
   });
 
   Finder surface(Finder button) =>
-      find.descendant(of: button, matching: find.byType(DecoratedBox));
+      find.descendant(of: button, matching: find.byType(DecoratedBox)).first;
   BoxDecoration decoration(WidgetTester tester, Finder button) =>
       tester.widget<DecoratedBox>(surface(button)).decoration as BoxDecoration;
   double scale(WidgetTester tester, Finder button) => tester
@@ -47,43 +52,52 @@ void main() {
       final button = find.byKey(key);
       final idle = decoration(tester, button);
       final size = tester.getSize(button);
+      expect(size, const Size(80, 80));
+      expect(tester.getSize(surface(button)), const Size(72, 72));
+      expect(idle.color, PlayerTokens.ivory);
+      expect(idle.border, isNull);
+      expect(idle.boxShadow, isNull);
+
       final gesture = await tester.startGesture(tester.getCenter(button));
       await tester.pump();
       await tester.pump(AppMotion.pressIn);
       expect(taps, 0);
       final pressed = decoration(tester, button);
-      expect(idle.color, Colors.black54);
       expect(pressed.color, isNot(idle.color));
-      expect(pressed.color!.r, pressed.color!.g);
-      expect(pressed.color!.g, pressed.color!.b);
-      expect(pressed.boxShadow, isNull);
       expect(
-        (pressed.border as Border).top.color.a,
-        greaterThan((idle.border as Border).top.color.a),
+        pressed.color!.toARGB32(),
+        Color.lerp(PlayerTokens.ivory, Colors.green, .28)!.toARGB32(),
       );
-      expect(scale(tester, button), closeTo(.97, .001));
+      expect(pressed.border, isNull);
+      expect(pressed.boxShadow, isNull);
+      expect(scale(tester, button), closeTo(.95, .001));
       expect(tester.getSize(button), size);
+
       await gesture.up();
       expect(taps, 1);
       await tester.pumpAndSettle(const Duration(milliseconds: 120));
       expect(scale(tester, button), 1);
       expect(decoration(tester, button).color, idle.color);
+
       final cancelled = await tester.startGesture(tester.getCenter(button));
+      await tester.pump();
       await tester.pump(AppMotion.pressIn);
+      expect(scale(tester, button), closeTo(.95, .001));
       await cancelled.cancel();
       await tester.pumpAndSettle(const Duration(milliseconds: 120));
       expect(taps, 1);
       expect(scale(tester, button), 1);
+      expect(decoration(tester, button).color, idle.color);
     },
   );
 
   testWidgets(
-    'quick taps retain visible feedback without delaying activation',
+    'quick taps retain visible feedback and keyboard focus shows the ring',
     (tester) async {
       var taps = 0;
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.dark(),
+          theme: AppTheme.dark(accent: Colors.green),
           home: Scaffold(
             body: Center(
               child: PlayPauseButton(
@@ -103,8 +117,12 @@ void main() {
       expect(scale(tester, button), lessThan(.99));
       await tester.pumpAndSettle(const Duration(milliseconds: 120));
       expect(scale(tester, button), 1);
+
+      final focusRing = find.byKey(const ValueKey('play-pause-focus-ring'));
+      expect(focusRing, findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
+      expect(focusRing, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle(const Duration(milliseconds: 120));
       expect(taps, 2);
@@ -134,6 +152,7 @@ void main() {
       );
       final button = find.byType(PlayPauseButton);
       final idle = decoration(tester, button);
+      expect(idle.color, PlayerTokens.ivory);
       final gesture = await tester.startGesture(tester.getCenter(button));
       await tester.pump();
       expect(scale(tester, button), 1);

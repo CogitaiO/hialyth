@@ -2,9 +2,19 @@
 
 All notable changes to Hialyth are documented in this file.
 
-## [Unreleased]
+## [0.7.1-beta.3] - 2026-12-25
 
-- **Breaking:** Changed the Android `applicationId` and namespace (and Linux `APPLICATION_ID`) from `com.example.nekaido_pre` to `com.cogitaio.hialyth` (`com.cogitaio.hialyth.debug` for debug builds). Installs alongside `0.7.0` and earlier as a separate app.
+- Redesigned the mobile landscape video player overlay in YouTube style: centered `64 dp` semi-transparent black play/pause and `48 dp` previous/next episode circle controls (dimmed at `35%` opacity when unavailable), removed the bottom dock panel in favor of a `3 dp` progress bar with `12 dp`/`18 dp` thumb and inline `2 dp`-gapped skip segments, soft top/bottom gradients, and `200 ms` control fade.
+
+## [0.7.1-beta.2] - 2026-12-25
+
+- Restored the Hialyth Android `applicationId` and namespace (`com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug`) from `develop`, aligning beta packaging with the Hialyth app identity.
+
+## [0.7.1-beta.1] - 2026-12-25
+
+- Added Screening Room player foundations: player tokens, dock, identity, control tiles, restyled play/pause button, timeline and cue rail, status overlay, and accent-aware track/speed controls.
+- Added a dedicated non-interactive subtitle layer that reserves space for player chrome and the sidebar, and isolated overlay controls while the sidebar is open (P0-1).
+- Fixed manga grid cards so the chapter action has its own layout area and saved progress remains fully visible at large text scales (P0-2).
 
 ## [0.7.0] - 2026-12-24
 
