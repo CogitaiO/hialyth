@@ -103,6 +103,71 @@ class PlayerControlButton extends StatelessWidget {
   }
 }
 
+/// Circular translucent scrim transport control for the mobile player overlay.
+class PlayerCircleButton extends StatelessWidget {
+  const PlayerCircleButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    required this.size,
+    required this.iconSize,
+  });
+
+  final Widget icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final enabled = onPressed != null;
+    final button = SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        iconSize: iconSize,
+        padding: EdgeInsets.zero,
+        style: ButtonStyle(
+          fixedSize: WidgetStateProperty.all(Size.square(size)),
+          minimumSize: WidgetStateProperty.all(Size.square(size)),
+          maximumSize: WidgetStateProperty.all(Size.square(size)),
+          padding: WidgetStateProperty.all(EdgeInsets.zero),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: WidgetStateProperty.all(const CircleBorder()),
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStateProperty.all(Colors.transparent),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return PlayerTokens.mobileTransportPressedFill;
+            }
+            return PlayerTokens.mobileTransportFill;
+          }),
+          foregroundColor: WidgetStateProperty.all(Colors.white),
+          side: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.focused)) {
+              return BorderSide(
+                color: accent,
+                width: PlayerTokens.focusRingWidth,
+              );
+            }
+            return BorderSide.none;
+          }),
+        ),
+        icon: IconTheme.merge(
+          data: IconThemeData(size: iconSize, color: Colors.white),
+          child: icon,
+        ),
+      ),
+    );
+    if (enabled) return button;
+    return Opacity(opacity: PlayerTokens.mobileDisabledOpacity, child: button);
+  }
+}
+
 /// Glass pill used for the OP/ED skip action in desktop and mobile overlays.
 class PlayerSkipButton extends StatelessWidget {
   const PlayerSkipButton({

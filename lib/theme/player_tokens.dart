@@ -51,6 +51,22 @@ abstract final class PlayerTokens {
   static const double primaryMobileSize = 80;
   static const double primaryPipSize = 56;
 
+  /// Mobile landscape YouTube-style center transport.
+  static const double mobilePlaySize = 64;
+  static const double mobilePlayIconSize = 36;
+  static const double mobileStepSize = 48;
+  static const double mobileStepIconSize = 26;
+  static const Color mobileTransportFill = Color(0x59000000);
+  static const Color mobileTransportPressedFill = Color(0x80000000);
+  static const double mobileDisabledOpacity = 0.35;
+
+  /// Mobile landscape timeline geometry and colors.
+  static const Color mobileTrackInactive = Color(0x4DFFFFFF);
+  static const double mobileTrackHeight = 3;
+  static const double mobileThumbRadius = 6;
+  static const double mobileThumbDraggingRadius = 9;
+  static const double mobileSegmentGap = 2;
+
   /// Identity poster tiles.
   static const Size artworkDesktop = Size(40, 60);
   static const Size artworkMobile = Size(28, 42);

@@ -13,6 +13,7 @@ import 'package:nekaido_pre/presentation/player/widgets/player_chrome_metrics.da
 import 'package:nekaido_pre/presentation/player/widgets/player_dock.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_identity.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
+import 'package:nekaido_pre/presentation/player/widgets/player_progress_bar.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_subtitle_layer.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
@@ -330,8 +331,8 @@ void main() {
 
             _expectNoOverlap(
               subtitleRect,
-              tester.getRect(find.byType(PlayerDock)),
-              'mobile dock',
+              tester.getRect(find.byType(PlayerTimeLabel)),
+              'mobile time label',
             );
             _expectNoOverlap(
               subtitleRect,
