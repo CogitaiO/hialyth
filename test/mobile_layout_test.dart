@@ -240,12 +240,18 @@ void main() {
         await tester.tap(find.text('Open details'));
         await tester.pumpAndSettle();
         if (size.width < size.height) {
-          expect(find.text('Episode 1'), findsOneWidget);
           final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor));
           expect(
             menu.style!.backgroundColor!.resolve({}),
             AppSurfaces.artworkMenu(Colors.blue),
           );
+          await tester.scrollUntilVisible(
+            find.text('Episode 1'),
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Episode 1'), findsOneWidget);
         }
         final back = find.byKey(const ValueKey('details-back'));
         final rect = tester.getRect(back);

@@ -12,6 +12,7 @@ import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/destructive_action.dart';
 import '../../widgets/manga_cover.dart';
+import '../../widgets/media_action_sheet.dart';
 import '../library/library_drawer.dart';
 import '../library/library_drawer_host.dart';
 import '../library/library_toolbar.dart';
@@ -113,6 +114,55 @@ class MangaLibraryScreen extends ConsumerWidget {
     );
     if (selected == null || !context.mounted) return;
     await openMangaReader(context, manga, chapterIndex: selected);
+  }
+
+  Future<void> _showMangaActionsSheet(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+    List<Manga> library,
+  ) {
+    final l10n = context.l10n;
+    return showMediaActionSheet(
+      context,
+      title: manga.title,
+      cover: MangaCover(manga: manga),
+      actions: [
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-details-${manga.id}'),
+          icon: AppIcons.info,
+          label: l10n.mangaDetailsAction,
+          onSelected: () => _openDetails(context, manga),
+        ),
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-chapters-${manga.id}'),
+          icon: AppIcons.chapters,
+          label: l10n.mangaChaptersButton,
+          onSelected: () => _showChapterPicker(context, ref, manga),
+        ),
+        if (manga.isDuplicate) ...[
+          MediaActionSheetItem(
+            key: ValueKey('manga-action-merge-${manga.id}'),
+            icon: AppIcons.doneAll,
+            label: l10n.mangaMergeDuplicates,
+            onSelected: () => _mergeDuplicate(context, ref, manga, library),
+          ),
+          MediaActionSheetItem(
+            key: ValueKey('manga-action-hide-${manga.id}'),
+            icon: AppIcons.close,
+            label: l10n.mangaHideExtraCopy,
+            onSelected: () => _hideDuplicate(context, ref, manga),
+          ),
+        ],
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-remove-${manga.id}'),
+          icon: AppIcons.delete,
+          label: l10n.mangaRemoveFromLibrary,
+          destructive: true,
+          onSelected: () => _confirmRemoveManga(context, ref, manga),
+        ),
+      ],
+    );
   }
 
   Future<void> _openManga(
@@ -271,26 +321,24 @@ class MangaLibraryScreen extends ConsumerWidget {
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
-                          onDetails: (manga) => _openDetails(context, manga),
-                          onRemove: (manga) =>
-                              _confirmRemoveManga(context, ref, manga),
-                          onHideDuplicate: (manga) =>
-                              _hideDuplicate(context, ref, manga),
-                          onMergeDuplicate: (manga) =>
-                              _mergeDuplicate(context, ref, manga, mangas),
+                          onShowActions: (manga) => _showMangaActionsSheet(
+                            context,
+                            ref,
+                            manga,
+                            mangas,
+                          ),
                         )
                       : _MangaGrid(
                           mangas: mangas,
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
-                          onDetails: (manga) => _openDetails(context, manga),
-                          onRemove: (manga) =>
-                              _confirmRemoveManga(context, ref, manga),
-                          onHideDuplicate: (manga) =>
-                              _hideDuplicate(context, ref, manga),
-                          onMergeDuplicate: (manga) =>
-                              _mergeDuplicate(context, ref, manga, mangas),
+                          onShowActions: (manga) => _showMangaActionsSheet(
+                            context,
+                            ref,
+                            manga,
+                            mangas,
+                          ),
                         );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -503,19 +551,13 @@ class _MangaGrid extends StatelessWidget {
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
-  final ValueChanged<Manga> onDetails;
-  final ValueChanged<Manga> onRemove;
-  final ValueChanged<Manga> onHideDuplicate;
-  final ValueChanged<Manga> onMergeDuplicate;
+  final ValueChanged<Manga> onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -588,10 +630,7 @@ class _MangaGrid extends StatelessWidget {
               coverHeight: coverHeight,
               onTap: () => onOpen(manga),
               onChooseChapter: () => onChooseChapter(manga),
-              onDetails: () => onDetails(manga),
-              onRemove: () => onRemove(manga),
-              onHideDuplicate: () => onHideDuplicate(manga),
-              onMergeDuplicate: () => onMergeDuplicate(manga),
+              onShowActions: () => onShowActions(manga),
             );
           },
         );
@@ -606,20 +645,14 @@ class _MangaGridCard extends StatelessWidget {
     required this.coverHeight,
     required this.onTap,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final Manga manga;
   final double coverHeight;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -651,6 +684,7 @@ class _MangaGridCard extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: InkWell(
                       onTap: onTap,
+                      onLongPress: onShowActions,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -744,13 +778,7 @@ class _MangaGridCard extends StatelessWidget {
               color: AppSurfaces.overlay,
               shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
-              child: _MangaCardMenu(
-                manga: manga,
-                onDetails: onDetails,
-                onRemove: onRemove,
-                onHideDuplicate: onHideDuplicate,
-                onMergeDuplicate: onMergeDuplicate,
-              ),
+              child: _MangaCardMenu(manga: manga, onShowActions: onShowActions),
             ),
           ),
         ],
@@ -787,64 +815,21 @@ class _MangaDuplicateBadge extends StatelessWidget {
   }
 }
 
-enum _MangaCardAction { details, mergeDuplicates, hideDuplicate, remove }
-
 class _MangaCardMenu extends StatelessWidget {
-  const _MangaCardMenu({
-    required this.manga,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
-  });
+  const _MangaCardMenu({required this.manga, required this.onShowActions});
 
   final Manga manga;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return PopupMenuButton<_MangaCardAction>(
+    return IconButton(
       key: ValueKey('manga-menu-${manga.id}'),
-      tooltip: l10n.detailsMoreOptions,
+      tooltip: context.l10n.detailsMoreOptions,
       icon: Icon(AppIcons.more, color: context.appTheme.textMuted),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,
-      onSelected: (action) {
-        switch (action) {
-          case _MangaCardAction.details:
-            onDetails();
-          case _MangaCardAction.mergeDuplicates:
-            onMergeDuplicate();
-          case _MangaCardAction.hideDuplicate:
-            onHideDuplicate();
-          case _MangaCardAction.remove:
-            onRemove();
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          value: _MangaCardAction.details,
-          child: Text(l10n.mangaDetailsAction),
-        ),
-        if (manga.isDuplicate) ...[
-          PopupMenuItem(
-            value: _MangaCardAction.mergeDuplicates,
-            child: Text(l10n.mangaMergeDuplicates),
-          ),
-          PopupMenuItem(
-            value: _MangaCardAction.hideDuplicate,
-            child: Text(l10n.mangaHideExtraCopy),
-          ),
-        ],
-        destructiveMenuItem<_MangaCardAction>(
-          key: ValueKey('manga-remove-${manga.id}'),
-          value: _MangaCardAction.remove,
-          label: l10n.mangaRemoveFromLibrary,
-        ),
-      ],
+      onPressed: onShowActions,
     );
   }
 }
@@ -854,19 +839,13 @@ class _MangaList extends StatelessWidget {
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
-  final ValueChanged<Manga> onDetails;
-  final ValueChanged<Manga> onRemove;
-  final ValueChanged<Manga> onHideDuplicate;
-  final ValueChanged<Manga> onMergeDuplicate;
+  final ValueChanged<Manga> onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -886,10 +865,7 @@ class _MangaList extends StatelessWidget {
           manga: manga,
           onTap: () => onOpen(manga),
           onChooseChapter: () => onChooseChapter(manga),
-          onDetails: () => onDetails(manga),
-          onRemove: () => onRemove(manga),
-          onHideDuplicate: () => onHideDuplicate(manga),
-          onMergeDuplicate: () => onMergeDuplicate(manga),
+          onShowActions: () => onShowActions(manga),
         );
       },
     );
@@ -901,19 +877,13 @@ class _MangaListTile extends StatelessWidget {
     required this.manga,
     required this.onTap,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final Manga manga;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -939,6 +909,7 @@ class _MangaListTile extends StatelessWidget {
               child: ExcludeSemantics(
                 child: InkWell(
                   onTap: onTap,
+                  onLongPress: onShowActions,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.sm,
@@ -1013,10 +984,7 @@ class _MangaListTile extends StatelessWidget {
                   dimension: 48,
                   child: _MangaCardMenu(
                     manga: manga,
-                    onDetails: onDetails,
-                    onRemove: onRemove,
-                    onHideDuplicate: onHideDuplicate,
-                    onMergeDuplicate: onMergeDuplicate,
+                    onShowActions: onShowActions,
                   ),
                 ),
               ],

@@ -289,6 +289,12 @@ abstract class AppLocalizations {
   /// **'Collection'**
   String get detailsCollection;
 
+  /// No description provided for @detailsAddToCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to collection'**
+  String get detailsAddToCollection;
+
   /// No description provided for @detailsInformation.
   ///
   /// In en, this message translates to:
@@ -2302,13 +2308,13 @@ abstract class AppLocalizations {
   /// No description provided for @mangaMetadataFetch.
   ///
   /// In en, this message translates to:
-  /// **'Fetch metadata'**
+  /// **'Fetch automatically'**
   String get mangaMetadataFetch;
 
   /// No description provided for @mangaMetadataSearch.
   ///
   /// In en, this message translates to:
-  /// **'Search metadata'**
+  /// **'Search manually'**
   String get mangaMetadataSearch;
 
   /// No description provided for @mangaMetadataSearchTitle.

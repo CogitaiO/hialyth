@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:nekaido_pre/presentation/player/player_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
+import 'package:nekaido_pre/widgets/current_row_highlight.dart';
 import 'package:nekaido_pre/theme/app_motion.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,19 +84,25 @@ class _DetailsFixture {
   void setEpisodes(
     List<String> paths, {
     List<PlaybackEntry> playbackPositions = const [],
+    List<String> watchedEpisodes = const [],
   }) {
     final anime = Anime()
       ..id = _animeId
       ..title = 'Orbit'
       ..episodePaths = paths
+      ..watchedEpisodes = watchedEpisodes
       ..playbackPositions = playbackPositions;
     _repository.records[_animeId] = anime;
     _updates.add(anime);
   }
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(390, 800),
+    double textScale = 1.0,
+  }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 800);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(_updates.close);
@@ -140,6 +148,11 @@ class _DetailsFixture {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           navigatorObservers: [_observer],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -161,7 +174,16 @@ class _DetailsFixture {
     );
     await tester.tap(find.text('Open details'));
     await tester.pumpAndSettle();
-    _scrollPosition(tester).jumpTo(220);
+    await tester.scrollUntilVisible(
+      _episode(3),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(_episode(3)),
+      alignment: .65,
+      duration: Duration.zero,
+    );
     await tester.pumpAndSettle();
     expect(idleProbes, containsAll([paths[1], paths[2]]));
   }
@@ -346,7 +368,7 @@ void main() {
           ..position = 125,
       ],
     );
-    _scrollPosition(tester).jumpTo(0);
+    _scrollPosition(tester).jumpTo(_scrollPosition(tester).maxScrollExtent);
     await tester.pumpAndSettle();
 
     expect(find.text('Episode 2'), findsOneWidget);
@@ -360,6 +382,15 @@ void main() {
       tester.getTopLeft(find.text('Resume at 2:05')).dy,
       lessThan(tester.getTopLeft(find.text('Season 2 / 01.mkv')).dy),
     );
+    final current = find.ancestor(
+      of: find.text('Episode 3'),
+      matching: find.byType(CurrentRowHighlight),
+    );
+    expect(current, findsOneWidget);
+    expect(find.byKey(const ValueKey('current-row-bar')), findsOneWidget);
+    final currentTile = tester.widget<ListTile>(_row(3));
+    expect(currentTile.selected, isTrue);
+    expect(currentTile.selectedTileColor, Colors.transparent);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -367,6 +398,63 @@ void main() {
             widget.message == 'primary:Download/Season 2/01.mkv',
       ),
       findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('details primary CTA starts the first episode', (tester) async {
+    final fixture = _DetailsFixture();
+    await fixture.open(tester);
+    _scrollPosition(tester).jumpTo(0);
+    await tester.pumpAndSettle();
+
+    final cta = find.byKey(const ValueKey('anime-details-continue'));
+    expect(cta, findsOneWidget);
+    expect(find.text('Start from episode 1'), findsOneWidget);
+    expect(tester.getSize(cta).height, greaterThanOrEqualTo(48));
+    await tester.tap(cta);
+    await tester.pumpAndSettle();
+    _expectPlayer(fixture, tester, fixture.paths.first);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('details primary CTA continues from the next unwatched episode', (
+    tester,
+  ) async {
+    final fixture = _DetailsFixture();
+    await fixture.open(tester);
+    fixture.setEpisodes(fixture.paths, watchedEpisodes: [fixture.paths.first]);
+    _scrollPosition(tester).jumpTo(0);
+    await tester.pumpAndSettle();
+
+    final cta = find.byKey(const ValueKey('anime-details-continue'));
+    expect(cta, findsOneWidget);
+    expect(find.text('Continue from episode 2'), findsOneWidget);
+    await tester.tap(cta);
+    await tester.pumpAndSettle();
+    _expectPlayer(fixture, tester, fixture.paths[1]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('details primary CTA fits 320 dp at 200 percent text', (
+    tester,
+  ) async {
+    final fixture = _DetailsFixture();
+    await fixture.open(tester, size: const Size(320, 640), textScale: 2.0);
+    _scrollPosition(tester).jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final cta = find.byKey(const ValueKey('anime-details-continue'));
+    expect(cta, findsOneWidget);
+    final label = find.descendant(
+      of: cta,
+      matching: find.text('Start from episode 1'),
+    );
+    expect(label, findsOneWidget);
+    expect(
+      tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+      isFalse,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

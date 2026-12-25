@@ -44,6 +44,22 @@ final animeColorProvider = FutureProvider.autoDispose
       return argb == null ? null : Color(argb);
     });
 
+/// Extracts a one-off accent color for any artwork source (file, asset or URL)
+/// without persisting it. Used for cover-derived backdrops such as Manga
+/// Details where the model has no cached ambient field.
+final artworkColorProvider = FutureProvider.autoDispose.family<Color?, String>((
+  ref,
+  source,
+) async {
+  if (source.trim().isEmpty) return null;
+  try {
+    final argb = await _extractArtworkColor(ref, artworkSource(source));
+    return argb == null ? null : Color(argb);
+  } catch (_) {
+    return null;
+  }
+});
+
 Future<int?> _extractArtworkColor(Ref ref, ImageProvider image) async {
   final stream = ResizeImage(
     image,

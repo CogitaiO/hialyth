@@ -17,6 +17,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
 import '../core/localization/l10n.dart';
 import '../presentation/player/player_screen.dart';
+import 'media_action_sheet.dart';
 
 /// Height of the title + one info line + padding block below an AnimeCard
 /// poster. Kept in sync with [AnimeCard] so the grid can size a strict 2:3
@@ -80,87 +81,49 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
     }
   }
 
-  void _showContextMenu(
-    BuildContext context,
-    WidgetRef ref,
-    Offset tapPosition,
-  ) {
-    final tokens = context.appTheme;
-    PopupMenuItem<String> action(
-      String value,
-      String label,
-      IconData icon, {
-      bool destructive = false,
-    }) {
-      final color = destructive ? tokens.destructive : tokens.textPrimary;
-      return PopupMenuItem(
-        value: value,
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(label, style: TextStyle(color: color)),
-            ),
-          ],
-        ),
-      );
-    }
-
-    showMenu<String>(
-      context: context,
-      popUpAnimationStyle: AnimationStyle(
-        duration: AppMotion.resolveDuration(context, AppMotion.medium),
-        curve: AppMotion.enter,
-        reverseCurve: AppMotion.exit,
+  Future<void> _showActionsSheet(BuildContext context) {
+    final l10n = context.l10n;
+    return showMediaActionSheet(
+      context,
+      title: widget.anime.title,
+      cover: AnimeArtwork(
+        cover: widget.anime.coverUrl,
+        title: widget.anime.title,
+        radius: 0,
       ),
-      color: tokens.cardSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        side: BorderSide(color: tokens.borderSubtle),
-      ),
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(tapPosition.dx, tapPosition.dy, 0, 0),
-        Offset.zero &
-            (Overlay.of(context).context.findRenderObject()! as RenderBox).size,
-      ),
-      items: [
-        action(
-          'sync_api',
-          context.l10n.detailsUpdateFromNetwork,
-          AppIcons.rescan,
+      actions: [
+        MediaActionSheetItem(
+          key: const ValueKey('anime-action-sync'),
+          icon: AppIcons.rescan,
+          label: l10n.detailsUpdateFromNetwork,
+          onSelected: () => _syncWithApi(context, ref),
         ),
-        action('edit', context.l10n.dialogEdit, AppIcons.edit),
-        action(
-          'collection',
-          context.l10n.toastAddedToCollection,
-          AppIcons.collections,
+        MediaActionSheetItem(
+          key: const ValueKey('anime-action-edit'),
+          icon: AppIcons.edit,
+          label: l10n.detailsEditPoster,
+          onSelected: () => _showEditDialog(context, ref),
         ),
-        const PopupMenuDivider(),
-        action(
-          'delete',
-          context.l10n.detailsRemoveFromLibrary,
-          AppIcons.delete,
+        MediaActionSheetItem(
+          key: const ValueKey('anime-action-collection'),
+          icon: AppIcons.collections,
+          label: l10n.detailsAddToCollection,
+          onSelected: () => AnimeDialogs.showCollectionDialog(
+            context,
+            ref,
+            widget.anime,
+            Theme.of(context).colorScheme.primary,
+          ),
+        ),
+        MediaActionSheetItem(
+          key: const ValueKey('anime-action-remove'),
+          icon: AppIcons.delete,
+          label: l10n.detailsRemoveFromLibrary,
           destructive: true,
+          onSelected: () => _confirmDelete(context, ref),
         ),
       ],
-    ).then((value) {
-      if (!context.mounted) return;
-      if (value == 'delete') {
-        _confirmDelete(context, ref);
-      } else if (value == 'edit') {
-        _showEditDialog(context, ref);
-      } else if (value == 'collection') {
-        AnimeDialogs.showCollectionDialog(
-          context,
-          ref,
-          widget.anime,
-          Theme.of(context).colorScheme.primary,
-        );
-      } else if (value == 'sync_api') {
-        _syncWithApi(context, ref);
-      }
-    });
+    );
   }
 
   @override
@@ -219,10 +182,8 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
           onTapUp: (_) => setState(() => _isPressed = false),
           onTapCancel: () => setState(() => _isPressed = false),
           onTap: _openDetails,
-          onSecondaryTapDown: (details) =>
-              _showContextMenu(context, ref, details.globalPosition),
-          onLongPressStart: (details) =>
-              _showContextMenu(context, ref, details.globalPosition),
+          onSecondaryTapDown: (_) => _showActionsSheet(context),
+          onLongPress: () => _showActionsSheet(context),
           child: AnimatedScale(
             scale: _isPressed ? 0.985 : (active ? 1.015 : 1),
             duration: AppMotion.resolveDuration(context, AppMotion.normal),
@@ -309,29 +270,17 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
                                       Positioned(
                                         top: 4,
                                         right: 4,
-                                        child: Builder(
-                                          builder: (buttonContext) => IconButton(
-                                            tooltip:
-                                                context.l10n.detailsMoreOptions,
-                                            style: IconButton.styleFrom(
-                                              backgroundColor:
-                                                  tokens.surfaceOverlay,
-                                              foregroundColor:
-                                                  tokens.textPrimary,
-                                            ),
-                                            icon: const Icon(AppIcons.more),
-                                            onPressed: () {
-                                              final box =
-                                                  buttonContext
-                                                          .findRenderObject()!
-                                                      as RenderBox;
-                                              _showContextMenu(
-                                                context,
-                                                ref,
-                                                box.localToGlobal(Offset.zero),
-                                              );
-                                            },
+                                        child: IconButton(
+                                          tooltip:
+                                              context.l10n.detailsMoreOptions,
+                                          style: IconButton.styleFrom(
+                                            backgroundColor:
+                                                tokens.surfaceOverlay,
+                                            foregroundColor: tokens.textPrimary,
                                           ),
+                                          icon: const Icon(AppIcons.more),
+                                          onPressed: () =>
+                                              _showActionsSheet(context),
                                         ),
                                       ),
                                     ],

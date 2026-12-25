@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_surfaces.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/anime.dart';
 import '../../../../widgets/anime_artwork.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
+import '../../../../widgets/primary_action_button.dart';
+import '../../player/player_screen.dart';
 import '../dialogs/anime_dialogs.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
@@ -29,6 +33,11 @@ class LeftControlPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ink = AppSurfaces.accentInk(accentColor);
+    final paths = anime.sortedEpisodes;
+    final targetPath = anime.nextEpisodeToPlay ?? paths.firstOrNull;
+    final continueLabel = targetPath == null
+        ? null
+        : _continueLabel(context, paths, targetPath);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,9 +55,27 @@ class LeftControlPanel extends ConsumerWidget {
             ),
           ),
         if (showPoster) const SizedBox(height: AppSpacing.lg),
+        if (targetPath != null && continueLabel != null) ...[
+          PrimaryActionButton(
+            buttonKey: const ValueKey('anime-details-continue'),
+            icon: AppIcons.play,
+            label: continueLabel,
+            onPressed: () {
+              Navigator.of(context).push(
+                AppMotion.pageRoute<void>(
+                  context,
+                  builder: (_) =>
+                      PlayerScreen(animeId: anime.id, videoPath: targetPath),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth < 240) {
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            if (constraints.maxWidth < 300 || textScale > 1.3) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -113,6 +140,18 @@ class LeftControlPanel extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  String _continueLabel(
+    BuildContext context,
+    List<String> paths,
+    String targetPath,
+  ) {
+    final episode = paths.indexOf(targetPath) + 1;
+    if (anime.nextEpisodeToPlay != null && anime.watchedEpisodes.isNotEmpty) {
+      return context.l10n.detailsContinue(episode);
+    }
+    return context.l10n.detailsPlayFromStart;
   }
 }
 

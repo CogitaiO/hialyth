@@ -15,6 +15,7 @@ import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
+import 'package:nekaido_pre/widgets/manga_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _testRoot = '/tmp/hialyth_manga_card_layout_test';
@@ -297,7 +298,18 @@ void main() {
       final manga = mangas.first;
       await tester.tap(find.byKey(ValueKey('manga-menu-${manga.id}')));
       await tester.pumpAndSettle();
-      final removeItem = find.byKey(ValueKey('manga-remove-${manga.id}'));
+      expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('media-action-sheet-title')),
+            )
+            .data,
+        manga.title,
+      );
+      final removeItem = find.byKey(
+        ValueKey('manga-action-remove-${manga.id}'),
+      );
       expect(removeItem, findsOneWidget);
       expect(
         find.descendant(of: removeItem, matching: find.byIcon(AppIcons.delete)),
@@ -340,6 +352,81 @@ void main() {
       );
     },
   );
+
+  testWidgets('manga grid and list cards open the shared cover action sheet', (
+    tester,
+  ) async {
+    final mangas = _fixtureMangas();
+    await _mountLibrary(
+      tester,
+      mangas: mangas,
+      size: const Size(320, 640),
+      textScale: 2.0,
+    );
+    final first = mangas.first;
+    await tester.longPress(find.byKey(ValueKey('manga-grid-card-${first.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-action-sheet')),
+        matching: find.byType(MangaCover),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('media-action-sheet-title')))
+          .data,
+      first.title,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-details-${first.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-chapters-${first.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-remove-${first.id}')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsNothing);
+
+    final duplicate = mangas[1];
+    await tester.longPress(
+      find.byKey(ValueKey('manga-grid-card-${duplicate.id}')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('manga-action-merge-${duplicate.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-hide-${duplicate.id}')),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('List view'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(ValueKey('manga-list-card-${first.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('media-action-sheet-title')))
+          .data,
+      first.title,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('manga grid golden at 390x800', (tester) async {
     final mangas = _fixtureMangas();

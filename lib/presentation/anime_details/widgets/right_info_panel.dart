@@ -4,6 +4,7 @@ import '../../../../data/services/metadata_sanitizer.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../widgets/animated_state_icon.dart';
+import '../../../widgets/current_row_highlight.dart';
 import '../../../widgets/expandable_description.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -240,10 +241,12 @@ class _DetailFact extends StatelessWidget {
     children: [
       Icon(icon, size: 16, color: context.appTheme.textMuted),
       const SizedBox(width: AppSpacing.xs),
-      DefaultTextStyle(
-        style: Theme.of(context).textTheme.labelLarge!
-            .copyWith(color: context.appTheme.textSecondary),
-        child: label,
+      Flexible(
+        child: DefaultTextStyle(
+          style: Theme.of(context).textTheme.labelLarge!
+              .copyWith(color: context.appTheme.textSecondary),
+          child: label,
+        ),
       ),
     ],
   );
@@ -328,110 +331,118 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
           border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
         ),
         child: Material(
-          color: hasResume
-              ? AppSurfaces.artworkWash(
-                  widget.accentColor,
-                  AppSurfaces.quiet,
-                  strength: .12,
-                )
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(hasResume ? AppRadii.md : 0),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 8,
-            ),
-            leading: widget.isOpening
-                ? Semantics(
-                    liveRegion: true,
-                    label: context.l10n.playerLoading,
-                    child: AppMotion.isReduced(context)
-                        ? Icon(AppIcons.planned, color: accentInk)
-                        : SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: accentInk,
+          color: Colors.transparent,
+          child: CurrentRowHighlight(
+            selected: hasResume,
+            accentColor: widget.accentColor,
+            borderRadius: BorderRadius.zero,
+            child: ListTile(
+              selected: hasResume,
+              selectedTileColor: Colors.transparent,
+              selectedColor: tokens.textPrimary,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: widget.isOpening
+                  ? Semantics(
+                      liveRegion: true,
+                      label: context.l10n.playerLoading,
+                      child: AppMotion.isReduced(context)
+                          ? Icon(AppIcons.planned, color: accentInk)
+                          : SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: accentInk,
+                              ),
                             ),
-                          ),
-                  )
-                : AnimatedStateIcon(
-                    missing
-                        ? AppIcons.imageBroken
-                        : watched
-                        ? AppIcons.checkCircle
-                        : AppIcons.playCircleOutline,
-                    color: missing ? tokens.warning : accentInk,
-                  ),
-            title: Text(context.l10n.detailsEpisodeNumber(widget.number)),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (missing)
-                  Text(
-                    context.l10n.detailsMissingFile,
-                    style: TextStyle(
-                      color: context.appTheme.warning,
-                      fontWeight: FontWeight.w600,
+                    )
+                  : AnimatedStateIcon(
+                      missing
+                          ? AppIcons.imageBroken
+                          : watched
+                          ? AppIcons.checkCircle
+                          : AppIcons.playCircleOutline,
+                      color: missing ? tokens.warning : accentInk,
                     ),
-                  ),
-                if (saved > 0 && !missing)
-                  Text(
-                    context.l10n.detailsSavedPosition(time),
-                    style: TextStyle(
-                      color: accentInk,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                Tooltip(
-                  message: MediaLabelFormatter.detailedLocation(widget.path),
-                  child: Text(
-                    widget.fileLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.appTheme.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
+              title: Text(
+                context.l10n.detailsEpisodeNumber(widget.number),
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontWeight: hasResume ? FontWeight.w600 : FontWeight.w500,
                 ),
-              ],
-            ),
-            onTap: missing || widget.onOpen == null ? null : _play,
-            trailing: PopupMenuButton<String>(
-              color: AppSurfaces.artworkMenu(widget.accentColor),
-              icon: const Icon(AppIcons.more),
-              tooltip: context.l10n.detailsMoreOptions,
-              onSelected: (value) {
-                if (value == 'folder') {
-                  if (locationPath != null) {
-                    OSUtils.openFolder(locationPath, platform: platform);
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (missing)
+                    Text(
+                      context.l10n.detailsMissingFile,
+                      style: TextStyle(
+                        color: context.appTheme.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (saved > 0 && !missing)
+                    Text(
+                      context.l10n.detailsSavedPosition(time),
+                      style: TextStyle(
+                        color: accentInk,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  Tooltip(
+                    message: MediaLabelFormatter.detailedLocation(widget.path),
+                    child: Text(
+                      widget.fileLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: hasResume
+                            ? tokens.textSecondary
+                            : context.appTheme.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              onTap: missing || widget.onOpen == null ? null : _play,
+              trailing: PopupMenuButton<String>(
+                color: AppSurfaces.artworkMenu(widget.accentColor),
+                icon: const Icon(AppIcons.more),
+                tooltip: context.l10n.detailsMoreOptions,
+                onSelected: (value) {
+                  if (value == 'folder') {
+                    if (locationPath != null) {
+                      OSUtils.openFolder(locationPath, platform: platform);
+                    }
+                    return;
                   }
-                  return;
-                }
-                final repo = ref.read(animeRepoProvider);
-                if (watched) {
-                  repo.markEpisodeUnwatched(widget.anime.id, widget.path);
-                } else {
-                  repo.markEpisodeAsWatched(widget.anime.id, widget.path);
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'watched',
-                  child: Text(
-                    watched
-                        ? context.l10n.detailsMarkUnwatched
-                        : context.l10n.detailsMarkWatched,
-                  ),
-                ),
-                if (locationPath != null)
+                  final repo = ref.read(animeRepoProvider);
+                  if (watched) {
+                    repo.markEpisodeUnwatched(widget.anime.id, widget.path);
+                  } else {
+                    repo.markEpisodeAsWatched(widget.anime.id, widget.path);
+                  }
+                },
+                itemBuilder: (_) => [
                   PopupMenuItem(
-                    value: 'folder',
-                    child: Text(context.l10n.detailsOpenFileLocation),
+                    value: 'watched',
+                    child: Text(
+                      watched
+                          ? context.l10n.detailsMarkUnwatched
+                          : context.l10n.detailsMarkWatched,
+                    ),
                   ),
-              ],
+                  if (locationPath != null)
+                    PopupMenuItem(
+                      value: 'folder',
+                      child: Text(context.l10n.detailsOpenFileLocation),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
