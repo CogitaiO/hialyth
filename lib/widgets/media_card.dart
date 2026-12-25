@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_surfaces.dart';
+import '../widgets/artwork_theme_scope.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
@@ -81,11 +82,25 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
     }
   }
 
+  /// Shared poster surface hints: a cached ambient value wins; otherwise the
+  /// raw cover source lets the menu resolve its color asynchronously.
+  ({Color? color, String? source}) _artworkHints() {
+    final cached = widget.anime.ambientColorValue;
+    if (cached != null) {
+      return (color: cached == 0 ? null : Color(cached), source: null);
+    }
+    final cover = widget.anime.coverUrl?.trim();
+    return (color: null, source: cover == null || cover.isEmpty ? null : cover);
+  }
+
   Future<void> _showActionsSheet(BuildContext context) {
     final l10n = context.l10n;
+    final hints = _artworkHints();
     return showMediaActionSheet(
       context,
       title: widget.anime.title,
+      artworkColor: hints.color,
+      artworkSource: hints.source,
       cover: AnimeArtwork(
         cover: widget.anime.coverUrl,
         title: widget.anime.title,
@@ -102,7 +117,12 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
           key: const ValueKey('anime-action-edit'),
           icon: AppIcons.edit,
           label: l10n.detailsEditPoster,
-          onSelected: () => _showEditDialog(context, ref),
+          onSelected: () => _showEditDialog(
+            context,
+            ref,
+            artworkColor: hints.color,
+            artworkSource: hints.source,
+          ),
         ),
         MediaActionSheetItem(
           key: const ValueKey('anime-action-collection'),
@@ -112,7 +132,8 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
             context,
             ref,
             widget.anime,
-            Theme.of(context).colorScheme.primary,
+            hints.color,
+            artworkSource: hints.source,
           ),
         ),
         MediaActionSheetItem(
@@ -120,7 +141,12 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
           icon: AppIcons.delete,
           label: l10n.detailsRemoveFromLibrary,
           destructive: true,
-          onSelected: () => _confirmDelete(context, ref),
+          onSelected: () => _confirmDelete(
+            context,
+            ref,
+            artworkColor: hints.color,
+            artworkSource: hints.source,
+          ),
         ),
       ],
     );
@@ -388,49 +414,67 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
     );
   }
 
-  void _confirmDelete(BuildContext context, WidgetRef ref) {
+  void _confirmDelete(
+    BuildContext context,
+    WidgetRef ref, {
+    Color? artworkColor,
+    String? artworkSource,
+  }) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appTheme.containerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-        ),
-        title: Text(
-          context.l10n.detailsRemoveConfirmTitle(widget.anime.title),
-          style: TextStyle(color: context.appTheme.textPrimary),
-        ),
-        content: Text(
-          context.l10n.detailsRemoveConfirmBody,
-          style: TextStyle(color: context.appTheme.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              context.l10n.dialogCancel,
-              style: TextStyle(color: context.appTheme.textMuted),
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: artworkColor,
+        artworkSource: artworkSource,
+        builder: (dialogContext) {
+          final tokens = dialogContext.appTheme;
+          final l10n = dialogContext.l10n;
+          return AlertDialog(
+            backgroundColor: tokens.containerHigh,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
             ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.appTheme.destructive,
+            title: Text(
+              l10n.detailsRemoveConfirmTitle(widget.anime.title),
+              style: TextStyle(color: tokens.textPrimary),
             ),
-            onPressed: () {
-              ref.read(animeRepoProvider).deleteAnime(widget.anime.id);
-              Navigator.pop(ctx);
-            },
-            child: Text(
-              context.l10n.dialogDelete,
-              style: TextStyle(color: context.appTheme.textPrimary),
+            content: Text(
+              l10n.detailsRemoveConfirmBody,
+              style: TextStyle(color: tokens.textSecondary),
             ),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  l10n.dialogCancel,
+                  style: TextStyle(color: tokens.textMuted),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.destructive,
+                ),
+                onPressed: () {
+                  ref.read(animeRepoProvider).deleteAnime(widget.anime.id);
+                  Navigator.pop(dialogContext);
+                },
+                child: Text(
+                  l10n.dialogDelete,
+                  style: TextStyle(color: tokens.textPrimary),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  void _showEditDialog(BuildContext context, WidgetRef ref) {
+  void _showEditDialog(
+    BuildContext context,
+    WidgetRef ref, {
+    Color? artworkColor,
+    String? artworkSource,
+  }) {
     final titleController = TextEditingController(text: widget.anime.title);
     final coverController = TextEditingController(
       text: widget.anime.coverUrl ?? '',
@@ -438,94 +482,100 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: context.appTheme.cardSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-        ),
-        title: Text(
-          context.l10n.dialogEdit,
-          style: TextStyle(color: context.appTheme.textPrimary),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleController,
-              style: TextStyle(color: context.appTheme.textPrimary),
-              decoration: InputDecoration(
-                labelText: context.l10n.detailsTitleField,
-                labelStyle: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: artworkColor,
+        artworkSource: artworkSource,
+        builder: (dialogContext) {
+          final tokens = dialogContext.appTheme;
+          final l10n = dialogContext.l10n;
+          final primary = Theme.of(dialogContext).colorScheme.primary;
+          final onPrimary = Theme.of(dialogContext).colorScheme.onPrimary;
+          return AlertDialog(
+            backgroundColor: tokens.containerHigh,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.xl),
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: coverController,
-              style: TextStyle(color: context.appTheme.textPrimary),
-              decoration: InputDecoration(
-                labelText: context.l10n.detailsPosterUrl,
-                labelStyle: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    AppIcons.folderOpen,
-                    color: Theme.of(context).colorScheme.primary,
+            title: Text(
+              l10n.dialogEdit,
+              style: TextStyle(color: tokens.textPrimary),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  style: TextStyle(color: tokens.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: l10n.detailsTitleField,
+                    labelStyle: TextStyle(color: primary),
                   ),
-                  tooltip: context.l10n.detailsChooseImage,
-                  onPressed: () async {
-                    final result = await FilePicker.pickFile(
-                      type: FileType.image,
-                    );
-                    if (result?.path != null) {
-                      coverController.text = result!.path!;
-                    }
-                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: coverController,
+                  style: TextStyle(color: tokens.textPrimary),
+                  decoration: InputDecoration(
+                    labelText: l10n.detailsPosterUrl,
+                    labelStyle: TextStyle(color: primary),
+                    suffixIcon: IconButton(
+                      icon: Icon(AppIcons.folderOpen, color: primary),
+                      tooltip: l10n.detailsChooseImage,
+                      onPressed: () async {
+                        final result = await FilePicker.pickFile(
+                          type: FileType.image,
+                        );
+                        if (result?.path != null) {
+                          coverController.text = result!.path!;
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  l10n.dialogCancel,
+                  style: TextStyle(color: tokens.textMuted),
                 ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              context.l10n.dialogCancel,
-              style: TextStyle(color: context.appTheme.textMuted),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-            ),
-            onPressed: () async {
-              try {
-                await ref
-                    .read(animeRepoProvider)
-                    .editAnimeDetails(
-                      widget.anime,
-                      titleController.text,
-                      coverController.text.isNotEmpty
-                          ? coverController.text
-                          : '',
-                    );
-                if (ctx.mounted) Navigator.pop(ctx);
-              } catch (_) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(content: Text(ctx.l10n.commonSaveFailed)),
-                  );
-                }
-              }
-            },
-            child: Text(
-              context.l10n.dialogSave,
-              style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
-            ),
-          ),
-        ],
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: onPrimary,
+                ),
+                onPressed: () async {
+                  try {
+                    await ref
+                        .read(animeRepoProvider)
+                        .editAnimeDetails(
+                          widget.anime,
+                          titleController.text,
+                          coverController.text.isNotEmpty
+                              ? coverController.text
+                              : '',
+                        );
+                    if (dialogContext.mounted) {
+                      Navigator.pop(dialogContext);
+                    }
+                  } catch (_) {
+                    if (dialogContext.mounted) {
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
+                        SnackBar(content: Text(l10n.commonSaveFailed)),
+                      );
+                    }
+                  }
+                },
+                child: Text(
+                  l10n.dialogSave,
+                  style: TextStyle(color: onPrimary),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

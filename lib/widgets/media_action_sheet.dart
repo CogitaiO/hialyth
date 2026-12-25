@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme_extension.dart';
+import 'artwork_sheet.dart';
 
 /// One action shown in the shared cover+title bottom action sheet.
 class MediaActionSheetItem {
@@ -27,10 +28,13 @@ Future<void> showMediaActionSheet(
   required String title,
   required Widget cover,
   required List<MediaActionSheetItem> actions,
+  Color? artworkColor,
+  String? artworkSource,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
+  return showArtworkModalBottomSheet<void>(
+    context,
+    artworkColor: artworkColor,
+    artworkSource: artworkSource,
     builder: (_) =>
         _MediaActionSheet(title: title, cover: cover, actions: actions),
   );

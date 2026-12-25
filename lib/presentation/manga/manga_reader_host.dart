@@ -5,11 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../data/repositories/manga_repository.dart';
+import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_page_loader.dart';
 import '../../data/services/manga_progress_saver.dart';
 import '../../domain/manga.dart';
+import '../../providers/color_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
 import '../manga_reader/manga_image_page.dart';
 import '../manga_reader/manga_reader_screen.dart';
@@ -74,6 +77,8 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   int _page = 0;
   ReadingMode _mode = ReadingMode.pagedRtl;
   bool _completed = false;
+  Color? _coverAccent;
+  String? _coverPath;
   final Map<int, double> _pageAspects = {};
   void _schedulePrefetch() {
     final manga = _manga;
@@ -343,6 +348,8 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       context,
       manga,
       currentChapter: _chapterIndex,
+      artworkColor: _coverAccent,
+      artworkSource: _coverPath,
       onRemoveChapter: (item, chapter) =>
           scan.removeChapterFromLibrary(item, chapter),
       onMergeDuplicate: (item, chapter) => scan.mergeDuplicateChapters(
@@ -525,30 +532,41 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
     final chapterIdentity = chapter.stableKey.isEmpty
         ? '$chapterIndex'
         : chapter.stableKey;
-    return MangaReaderScreen(
-      key: ValueKey('${manga.id}:$chapterIdentity'),
-      title: manga.title,
-      chapterTitle: chapter.title,
-      chapterIndex: chapterIndex,
-      chapterCount: manga.chapters.length,
-      pages: pages,
-      initialPage: initialPage,
-      initialMode: _mode,
-      onChooseChapter: _showChapterSheet,
-      onPageChanged: (page) {
-        setState(() => _page = page);
-        _saver?.schedule(chapter.stableKey, chapterIndex, page);
-        _schedulePrefetch();
-      },
-      onModeChanged: (mode) {
-        _mode = mode;
-        ref.read(mangaReaderModeProvider.notifier).setMode(mode);
-        _schedulePrefetch();
-      },
-      onNextChapter: hasNext ? () => _openChapter(nextIndex) : null,
-      onFinishManga: hasNext ? null : _finishManga,
-      isLastChapter: !hasNext,
-      isCompleted: _completed,
+    final coverState = MangaCoverCache.resolveState(manga);
+    final coverPath = coverState.isError ? null : coverState.path;
+    final coverColor = coverPath == null
+        ? null
+        : ref.watch(artworkColorProvider(coverPath)).value;
+    _coverAccent = coverColor;
+    _coverPath = coverPath;
+    final readerTheme = AppTheme.forArtworkContext(context, coverColor);
+    return Theme(
+      data: readerTheme,
+      child: MangaReaderScreen(
+        key: ValueKey('${manga.id}:$chapterIdentity'),
+        title: manga.title,
+        chapterTitle: chapter.title,
+        chapterIndex: chapterIndex,
+        chapterCount: manga.chapters.length,
+        pages: pages,
+        initialPage: initialPage,
+        initialMode: _mode,
+        onChooseChapter: _showChapterSheet,
+        onPageChanged: (page) {
+          setState(() => _page = page);
+          _saver?.schedule(chapter.stableKey, chapterIndex, page);
+          _schedulePrefetch();
+        },
+        onModeChanged: (mode) {
+          _mode = mode;
+          ref.read(mangaReaderModeProvider.notifier).setMode(mode);
+          _schedulePrefetch();
+        },
+        onNextChapter: hasNext ? () => _openChapter(nextIndex) : null,
+        onFinishManga: hasNext ? null : _finishManga,
+        isLastChapter: !hasNext,
+        isCompleted: _completed,
+      ),
     );
   }
 }

@@ -32,7 +32,6 @@ class LeftControlPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ink = AppSurfaces.accentInk(accentColor);
     final paths = anime.sortedEpisodes;
     final targetPath = anime.nextEpisodeToPlay ?? paths.firstOrNull;
     final continueLabel = targetPath == null
@@ -92,7 +91,7 @@ class LeftControlPanel extends ConsumerWidget {
                             context,
                             ref,
                             anime,
-                            ink,
+                            accentColor,
                           ),
                         ),
                       ),
@@ -125,7 +124,7 @@ class LeftControlPanel extends ConsumerWidget {
                       context,
                       ref,
                       anime,
-                      ink,
+                      accentColor,
                     ),
                   ),
                 ),
@@ -346,18 +345,9 @@ class _MoreMenu extends ConsumerWidget {
               );
             }
           case 'edit':
-            AnimeDialogs.showEditDialog(
-              context,
-              ref,
-              anime,
-              AppSurfaces.accentInk(accentColor),
-            );
+            AnimeDialogs.showEditDialog(context, ref, anime, accentColor);
           case 'stats':
-            AnimeDialogs.showAnimeStatsDialog(
-              context,
-              anime,
-              AppSurfaces.accentInk(accentColor),
-            );
+            AnimeDialogs.showAnimeStatsDialog(context, anime, accentColor);
           case 'mark_all':
             await ref.read(animeRepoProvider).markAllEpisodesWatched(anime.id);
         }

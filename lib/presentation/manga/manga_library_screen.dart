@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
+import '../../data/services/manga_cover_cache.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_breakpoints.dart';
@@ -10,6 +11,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/destructive_action.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/media_action_sheet.dart';
@@ -33,34 +35,45 @@ class MangaLibraryScreen extends ConsumerWidget {
     );
   }
 
+  String? _coverSource(Manga manga) {
+    final state = MangaCoverCache.resolveState(manga);
+    return state.isError ? null : state.path;
+  }
+
   Future<void> _confirmRemoveManga(
     BuildContext context,
     WidgetRef ref,
-    Manga manga,
-  ) async {
+    Manga manga, {
+    Color? artworkColor,
+    String? artworkSource,
+  }) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AlertDialog(
-          key: const ValueKey('manga-remove-title-dialog'),
-          title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
-          content: Text(l10n.mangaRemoveTitleConfirmBody),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.dialogCancel),
-            ),
-            FilledButton(
-              key: const ValueKey('manga-remove-title-confirm'),
-              style: destructiveConfirmButtonStyle(dialogContext),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.dialogRemove),
-            ),
-          ],
-        );
-      },
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: artworkColor,
+        artworkSource: artworkSource,
+        builder: (dialogContext) {
+          final l10n = dialogContext.l10n;
+          return AlertDialog(
+            key: const ValueKey('manga-remove-title-dialog'),
+            title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
+            content: Text(l10n.mangaRemoveTitleConfirmBody),
+            actions: [
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.dialogCancel),
+              ),
+              FilledButton(
+                key: const ValueKey('manga-remove-title-confirm'),
+                style: destructiveConfirmButtonStyle(dialogContext),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.dialogRemove),
+              ),
+            ],
+          );
+        },
+      ),
     );
     if (result != true) return;
     await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
@@ -94,11 +107,13 @@ class MangaLibraryScreen extends ConsumerWidget {
     WidgetRef ref,
     Manga manga,
   ) async {
+    final artworkSource = _coverSource(manga);
     final scan = ref.read(mangaScanProvider.notifier);
     final selected = await showMangaChapterSheet(
       context,
       manga,
       currentChapter: manga.resolvedChapterIndex ?? manga.clampedChapter,
+      artworkSource: artworkSource,
       notice: manga.isProgressUnresolved
           ? context.l10n.mangaProgressUnavailableBody
           : null,
@@ -123,9 +138,11 @@ class MangaLibraryScreen extends ConsumerWidget {
     List<Manga> library,
   ) {
     final l10n = context.l10n;
+    final artworkSource = _coverSource(manga);
     return showMediaActionSheet(
       context,
       title: manga.title,
+      artworkSource: artworkSource,
       cover: MangaCover(manga: manga),
       actions: [
         MediaActionSheetItem(
@@ -159,7 +176,12 @@ class MangaLibraryScreen extends ConsumerWidget {
           icon: AppIcons.delete,
           label: l10n.mangaRemoveFromLibrary,
           destructive: true,
-          onSelected: () => _confirmRemoveManga(context, ref, manga),
+          onSelected: () => _confirmRemoveManga(
+            context,
+            ref,
+            manga,
+            artworkSource: artworkSource,
+          ),
         ),
       ],
     );
@@ -174,6 +196,7 @@ class MangaLibraryScreen extends ConsumerWidget {
       final selected = await showMangaChapterSheet(
         context,
         manga,
+        artworkSource: _coverSource(manga),
         notice: context.l10n.mangaProgressUnavailableBody,
       );
       if (selected == null || !context.mounted) return;

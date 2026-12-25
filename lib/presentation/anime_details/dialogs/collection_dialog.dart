@@ -135,7 +135,7 @@ class _CollectionDialogState extends State<CollectionDialog> {
       canPop: !_saving,
       child: AlertDialog(
         scrollable: true,
-        backgroundColor: tokens.cardSurface,
+        backgroundColor: tokens.containerHigh,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xl),
         ),

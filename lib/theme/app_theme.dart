@@ -15,17 +15,23 @@ abstract final class AppTheme {
   static ThemeData dark({Color accent = AppPalette.fallbackAccent}) {
     const base = AppThemeExtension.dark();
     final extension = base.copyWith(
+      titleBarSurface: AppSurfaces.artworkWash(
+        accent,
+        base.titleBarSurface,
+        strength: .06,
+      ),
       cardSurface: AppSurfaces.artworkWash(
         accent,
         base.cardSurface,
-        strength: .04,
+        strength: .08,
       ),
-      container: AppSurfaces.artworkWash(accent, base.container, strength: .07),
+      container: AppSurfaces.artworkWash(accent, base.container, strength: .14),
       containerHigh: AppSurfaces.artworkWash(
         accent,
         base.containerHigh,
-        strength: .10,
+        strength: .20,
       ),
+      hover: AppSurfaces.artworkWash(accent, base.hover, strength: .18),
     );
     final scheme = _buildColorScheme(accent, Brightness.dark, extension);
 
@@ -199,6 +205,20 @@ abstract final class AppTheme {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
+
+  /// Neutral dark theme for title surfaces without usable poster color.
+  static ThemeData neutral() => dark(accent: AppPalette.neutralAccent);
+
+  /// Theme for title-scoped surfaces: poster color when available, otherwise
+  /// the neutral fallback. The platform is copied by [forArtworkContext].
+  static ThemeData artwork(Color? artworkColor) =>
+      artworkColor == null ? neutral() : dark(accent: artworkColor);
+
+  /// Resolves and preserves the host platform for local title themes.
+  static ThemeData forArtworkContext(
+    BuildContext context,
+    Color? artworkColor,
+  ) => artwork(artworkColor).copyWith(platform: Theme.of(context).platform);
 
   // ──────────────────────────────────────────────────────────────
   // ColorScheme construction
