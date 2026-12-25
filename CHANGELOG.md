@@ -2,6 +2,13 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.5] - 2026-12-25
+
+- Chapter sheet header now shows the manga title, and empty chapter titles fall back to a numbered chapter label instead of a generic heading.
+- Removal is styled consistently as a dangerous action with a delete icon and danger-tinted confirm button in manga card menus and chapter sheets; confirmations name the title/chapter and explain that files on disk are not deleted.
+- Current chapter rows use high-contrast primary text on the selected surface alongside the tonal fill, side bar and check marker; `Merged · N sources` is demoted to quiet secondary text.
+- Manga reader header shows a single chapter label (`Chapter N of M`, combined with a meaningful custom chapter name) instead of repeating the chapter number.
+
 ## [0.7.2-beta.4] - 2026-12-25
 
 - Manga library covers now have explicit missing, loading, error, and ready states: monogram placeholders, static loading indicator, distinct error icon, cache/source metadata, and aspect-aware decode resolution.
