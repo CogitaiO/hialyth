@@ -709,6 +709,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogRemove => 'Remove';
 
   @override
+  String get dialogHide => 'Hide';
+
+  @override
   String get dialogSave => 'Save';
 
   @override
@@ -1023,6 +1026,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaChapterSheetTitle => 'Chapters';
 
   @override
+  String mangaChapterNumber(int number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String mangaReaderChapterPosition(int chapter, int count) {
+    return 'Chapter $chapter of $count';
+  }
+
+  @override
   String mangaChapterPageCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1179,18 +1192,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaRemoveFromLibrary => 'Remove from library';
 
   @override
-  String get mangaRemoveTitleConfirmTitle => 'Remove from library?';
+  String mangaRemoveTitleConfirmTitle(String title) {
+    return 'Remove \"$title\" from library?';
+  }
 
   @override
   String get mangaRemoveTitleConfirmBody =>
       'This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.';
 
   @override
-  String get mangaRemoveChapterConfirmTitle => 'Remove chapter / source?';
+  String mangaRemoveChapterConfirmTitle(String chapter) {
+    return 'Remove \"$chapter\" from library?';
+  }
 
   @override
   String get mangaRemoveChapterConfirmBody =>
       'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.';
+
+  @override
+  String mangaRemoveAssembledChapterConfirmBody(int count) {
+    return 'This assembled chapter and its $count sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.';
+  }
+
+  @override
+  String mangaHideChapterConfirmTitle(String chapter) {
+    return 'Hide \"$chapter\"?';
+  }
+
+  @override
+  String get mangaHideChapterConfirmBody =>
+      'This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.';
 
   @override
   String get mangaChaptersButton => 'Chapters';

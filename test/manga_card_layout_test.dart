@@ -11,6 +11,8 @@ import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/manga/manga_library_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
+import 'package:nekaido_pre/theme/app_icons.dart';
+import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -281,6 +283,63 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'manga card menu marks removal as dangerous and names the title',
+    (tester) async {
+      final mangas = _fixtureMangas();
+      await _mountLibrary(
+        tester,
+        mangas: mangas,
+        size: const Size(390, 800),
+        textScale: 1.0,
+      );
+      final manga = mangas.first;
+      await tester.tap(find.byKey(ValueKey('manga-menu-${manga.id}')));
+      await tester.pumpAndSettle();
+      final removeItem = find.byKey(ValueKey('manga-remove-${manga.id}'));
+      expect(removeItem, findsOneWidget);
+      expect(
+        find.descendant(of: removeItem, matching: find.byIcon(AppIcons.delete)),
+        findsOneWidget,
+      );
+      final removeLabel = tester.widget<Text>(
+        find.descendant(
+          of: removeItem,
+          matching: find.text('Remove from library'),
+        ),
+      );
+      expect(removeLabel.style?.color, AppSurfaces.danger);
+
+      await tester.tap(removeItem);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('manga-remove-title-dialog')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Remove "${manga.title}" from library?'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Files on disk are not deleted'),
+        findsOneWidget,
+      );
+      final confirm = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('manga-remove-title-confirm')),
+      );
+      expect(
+        confirm.style?.backgroundColor?.resolve(const <WidgetState>{}),
+        AppSurfaces.danger,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('manga-remove-title-dialog')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('manga grid golden at 390x800', (tester) async {
     final mangas = _fixtureMangas();

@@ -208,6 +208,7 @@
   "dialogConfirm": "Confirm",
   "dialogDelete": "Delete",
   "dialogRemove": "Remove",
+  "dialogHide": "Hide",
   "dialogSave": "Save",
   "settingsApply": "Apply",
   "dialogEdit": "Edit",
@@ -319,6 +320,19 @@
   "mangaNotStarted": "Not started",
   "mangaChooseChapter": "Choose chapter",
   "mangaChapterSheetTitle": "Chapters",
+  "mangaChapterNumber": "Chapter {number}",
+  "@mangaChapterNumber": {
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "mangaReaderChapterPosition": "Chapter {chapter} of {count}",
+  "@mangaReaderChapterPosition": {
+    "placeholders": {
+      "chapter": { "type": "int" },
+      "count": { "type": "int" }
+    }
+  },
   "mangaChapterPageCount": "{count, plural, =1{1 page} other{{count} pages}}",
   "@mangaChapterPageCount": {
     "placeholders": {
@@ -386,10 +400,33 @@
     }
   },
   "mangaRemoveFromLibrary": "Remove from library",
-  "mangaRemoveTitleConfirmTitle": "Remove from library?",
+  "mangaRemoveTitleConfirmTitle": "Remove \"{title}\" from library?",
+  "@mangaRemoveTitleConfirmTitle": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
   "mangaRemoveTitleConfirmBody": "This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.",
-  "mangaRemoveChapterConfirmTitle": "Remove chapter / source?",
+  "mangaRemoveChapterConfirmTitle": "Remove \"{chapter}\" from library?",
+  "@mangaRemoveChapterConfirmTitle": {
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
   "mangaRemoveChapterConfirmBody": "This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.",
+  "mangaRemoveAssembledChapterConfirmBody": "This assembled chapter and its {count} sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.",
+  "@mangaRemoveAssembledChapterConfirmBody": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mangaHideChapterConfirmTitle": "Hide \"{chapter}\"?",
+  "@mangaHideChapterConfirmTitle": {
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
+  "mangaHideChapterConfirmBody": "This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.",
   "mangaChaptersButton": "Chapters",
   "mangaChapterActions": "Chapter actions",
   "mangaChapterPrevious": "Previous chapter",

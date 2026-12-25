@@ -1339,6 +1339,12 @@ abstract class AppLocalizations {
   /// **'Remove'**
   String get dialogRemove;
 
+  /// No description provided for @dialogHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get dialogHide;
+
   /// No description provided for @dialogSave.
   ///
   /// In en, this message translates to:
@@ -1855,6 +1861,18 @@ abstract class AppLocalizations {
   /// **'Chapters'**
   String get mangaChapterSheetTitle;
 
+  /// No description provided for @mangaChapterNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {number}'**
+  String mangaChapterNumber(int number);
+
+  /// No description provided for @mangaReaderChapterPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {chapter} of {count}'**
+  String mangaReaderChapterPosition(int chapter, int count);
+
   /// No description provided for @mangaChapterPageCount.
   ///
   /// In en, this message translates to:
@@ -2128,8 +2146,8 @@ abstract class AppLocalizations {
   /// No description provided for @mangaRemoveTitleConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove from library?'**
-  String get mangaRemoveTitleConfirmTitle;
+  /// **'Remove \"{title}\" from library?'**
+  String mangaRemoveTitleConfirmTitle(String title);
 
   /// No description provided for @mangaRemoveTitleConfirmBody.
   ///
@@ -2140,14 +2158,32 @@ abstract class AppLocalizations {
   /// No description provided for @mangaRemoveChapterConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove chapter / source?'**
-  String get mangaRemoveChapterConfirmTitle;
+  /// **'Remove \"{chapter}\" from library?'**
+  String mangaRemoveChapterConfirmTitle(String chapter);
 
   /// No description provided for @mangaRemoveChapterConfirmBody.
   ///
   /// In en, this message translates to:
   /// **'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.'**
   String get mangaRemoveChapterConfirmBody;
+
+  /// No description provided for @mangaRemoveAssembledChapterConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This assembled chapter and its {count} sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.'**
+  String mangaRemoveAssembledChapterConfirmBody(int count);
+
+  /// No description provided for @mangaHideChapterConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide \"{chapter}\"?'**
+  String mangaHideChapterConfirmTitle(String chapter);
+
+  /// No description provided for @mangaHideChapterConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.'**
+  String get mangaHideChapterConfirmBody;
 
   /// No description provided for @mangaChaptersButton.
   ///

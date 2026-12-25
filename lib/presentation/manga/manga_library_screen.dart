@@ -10,6 +10,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/destructive_action.dart';
 import '../../widgets/manga_cover.dart';
 import '../library/library_drawer.dart';
 import '../library/library_drawer_host.dart';
@@ -41,7 +42,8 @@ class MangaLibraryScreen extends ConsumerWidget {
       builder: (dialogContext) {
         final l10n = dialogContext.l10n;
         return AlertDialog(
-          title: Text(l10n.mangaRemoveTitleConfirmTitle),
+          key: const ValueKey('manga-remove-title-dialog'),
+          title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
           content: Text(l10n.mangaRemoveTitleConfirmBody),
           actions: [
             TextButton(
@@ -50,7 +52,8 @@ class MangaLibraryScreen extends ConsumerWidget {
               child: Text(l10n.dialogCancel),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+              key: const ValueKey('manga-remove-title-confirm'),
+              style: destructiveConfirmButtonStyle(dialogContext),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.dialogRemove),
             ),
@@ -836,9 +839,10 @@ class _MangaCardMenu extends StatelessWidget {
             child: Text(l10n.mangaHideExtraCopy),
           ),
         ],
-        PopupMenuItem(
+        destructiveMenuItem<_MangaCardAction>(
+          key: ValueKey('manga-remove-${manga.id}'),
           value: _MangaCardAction.remove,
-          child: Text(l10n.mangaRemoveFromLibrary),
+          label: l10n.mangaRemoveFromLibrary,
         ),
       ],
     );
