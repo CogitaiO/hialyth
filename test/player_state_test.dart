@@ -115,4 +115,60 @@ void main() {
       expect(cleared.activeSkip, isNull);
     });
   });
+
+  group('PlayerTrackMetadata', () {
+    test('keeps language and title metadata separate', () {
+      final audio = PlayerTrackMetadata.fromAudio(
+        const AudioTrack('2', 'Crunchyroll Dub', 'eng'),
+      );
+      expect(audio.kind, PlayerTrackKind.audio);
+      expect(audio.title, 'Crunchyroll Dub');
+      expect(audio.language, 'eng');
+      expect(audio.languageLabel, 'English');
+      expect(audio.release, isNull);
+
+      final bare = PlayerTrackMetadata.fromAudio(
+        const AudioTrack('3', null, null),
+      );
+      expect(bare.title, isNull);
+      expect(bare.language, isNull);
+      expect(bare.languageLabel, isNull);
+    });
+
+    test('resolves external subtitle release metadata and duplicates', () {
+      final resolved = PlayerTrackMetadata.resolveSubtitles(
+        const [
+          SubtitleTrack('s1', '02.ass', 'rus'),
+          SubtitleTrack('s2', '02.ass', 'rus'),
+          SubtitleTrack('s3', 'Signs.ass', null),
+          SubtitleTrack('s4', '03.srt', 'eng'),
+        ],
+        externalSubsMap: const {
+          '02.ass': ['Crunchyroll', 'Надписи'],
+          'Signs.ass': ['Signs / Songs'],
+        },
+      );
+
+      expect(resolved.map((track) => track.release).toList(), [
+        'Crunchyroll',
+        'Надписи',
+        'Signs / Songs',
+        null,
+      ]);
+      expect(resolved[0].title, '02.ass');
+      expect(resolved[0].language, 'rus');
+      expect(resolved[0].languageLabel, 'Russian');
+      expect(resolved[2].languageLabel, isNull);
+      expect(resolved[3].languageLabel, 'English');
+    });
+
+    test('maps common ISO codes and hides undetermined languages', () {
+      expect(PlayerTrackLanguage.label('jpn'), 'Japanese');
+      expect(PlayerTrackLanguage.label('ru'), 'Russian');
+      expect(PlayerTrackLanguage.label('pt-BR'), 'Portuguese');
+      expect(PlayerTrackLanguage.label('und'), isNull);
+      expect(PlayerTrackLanguage.label('  '), isNull);
+      expect(PlayerTrackLanguage.label('xyz'), 'XYZ');
+    });
+  });
 }

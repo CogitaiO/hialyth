@@ -433,9 +433,24 @@ void main() {
         tester.widget<Image>(find.byType(Image).first).alignment,
         Alignment.centerRight,
       );
-      expect(find.byKey(const ValueKey('manga-reset-cover')), findsOneWidget);
+      expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('manga-reset-cover')));
+      await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
+      await tester.pumpAndSettle();
+      final resetCover = find.byKey(const ValueKey('manga-reset-cover'));
+      expect(resetCover, findsOneWidget);
+      await tester.scrollUntilVisible(
+        resetCover,
+        80,
+        scrollable: find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(resetCover);
       await _pumpUntil(
         tester,
         () =>
@@ -449,6 +464,7 @@ void main() {
       expect(reset!.coverSourceKey, isNull);
       expect(reset.coverCachePath, isNull);
       expect(_displayedCoverPath(tester), metadataCover.path);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
     },
   );

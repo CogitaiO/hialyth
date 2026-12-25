@@ -161,14 +161,34 @@ void main() {
 
         final chapters = find.byKey(const ValueKey('manga-details-chapters'));
         final setCover = find.byKey(const ValueKey('manga-set-cover'));
-        expect(chapters, findsOneWidget);
-        expect(setCover, findsOneWidget);
+        final metadata = find.byKey(const ValueKey('manga-metadata-action'));
+        final remove = find.byKey(const ValueKey('manga-details-remove'));
+        for (final tile in [chapters, setCover, metadata, remove]) {
+          expect(tile, findsOneWidget);
+          expect(tester.widget<OutlinedButton>(tile), isNotNull);
+        }
+        final tileSize = tester.getSize(chapters);
+        expect(tileSize.height, greaterThanOrEqualTo(64));
+        for (final tile in [setCover, metadata, remove]) {
+          final size = tester.getSize(tile);
+          expect(size.width, closeTo(tileSize.width, 0.01));
+          expect(size.height, closeTo(tileSize.height, 0.01));
+        }
         expect(
-          tester.getSize(chapters).width,
-          closeTo(tester.getSize(setCover).width, 0.01),
+          tester
+              .getSize(find.byKey(const ValueKey('manga-details-read')))
+              .width,
+          closeTo(tileSize.width * 2 + 8, 0.5),
         );
-        expect(tester.getSize(chapters).height, greaterThanOrEqualTo(48));
-        expect(tester.getSize(setCover).height, greaterThanOrEqualTo(48));
+        expect(
+          tester
+              .widget<OutlinedButton>(remove)
+              .style
+              ?.foregroundColor
+              ?.resolve(const <WidgetState>{}),
+          AppSurfaces.danger,
+        );
+        expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
         expect(
           find.byKey(const ValueKey('manga-metadata-empty')),
@@ -182,39 +202,40 @@ void main() {
         );
         expect(find.text('Description'), findsNothing);
 
-        final fetch = find.byKey(const ValueKey('manga-metadata-fetch'));
-        final search = find.byKey(const ValueKey('manga-metadata-search'));
-        expect(fetch, findsOneWidget);
-        expect(search, findsOneWidget);
-        expect(find.text('Fetch automatically'), findsOneWidget);
-        expect(find.text('Search manually'), findsOneWidget);
-        expect(
-          find.descendant(of: fetch, matching: find.byIcon(AppIcons.rescan)),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: search, matching: find.byIcon(AppIcons.search)),
-          findsOneWidget,
-        );
-        expect(
-          tester.getSize(fetch).width,
-          closeTo(tester.getSize(search).width, 0.01),
-        );
-        expect(tester.getSize(fetch).height, greaterThanOrEqualTo(48));
-
         await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('manga-details-remove')),
+          metadata,
           160,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        final remove = find.byKey(const ValueKey('manga-details-remove'));
-        expect(remove, findsOneWidget);
-        final removeButton = tester.widget<TextButton>(remove);
+        await tester.tap(metadata);
+        await tester.pumpAndSettle();
         expect(
-          removeButton.style?.foregroundColor?.resolve(const <WidgetState>{}),
-          AppSurfaces.danger,
+          find.byKey(const ValueKey('manga-metadata-fetch')),
+          findsOneWidget,
         );
+        expect(
+          find.byKey(const ValueKey('manga-metadata-search')),
+          findsOneWidget,
+        );
+        expect(find.text('Fetch automatically'), findsOneWidget);
+        expect(find.text('Search manually'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('manga-metadata-fetch')),
+            matching: find.byIcon(AppIcons.rescan),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('manga-metadata-search')),
+            matching: find.byIcon(AppIcons.search),
+          ),
+          findsOneWidget,
+        );
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },
     );
@@ -255,7 +276,7 @@ void main() {
       expect(find.byType(Chip), findsNothing);
       expect(find.text('Alternative One'), findsOneWidget);
       expect(find.text('Action'), findsOneWidget);
-      expect(find.text('Metadata'), findsOneWidget);
+      expect(find.text('Metadata'), findsWidgets);
       expect(find.byKey(const ValueKey('manga-metadata-empty')), findsNothing);
       expect(
         tester

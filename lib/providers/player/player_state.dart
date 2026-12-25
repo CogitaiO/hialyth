@@ -1,4 +1,5 @@
 import 'package:media_kit/media_kit.dart';
+
 import '../../data/services/aniskip_service.dart';
 
 /// Immutable state for the currently loaded playback session.
@@ -142,6 +143,200 @@ class PlayerTracksState {
       currentSubtitle: currentSubtitle ?? this.currentSubtitle,
       externalSubsMap: externalSubsMap ?? this.externalSubsMap,
     );
+  }
+}
+
+/// Track type used by the player track selector.
+enum PlayerTrackKind { audio, subtitle }
+
+/// Stable language/title/release metadata exposed to the track selector UI.
+///
+/// Raw [title] and [language] stay independent; release metadata comes from
+/// sibling external-subtitle folders when it is available.
+class PlayerTrackMetadata {
+  const PlayerTrackMetadata({
+    required this.kind,
+    required this.id,
+    this.title,
+    this.language,
+    this.release,
+  });
+
+  final PlayerTrackKind kind;
+  final String id;
+  final String? title;
+  final String? language;
+  final String? release;
+
+  bool get isAuto => id == 'auto';
+  bool get isOff => id == 'no';
+
+  String? get languageLabel => PlayerTrackLanguage.label(language);
+
+  factory PlayerTrackMetadata.fromAudio(AudioTrack track) =>
+      PlayerTrackMetadata(
+        kind: PlayerTrackKind.audio,
+        id: track.id,
+        title: _clean(track.title),
+        language: _clean(track.language),
+      );
+
+  factory PlayerTrackMetadata.fromSubtitle(
+    SubtitleTrack track, {
+    Map<String, List<String>> externalSubsMap = const {},
+    required Map<String, int> fileCounters,
+  }) {
+    final rawTitle = _clean(track.title);
+    final base = rawTitle == null ? null : _baseName(rawTitle);
+    String? release;
+    if (base != null && _isSubtitleFile(base)) {
+      final studios = externalSubsMap[base] ?? externalSubsMap[rawTitle!];
+      if (studios != null && studios.isNotEmpty) {
+        final count = fileCounters[base] ?? 0;
+        final index = count < studios.length ? count : studios.length - 1;
+        release = _clean(studios[index]);
+        fileCounters[base] = count + 1;
+      }
+    }
+    return PlayerTrackMetadata(
+      kind: PlayerTrackKind.subtitle,
+      id: track.id,
+      title: rawTitle,
+      language: _clean(track.language),
+      release: release,
+    );
+  }
+
+  static List<PlayerTrackMetadata> resolveAudio(List<AudioTrack> tracks) => [
+    for (final track in tracks) PlayerTrackMetadata.fromAudio(track),
+  ];
+
+  static List<PlayerTrackMetadata> resolveSubtitles(
+    List<SubtitleTrack> tracks, {
+    Map<String, List<String>> externalSubsMap = const {},
+  }) {
+    final fileCounters = <String, int>{};
+    return [
+      for (final track in tracks)
+        PlayerTrackMetadata.fromSubtitle(
+          track,
+          externalSubsMap: externalSubsMap,
+          fileCounters: fileCounters,
+        ),
+    ];
+  }
+
+  static String? _clean(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  static String _baseName(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final slash = normalized.lastIndexOf('/');
+    return slash < 0 ? normalized : normalized.substring(slash + 1);
+  }
+
+  static bool _isSubtitleFile(String name) =>
+      RegExp(r'\.(ass|ssa|srt|vtt|sub)$', caseSensitive: false).hasMatch(name);
+}
+
+/// Maps media_kit ISO language codes to readable language names.
+abstract final class PlayerTrackLanguage {
+  static const Map<String, String> _names = {
+    'ar': 'Arabic',
+    'ara': 'Arabic',
+    'bn': 'Bengali',
+    'ben': 'Bengali',
+    'cs': 'Czech',
+    'ces': 'Czech',
+    'cze': 'Czech',
+    'da': 'Danish',
+    'dan': 'Danish',
+    'de': 'German',
+    'deu': 'German',
+    'ger': 'German',
+    'el': 'Greek',
+    'ell': 'Greek',
+    'gre': 'Greek',
+    'en': 'English',
+    'eng': 'English',
+    'es': 'Spanish',
+    'spa': 'Spanish',
+    'fi': 'Finnish',
+    'fin': 'Finnish',
+    'fr': 'French',
+    'fra': 'French',
+    'fre': 'French',
+    'he': 'Hebrew',
+    'heb': 'Hebrew',
+    'hi': 'Hindi',
+    'hin': 'Hindi',
+    'hu': 'Hungarian',
+    'hun': 'Hungarian',
+    'id': 'Indonesian',
+    'ind': 'Indonesian',
+    'it': 'Italian',
+    'ita': 'Italian',
+    'ja': 'Japanese',
+    'jpn': 'Japanese',
+    'jp': 'Japanese',
+    'ko': 'Korean',
+    'kor': 'Korean',
+    'kr': 'Korean',
+    'nl': 'Dutch',
+    'nld': 'Dutch',
+    'dut': 'Dutch',
+    'no': 'Norwegian',
+    'nor': 'Norwegian',
+    'nb': 'Norwegian',
+    'nob': 'Norwegian',
+    'pl': 'Polish',
+    'pol': 'Polish',
+    'pt': 'Portuguese',
+    'por': 'Portuguese',
+    'ro': 'Romanian',
+    'ron': 'Romanian',
+    'rum': 'Romanian',
+    'ru': 'Russian',
+    'rus': 'Russian',
+    'sv': 'Swedish',
+    'swe': 'Swedish',
+    'th': 'Thai',
+    'tha': 'Thai',
+    'tr': 'Turkish',
+    'tur': 'Turkish',
+    'uk': 'Ukrainian',
+    'ukr': 'Ukrainian',
+    'vi': 'Vietnamese',
+    'vie': 'Vietnamese',
+    'zh': 'Chinese',
+    'zho': 'Chinese',
+    'chi': 'Chinese',
+    'cn': 'Chinese',
+  };
+
+  static const Set<String> _ignored = {
+    'und',
+    'unk',
+    'unknown',
+    'mul',
+    'mis',
+    'zxx',
+  };
+
+  static String? label(String? code) {
+    final raw = code?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final normalized = raw.toLowerCase().replaceAll('_', '-');
+    final token = normalized.split('-').first;
+    if (_ignored.contains(normalized) || _ignored.contains(token)) {
+      return null;
+    }
+    final mapped = _names[token] ?? _names[normalized];
+    if (mapped != null) return mapped;
+    if (raw.length <= 3) return raw.toUpperCase();
+    return raw;
   }
 }
 

@@ -332,7 +332,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get playerNoNotes => 'There are no notes for this series';
+  String get playerNoNotes => 'No notes for this episode yet';
 
   @override
   String get playerNoTracks => 'No tracks available';
@@ -342,6 +342,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerTrackOff => 'Off';
+
+  @override
+  String playerTrackFallback(int number) {
+    return 'Track $number';
+  }
+
+  @override
+  String get playerNotesScopeHint =>
+      'Notes are saved at the current moment of this episode.';
+
+  @override
+  String playerNotesAtTime(String time) {
+    return 'Note at $time';
+  }
+
+  @override
+  String get playerSaveNote => 'Save note';
+
+  @override
+  String get playerDeleteNote => 'Delete note';
 
   @override
   String get playerBack => 'Back';
@@ -1206,6 +1226,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaRemoveFromLibrary => 'Remove from library';
 
   @override
+  String get mangaDetailsRemoveShort => 'Remove';
+
+  @override
   String mangaRemoveTitleConfirmTitle(String title) {
     return 'Remove \"$title\" from library?';
   }
@@ -1303,7 +1326,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaMetadataFetch => 'Fetch automatically';
 
   @override
+  String get mangaMetadataFetchHint => 'Find and apply the best match';
+
+  @override
   String get mangaMetadataSearch => 'Search manually';
+
+  @override
+  String get mangaMetadataSearchOptionHint =>
+      'Pick a match from Shikimori results';
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';
