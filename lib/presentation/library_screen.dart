@@ -6,7 +6,7 @@ import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
-import 'library/phone_library_header.dart';
+import 'library/library_toolbar.dart';
 import 'library/scan_status_banner.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +14,7 @@ import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 
 import '../../providers/library_provider.dart';
+import '../../providers/manga_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../core/localization/l10n.dart';
@@ -27,9 +28,6 @@ import '../theme/app_motion.dart';
 import '../theme/app_surfaces.dart';
 import '../widgets/animated_state_icon.dart';
 
-Future<void> _addLibraryFolder(BuildContext context, WidgetRef ref) =>
-    addLibraryFolder(context, ref);
-
 class LibraryScreen extends ConsumerWidget {
   const LibraryScreen({super.key, this.showcaseMode = false});
   final bool showcaseMode;
@@ -37,16 +35,7 @@ class LibraryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void revealSearch() {
-      final editing = ref.read(librarySearchEditingProvider);
-      final fieldContext = editing.focusNode.context;
-      if (fieldContext != null) {
-        final scrollable = Scrollable.maybeOf(fieldContext);
-        if (scrollable != null && scrollable.position.pixels != 0) {
-          scrollable.position.jumpTo(0);
-        }
-      }
-      editing.focusNode.canRequestFocus = true;
-      editing.focusNode.requestFocus();
+      openLibrarySearch(context, ref);
     }
 
     return CallbackShortcuts(
@@ -61,55 +50,134 @@ class LibraryScreen extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < AppBreakpoints.compact;
-            final phone = constraints.maxWidth < 600;
-            return LibraryDrawerHost(
-              drawer: compact ? const LibraryDrawer() : null,
-              onDrawerChanged: (open) =>
-                  ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
-              // Keep the stock Back strip free, but make the pull-out target
-              // comfortable instead of a 20 px guessing game.
-              // A left-half pull opens the menu, not just a thin edge strip.
-              edgeDragWidth: compact ? constraints.maxWidth * .5 : null,
-              scrimColor: Colors.black.withValues(alpha: .62),
-              child: Scaffold(
-                body: SafeArea(
-                  child: Column(
-                    children: [
-                      CustomTitleBar(
-                        appName: showcaseMode ? 'Hialyth Showcase' : null,
-                      ),
-                      Expanded(
-                        child: Row(
-                          children: [
-                            if (!compact)
-                              LibraryNavigation(
-                                expanded: constraints.maxWidth >= 1200,
-                              ),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  if (!phone)
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxHeight: constraints.maxHeight * .6,
-                                      ),
-                                      child: SingleChildScrollView(
-                                        child: _TopBar(
-                                          showcaseMode: showcaseMode,
+            final searchOpen = ref.watch(librarySearchOpenProvider);
+            final drawerOpen = ref.watch(libraryDrawerOpenProvider);
+            final mode = ref.watch(mediaLibraryModeProvider);
+            final searchBackActive =
+                mode == MediaLibraryMode.anime && searchOpen && !drawerOpen;
+            final view = ref.watch(libraryViewProvider);
+
+            Widget content = Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    CustomTitleBar(
+                      appName: showcaseMode ? 'Hialyth Showcase' : null,
+                    ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (!compact)
+                            LibraryNavigation(
+                              expanded: constraints.maxWidth >= 1200,
+                              showcaseMode: showcaseMode,
+                            ),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                LibraryToolbar(
+                                  showMenu: compact,
+                                  actions: [
+                                    SizedBox(
+                                      width: 48,
+                                      height: 48,
+                                      child: PopupMenuButton<LibrarySort>(
+                                        tooltip: context.l10n.librarySort,
+                                        initialValue: view.sort,
+                                        padding: EdgeInsets.zero,
+                                        onSelected: ref
+                                            .read(libraryViewProvider.notifier)
+                                            .sortBy,
+                                        itemBuilder: (_) => [
+                                          for (final sort in LibrarySort.values)
+                                            PopupMenuItem(
+                                              value: sort,
+                                              child: Text(switch (sort) {
+                                                LibrarySort.title =>
+                                                  context.l10n.librarySortTitle,
+                                                LibrarySort.dateAdded =>
+                                                  context.l10n.librarySortAdded,
+                                                LibrarySort.lastWatched =>
+                                                  context
+                                                      .l10n
+                                                      .librarySortWatched,
+                                                LibrarySort.progress =>
+                                                  context
+                                                      .l10n
+                                                      .librarySortProgress,
+                                              }),
+                                            ),
+                                        ],
+                                        icon: const Icon(
+                                          AppIcons.sort,
+                                          size: 22,
                                         ),
                                       ),
                                     ),
-                                  Expanded(child: _ContentGrid()),
-                                ],
-                              ),
+                                    LibraryToolbarAction(
+                                      key: const ValueKey(
+                                        'library-view-toggle',
+                                      ),
+                                      tooltip: view.list
+                                          ? context.l10n.libraryGrid
+                                          : context.l10n.libraryList,
+                                      icon: AnimatedStateIcon(
+                                        view.list
+                                            ? AppIcons.all
+                                            : AppIcons.list,
+                                      ),
+                                      onTap: () => ref
+                                          .read(libraryViewProvider.notifier)
+                                          .showList(!view.list),
+                                    ),
+                                    const LibrarySearchButton(),
+                                  ],
+                                ),
+                                AnimatedSize(
+                                  duration: AppMotion.resolveDuration(
+                                    context,
+                                    const Duration(milliseconds: 280),
+                                  ),
+                                  curve: AppMotion.enter,
+                                  alignment: Alignment.topCenter,
+                                  child: searchOpen
+                                      ? const LibrarySearchField()
+                                      : const SizedBox(
+                                          width: double.infinity,
+                                          height: 0,
+                                        ),
+                                ),
+                                const Expanded(child: _ContentGrid()),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
+            );
+
+            content = PopScope(
+              canPop: !searchBackActive,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && searchBackActive) closeLibrarySearch(ref);
+              },
+              child: content,
+            );
+
+            final hasHost = LibraryDrawerHost.maybeOf(context) != null;
+            if (hasHost) return content;
+            return LibraryDrawerHost(
+              drawer: compact
+                  ? LibraryDrawer(showcaseMode: showcaseMode)
+                  : null,
+              edgeDragWidth: compact ? constraints.maxWidth * .5 : null,
+              scrimColor: Colors.black.withValues(alpha: .62),
+              onDrawerChanged: (open) =>
+                  ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
+              child: content,
             );
           },
         ),
@@ -122,11 +190,13 @@ class LibraryNavigation extends ConsumerWidget {
   final bool expanded;
   final VoidCallback? onLibrarySelected;
   final VoidCallback? onSettingsSelected;
+  final bool showcaseMode;
   const LibraryNavigation({
     super.key,
     required this.expanded,
     this.onLibrarySelected,
     this.onSettingsSelected,
+    this.showcaseMode = false,
   });
 
   void _openLibrary(BuildContext context) {
@@ -295,428 +365,120 @@ class LibraryNavigation extends ConsumerWidget {
               const Divider(indent: 16, endIndent: 16),
               Padding(
                 padding: const EdgeInsets.all(12),
-                child: Tooltip(
-                  message: context.l10n.settingsTitle,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                    leading: const Icon(AppIcons.settings, size: 24),
-                    title: expanded ? Text(context.l10n.settingsTitle) : null,
-                    onTap:
-                        onSettingsSelected ??
-                        () {
-                          LibraryDrawerHost.close(context);
-                          Navigator.push(
-                            context,
-                            AppMotion.pageRoute(
-                              context,
-                              builder: (_) => const SettingsScreen(),
+                child: Column(
+                  children: [
+                    Builder(
+                      builder: (context) {
+                        final running = ref.watch(scanProvider).running;
+                        final folders = ref.watch(savedFoldersProvider);
+                        return Column(
+                          children: [
+                            Tooltip(
+                              message: expanded
+                                  ? ''
+                                  : context.l10n.libraryAddFolder,
+                              child: ListTile(
+                                key: const ValueKey('sidebar-add-folder'),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                leading: const Icon(
+                                  AppIcons.addFolder,
+                                  size: 24,
+                                ),
+                                title: expanded
+                                    ? Text(context.l10n.libraryAddFolder)
+                                    : null,
+                                onTap: running
+                                    ? null
+                                    : () => addLibraryFolder(context, ref),
+                              ),
                             ),
-                          );
-                        },
-                  ),
+                            Tooltip(
+                              message: expanded
+                                  ? ''
+                                  : context.l10n.settingsRescanLibrary,
+                              child: ListTile(
+                                key: const ValueKey('sidebar-rescan'),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                leading: const Icon(AppIcons.rescan, size: 24),
+                                title: expanded
+                                    ? Text(context.l10n.settingsRescanLibrary)
+                                    : null,
+                                onTap: running || folders.isEmpty
+                                    ? null
+                                    : () => ref
+                                          .read(scanProvider.notifier)
+                                          .scan(folders),
+                              ),
+                            ),
+                            if (showcaseMode)
+                              Tooltip(
+                                message: expanded
+                                    ? ''
+                                    : 'Showcase developer console',
+                                child: ListTile(
+                                  key: const ValueKey(
+                                    'sidebar-showcase-console',
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  leading: const Icon(
+                                    AppIcons.fileFormat,
+                                    size: 24,
+                                  ),
+                                  title: expanded
+                                      ? const Text('Showcase developer console')
+                                      : null,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    AppMotion.pageRoute(
+                                      context,
+                                      builder: (_) =>
+                                          const ShowcaseConsoleScreen(),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    Tooltip(
+                      message: expanded ? '' : context.l10n.settingsTitle,
+                      child: ListTile(
+                        key: const ValueKey('sidebar-settings'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                        ),
+                        leading: const Icon(AppIcons.settings, size: 24),
+                        title: expanded
+                            ? Text(context.l10n.settingsTitle)
+                            : null,
+                        onTap:
+                            onSettingsSelected ??
+                            () {
+                              LibraryDrawerHost.close(context);
+                              Navigator.push(
+                                context,
+                                AppMotion.pageRoute(
+                                  context,
+                                  builder: (_) => const SettingsScreen(),
+                                ),
+                              );
+                            },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-}
-
-class _TopBar extends ConsumerStatefulWidget {
-  const _TopBar({required this.showcaseMode});
-  final bool showcaseMode;
-  @override
-  ConsumerState<_TopBar> createState() => _TopBarState();
-}
-
-class _TopBarState extends ConsumerState<_TopBar> {
-  Widget _buildSearch({bool phone = false}) {
-    final editing = ref.watch(librarySearchEditingProvider);
-    final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return TextField(
-      controller: editing.controller,
-      focusNode: editing.focusNode,
-      onChanged: editing.onChanged,
-      style: phone ? Theme.of(context).textTheme.bodyLarge : null,
-      decoration: InputDecoration(
-        hintText: context.l10n.librarySearchHint,
-        prefixIcon: Icon(
-          AppIcons.search,
-          size: phone ? 21 : null,
-          color: tokens.textMuted,
-        ),
-        filled: true,
-        fillColor: tokens.container,
-        contentPadding: phone ? const EdgeInsets.symmetric(vertical: 14) : null,
-        enabledBorder: phone
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                borderSide: BorderSide.none,
-              )
-            : null,
-        focusedBorder: phone
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                borderSide: BorderSide(
-                  color: scheme.primary.withValues(alpha: .7),
-                  width: 1.5,
-                ),
-              )
-            : null,
-        suffixIcon: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: editing.controller,
-          builder: (context, value, _) => value.text.isEmpty
-              ? const SizedBox.shrink()
-              : IconButton(
-                  tooltip: context.l10n.libraryClearSearch,
-                  icon: const Icon(AppIcons.close),
-                  onPressed: editing.clear,
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _refresh(BuildContext context, List<String> folders) => IconButton(
-    key: const ValueKey('library-refresh'),
-    tooltip: context.l10n.settingsRescanLibrary,
-    icon: const Icon(AppIcons.rescan),
-    onPressed: folders.isEmpty || ref.watch(scanProvider).running
-        ? null
-        : () => ref.read(scanProvider.notifier).scan(folders),
-  );
-
-  String _getTitle(BuildContext context, int index) {
-    switch (index) {
-      case 1:
-        return context.l10n.libraryWatching;
-      case 2:
-        return context.l10n.libraryPlanned;
-      case 3:
-        return context.l10n.libraryCompleted;
-      case 4:
-        return context.l10n.libraryDropped;
-      case 5:
-        return context.l10n.libraryCollections;
-      default:
-        return context.l10n.libraryTitle;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final index = ref.watch(selectedSidebarIndexProvider);
-    final allCollections = ref.watch(allCollectionsProvider);
-    final selectedCollections = ref.watch(selectedCollectionProvider);
-    final tokens = context.appTheme;
-    final phone = MediaQuery.sizeOf(context).width < 600;
-    final folders = ref.watch(savedFoldersProvider);
-
-    // In a short landscape viewport a stacked header consumes the entire
-    // library. Keep the primary actions on one line and let the cards breathe.
-    if (MediaQuery.sizeOf(context).height < 500 &&
-        MediaQuery.sizeOf(context).width >= 600) {
-      final view = ref.watch(libraryViewProvider);
-      return Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                if (MediaQuery.sizeOf(context).width < AppBreakpoints.compact)
-                  IconButton(
-                    tooltip: context.l10n.libraryNavigation,
-                    icon: const Icon(AppIcons.all),
-                    onPressed: () => LibraryDrawerHost.open(context),
-                  ),
-                Expanded(child: _buildSearch()),
-                const SizedBox(width: AppSpacing.sm),
-                IconButton.filled(
-                  tooltip: context.l10n.libraryAddFolder,
-                  onPressed: ref.watch(scanProvider).running
-                      ? null
-                      : () => _addLibraryFolder(context, ref),
-                  icon: const Icon(AppIcons.addFolder),
-                ),
-                _refresh(context, folders),
-                PopupMenuButton<LibrarySort>(
-                  tooltip: context.l10n.librarySort,
-                  initialValue: view.sort,
-                  onSelected: ref.read(libraryViewProvider.notifier).sortBy,
-                  itemBuilder: (_) => [
-                    for (final sort in LibrarySort.values)
-                      PopupMenuItem(
-                        value: sort,
-                        child: Text(switch (sort) {
-                          LibrarySort.title => context.l10n.librarySortTitle,
-                          LibrarySort.dateAdded =>
-                            context.l10n.librarySortAdded,
-                          LibrarySort.lastWatched =>
-                            context.l10n.librarySortWatched,
-                          LibrarySort.progress =>
-                            context.l10n.librarySortProgress,
-                        }),
-                      ),
-                  ],
-                  icon: const Icon(AppIcons.sort),
-                ),
-                IconButton(
-                  tooltip: view.list
-                      ? context.l10n.libraryGrid
-                      : context.l10n.libraryList,
-                  icon: AnimatedStateIcon(
-                    view.list ? AppIcons.all : AppIcons.list,
-                  ),
-                  onPressed: () => ref
-                      .read(libraryViewProvider.notifier)
-                      .showList(!view.list),
-                ),
-                if (index == 5)
-                  PopupMenuButton<String>(
-                    tooltip:
-                        selectedCollections ?? context.l10n.libraryCollections,
-                    initialValue: selectedCollections,
-                    onSelected: (value) => ref
-                        .read(selectedCollectionProvider.notifier)
-                        .select(value),
-                    itemBuilder: (_) => [
-                      for (final name in allCollections)
-                        PopupMenuItem(value: name, child: Text(name)),
-                    ],
-                    icon: const Icon(AppIcons.collections),
-                  ),
-              ],
-            ),
-            const ScanStatusBanner(margin: EdgeInsets.only(top: AppSpacing.xs)),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(24, phone ? 8 : 16, 24, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (MediaQuery.sizeOf(context).width < 900)
-                    IconButton(
-                      tooltip: context.l10n.libraryNavigation,
-                      icon: const Icon(AppIcons.all),
-                      onPressed: () => LibraryDrawerHost.open(context),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _getTitle(context, index),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: phone
-                              ? Theme.of(context).textTheme.headlineLarge
-                              : Theme.of(context).textTheme.displayMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.l10n.libraryTitleCount(
-                            ref.watch(filteredAnimeProvider).length,
-                          ),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.showcaseMode)
-                    IconButton(
-                      tooltip: 'Showcase developer console',
-                      icon: const Icon(AppIcons.fileFormat),
-                      onPressed: () => Navigator.push(
-                        context,
-                        AppMotion.pageRoute(
-                          context,
-                          builder: (_) => const ShowcaseConsoleScreen(),
-                        ),
-                      ),
-                    ),
-                  if (phone) _refresh(context, folders),
-                  if (phone)
-                    IconButton(
-                      tooltip: context.l10n.libraryAddFolder,
-                      style: IconButton.styleFrom(
-                        backgroundColor: tokens.container,
-                        foregroundColor: tokens.textPrimary,
-                      ),
-                      onPressed: ref.watch(scanProvider).running
-                          ? null
-                          : () => _addLibraryFolder(context, ref),
-                      icon: const Icon(AppIcons.addFolder),
-                    )
-                  else
-                    FilledButton.icon(
-                      onPressed: ref.watch(scanProvider).running
-                          ? null
-                          : () => _addLibraryFolder(context, ref),
-                      icon: const Icon(AppIcons.addFolder, size: 20),
-                      label: Text(context.l10n.libraryAddFolder),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (!phone) ...[_buildSearch(), const SizedBox(height: 12)],
-              Row(
-                children: [
-                  Expanded(
-                    child: phone
-                        ? _buildSearch()
-                        : Text(
-                            context.l10n.libraryBrowse,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                  ),
-                  if (phone) const SizedBox(width: AppSpacing.xxs),
-                  if (!phone) _refresh(context, folders),
-                  PopupMenuButton<LibrarySort>(
-                    tooltip: context.l10n.librarySort,
-                    initialValue: ref.watch(libraryViewProvider).sort,
-                    onSelected: ref.read(libraryViewProvider.notifier).sortBy,
-                    itemBuilder: (_) => [
-                      for (final sort in LibrarySort.values)
-                        PopupMenuItem(
-                          value: sort,
-                          child: Text(switch (sort) {
-                            LibrarySort.title => context.l10n.librarySortTitle,
-                            LibrarySort.dateAdded =>
-                              context.l10n.librarySortAdded,
-                            LibrarySort.lastWatched =>
-                              context.l10n.librarySortWatched,
-                            LibrarySort.progress =>
-                              context.l10n.librarySortProgress,
-                          }),
-                        ),
-                    ],
-                    icon: const Icon(AppIcons.sort),
-                  ),
-                  if (phone)
-                    IconButton(
-                      tooltip: ref.watch(libraryViewProvider).list
-                          ? context.l10n.libraryGrid
-                          : context.l10n.libraryList,
-                      icon: AnimatedStateIcon(
-                        ref.watch(libraryViewProvider).list
-                            ? AppIcons.all
-                            : AppIcons.list,
-                      ),
-                      onPressed: () => ref
-                          .read(libraryViewProvider.notifier)
-                          .showList(!ref.read(libraryViewProvider).list),
-                    )
-                  else ...[
-                    IconButton(
-                      isSelected: !ref.watch(libraryViewProvider).list,
-                      tooltip: context.l10n.libraryGrid,
-                      icon: const Icon(AppIcons.all),
-                      onPressed: () => ref
-                          .read(libraryViewProvider.notifier)
-                          .showList(false),
-                    ),
-                    IconButton(
-                      isSelected: ref.watch(libraryViewProvider).list,
-                      tooltip: context.l10n.libraryList,
-                      icon: const Icon(AppIcons.list),
-                      onPressed: () =>
-                          ref.read(libraryViewProvider.notifier).showList(true),
-                    ),
-                  ],
-                ],
-              ),
-              const ScanStatusBanner(margin: EdgeInsets.only(top: 12)),
-            ],
-          ),
-        ),
-        AnimatedSwitcher(
-          duration: AppMotion.resolveDuration(
-            context,
-            const Duration(milliseconds: 300),
-          ),
-          child: index == 5 && MediaQuery.sizeOf(context).width < 1200
-              ? Container(
-                  height: AppSpacing.s50,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  child: allCollections.isEmpty
-                      ? Align(
-                          alignment: AlignmentGeometry.centerLeft,
-                          child: Text(
-                            context.l10n.libraryNoCollections,
-                            style: TextStyle(color: tokens.textMuted),
-                          ),
-                        )
-                      : ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: allCollections.length,
-                          itemBuilder: (context, i) {
-                            final collectionName = allCollections[i];
-                            final isSelected =
-                                selectedCollections == collectionName;
-                            return Padding(
-                              padding: const EdgeInsets.only(
-                                right: AppSpacing.xs,
-                              ),
-                              child: ChoiceChip(
-                                label: Text(collectionName),
-                                selected: isSelected,
-                                selectedColor: AppSurfaces.controlSurface(
-                                  Theme.of(context).colorScheme.primary,
-                                  tokens.cardSurface,
-                                ),
-                                backgroundColor: tokens.surfaceSubtle,
-                                labelStyle: TextStyle(
-                                  color: isSelected
-                                      ? AppSurfaces.accentInk(
-                                          Theme.of(context).colorScheme.primary,
-                                        )
-                                      : tokens.textSecondary,
-                                ),
-                                side: BorderSide(
-                                  color: isSelected
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Colors.transparent,
-                                ),
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    ref
-                                        .read(
-                                          selectedCollectionProvider.notifier,
-                                        )
-                                        .select(collectionName);
-                                  } else {
-                                    ref
-                                        .read(
-                                          selectedCollectionProvider.notifier,
-                                        )
-                                        .select(null);
-                                  }
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
     );
   }
 }
@@ -730,29 +492,18 @@ class _ContentGrid extends ConsumerStatefulWidget {
 
 class _ContentGridState extends ConsumerState<_ContentGrid> {
   final _scrollController = ScrollController();
-  final _headerProgress = ValueNotifier<double>(0);
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_syncHeaderProgress);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _checkAndShowVpnWarning();
     });
   }
 
-  void _syncHeaderProgress() {
-    final range = kPhoneLibraryHeaderExpanded - kPhoneLibraryHeaderCollapsed;
-    final next = (_scrollController.offset / range).clamp(0.0, 1.0);
-    if ((_headerProgress.value - next).abs() > .002) {
-      _headerProgress.value = next;
-    }
-  }
-
   @override
   void dispose() {
     _scrollController.dispose();
-    _headerProgress.dispose();
     super.dispose();
   }
 
@@ -819,13 +570,13 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
 
   @override
   Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < 600;
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < AppBreakpoints.compact;
     final scanOutcome = ref.watch(
       scanProvider.select((state) => state.outcome),
     );
     final drawerOpen = ref.watch(libraryDrawerOpenProvider);
-    final showScanBanner =
-        phone && !drawerOpen && scanOutcome != ScanOutcome.idle;
+    final showScanBanner = !drawerOpen && scanOutcome != ScanOutcome.idle;
     final libraryAsync = ref.watch(libraryProvider);
     return libraryAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -838,16 +589,6 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
       data: (allAnimes) {
         final filteredList = ref.watch(filteredAnimeProvider);
         final slivers = <Widget>[
-          if (phone)
-            SliverPersistentHeader(
-              pinned: true,
-              delegate: PhoneLibraryHeaderDelegate(
-                child: PhoneLibraryHeader(
-                  key: const ValueKey('phone-library-header'),
-                  progress: _headerProgress,
-                ),
-              ),
-            ),
           if (showScanBanner)
             SliverPersistentHeader(
               pinned: true,
@@ -865,70 +606,52 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           final noFiles =
               emptyLibrary && ref.watch(savedFoldersProvider).isNotEmpty;
           final activeQuery = ref.watch(searchQueryProvider).trim();
+          final message = emptyLibrary
+              ? (noFiles
+                    ? context.l10n.libraryNoFilesTitle
+                    : context.l10n.libraryEmptyTitle)
+              : (activeQuery.isNotEmpty
+                    ? context.l10n.libraryNoResultsTitle(activeQuery)
+                    : context.l10n.libraryNothingFound);
           slivers.add(
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 40),
-                child: Center(
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            emptyLibrary
-                                ? AppIcons.videoLibrary
-                                : AppIcons.search,
-                            size: 48,
-                            color: context.appTheme.textMuted,
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          message,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        if (emptyLibrary)
+                          FilledButton.icon(
+                            onPressed: ref.watch(scanProvider).running
+                                ? null
+                                : () => addLibraryFolder(context, ref),
+                            icon: const Icon(AppIcons.addFolder),
+                            label: Text(context.l10n.libraryAddFolder),
+                          )
+                        else
+                          OutlinedButton(
+                            onPressed: () {
+                              ref.read(librarySearchEditingProvider).clear();
+                              ref
+                                  .read(selectedSidebarIndexProvider.notifier)
+                                  .select(0);
+                              ref
+                                  .read(selectedCollectionProvider.notifier)
+                                  .select(null);
+                            },
+                            child: Text(context.l10n.libraryResetFilters),
                           ),
-                          const SizedBox(height: 24),
-                          Text(
-                            emptyLibrary
-                                ? (noFiles
-                                      ? context.l10n.libraryNoFilesTitle
-                                      : context.l10n.libraryEmptyTitle)
-                                : context.l10n.libraryNothingFound,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            emptyLibrary
-                                ? (noFiles
-                                      ? context.l10n.libraryNoFilesBody
-                                      : context.l10n.libraryEmptyBody)
-                                : activeQuery.isNotEmpty
-                                ? '${context.l10n.libraryNoResultsTitle(activeQuery)}\n${context.l10n.libraryNoResultsBody}'
-                                : context.l10n.libraryNoResultsBody,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 24),
-                          if (emptyLibrary)
-                            FilledButton.icon(
-                              onPressed: ref.watch(scanProvider).running
-                                  ? null
-                                  : () => _addLibraryFolder(context, ref),
-                              icon: const Icon(AppIcons.addFolder),
-                              label: Text(context.l10n.libraryAddFolder),
-                            )
-                          else
-                            TextButton(
-                              onPressed: () {
-                                ref.read(librarySearchEditingProvider).clear();
-                                ref
-                                    .read(selectedSidebarIndexProvider.notifier)
-                                    .select(0);
-                                ref
-                                    .read(selectedCollectionProvider.notifier)
-                                    .select(null);
-                              },
-                              child: Text(context.l10n.libraryResetFilters),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -937,24 +660,59 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           );
         } else {
           final view = ref.watch(libraryViewProvider);
+          final selectedIndex = ref.watch(selectedSidebarIndexProvider);
+          final collections = ref.watch(allCollectionsProvider);
+          final selectedCollection = ref.watch(selectedCollectionProvider);
+          if (compact) {
+            slivers.add(
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 4),
+                  child: _LibraryFilterStrip(),
+                ),
+              ),
+            );
+          }
+          if (selectedIndex == 5 && collections.isNotEmpty && width < 1200) {
+            slivers.add(
+              SliverToBoxAdapter(
+                child: _CollectionChips(
+                  collections: collections,
+                  selected: selectedCollection,
+                ),
+              ),
+            );
+          }
+          final activeQuery = ref.watch(searchQueryProvider).trim();
+          if (!compact &&
+              activeQuery.isNotEmpty &&
+              !ref.watch(librarySearchOpenProvider)) {
+            slivers.add(
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _ActiveQueryChip(query: activeQuery),
+                  ),
+                ),
+              ),
+            );
+          }
           final canShowResume =
               AppFeatures.designV2 &&
-              ref.watch(selectedSidebarIndexProvider) == 0 &&
+              selectedIndex == 0 &&
               ref.watch(searchQueryProvider).isEmpty;
           final resumable = canShowResume
               ? ref.watch(continueWatchingProvider)
               : const <Anime>[];
           final showResume = canShowResume && resumable.isNotEmpty;
-          final sectionTitle = switch (ref.watch(
-            selectedSidebarIndexProvider,
-          )) {
+          final sectionTitle = switch (selectedIndex) {
             1 => context.l10n.libraryWatching,
             2 => context.l10n.libraryPlanned,
             3 => context.l10n.libraryCompleted,
             4 => context.l10n.libraryDropped,
-            5 =>
-              ref.watch(selectedCollectionProvider) ??
-                  context.l10n.libraryCollections,
+            5 => selectedCollection ?? context.l10n.libraryCollections,
             _ => context.l10n.libraryAllTitles,
           };
           if (showResume) {
@@ -966,15 +724,15 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               ),
             );
           }
-          if (!phone) {
+          if (!compact) {
             slivers.add(
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                    24,
-                    showResume ? 24 : 16,
-                    24,
-                    AppSpacing.sm,
+                    16,
+                    showResume ? 20 : 8,
+                    16,
+                    AppSpacing.xs,
                   ),
                   child: Row(
                     children: [
@@ -994,40 +752,59 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               ),
             );
           }
-          slivers.add(
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                phone ? 16 : 24,
-                phone ? 12 : 0,
-                phone ? 16 : 24,
-                24,
+          if (view.list) {
+            slivers.add(
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                sliver: SliverList.builder(
+                  itemCount: filteredList.length,
+                  itemBuilder: (context, index) =>
+                      AnimeListTile(anime: filteredList[index]),
+                ),
               ),
-              sliver: view.list
-                  ? SliverList.builder(
-                      itemCount: filteredList.length,
-                      itemBuilder: (context, index) =>
-                          AnimeListTile(anime: filteredList[index]),
-                    )
-                  : SliverGrid.builder(
-                      gridDelegate: phone
-                          ? const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              childAspectRatio: .58,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 16,
-                            )
-                          : const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 240,
-                              childAspectRatio: .56,
-                              crossAxisSpacing: 20,
-                              mainAxisSpacing: 20,
-                            ),
+            );
+          } else {
+            slivers.add(
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final cross = constraints.crossAxisExtent;
+                  final columns = cross >= 1100
+                      ? 5
+                      : cross >= 800
+                      ? 4
+                      : cross >= 540
+                      ? 3
+                      : 2;
+                  const inset = AppSpacing.md;
+                  const gap = AppSpacing.xs;
+                  final cardWidth =
+                      (cross - inset * 2 - gap * (columns - 1)) / columns;
+                  final coverHeight = cardWidth * 1.5;
+                  final extent =
+                      coverHeight + animeCardTextBlockHeight(context);
+                  return SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      inset,
+                      AppSpacing.sm,
+                      inset,
+                      AppSpacing.lg,
+                    ),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        crossAxisSpacing: gap,
+                        mainAxisSpacing: AppSpacing.md,
+                        mainAxisExtent: extent,
+                      ),
                       itemCount: filteredList.length,
                       itemBuilder: (context, index) =>
                           AnimeCard(anime: filteredList[index]),
                     ),
-            ),
-          );
+                  );
+                },
+              ),
+            );
+          }
         }
 
         return Align(
@@ -1042,6 +819,231 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           ),
         );
       },
+    );
+  }
+}
+
+class _LibraryFilterStrip extends ConsumerWidget {
+  const _LibraryFilterStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.appTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final selected = ref.watch(selectedSidebarIndexProvider);
+    final collections = ref.watch(allCollectionsProvider);
+    final titles = ref.watch(libraryProvider).value ?? <Anime>[];
+    final query = ref.watch(searchQueryProvider).trim();
+    final searchOpen = ref.watch(librarySearchOpenProvider);
+    final showQuery = query.isNotEmpty && !searchOpen;
+    final destinations = [
+      context.l10n.libraryAllTitles,
+      context.l10n.libraryWatching,
+      context.l10n.libraryPlanned,
+      context.l10n.libraryCompleted,
+      context.l10n.libraryDropped,
+      context.l10n.libraryCollections,
+    ];
+    final counts = [
+      titles.length,
+      for (final status in [
+        AnimeStatus.watching,
+        AnimeStatus.planned,
+        AnimeStatus.completed,
+        AnimeStatus.dropped,
+      ])
+        titles.where((title) => title.status == status).length,
+      collections.length,
+    ];
+    final offset = showQuery ? 1 : 0;
+    return SizedBox(
+      height: 52,
+      child: ListView.separated(
+        key: const ValueKey('library-filter-strip'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        itemCount: destinations.length + offset,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, itemIndex) {
+          if (showQuery && itemIndex == 0) {
+            return _ActiveQueryChip(query: query);
+          }
+          final index = itemIndex - offset;
+          final active = selected == index;
+          return Semantics(
+            key: ValueKey('library-filter-chip-$index'),
+            button: true,
+            selected: active,
+            child: Material(
+              color: active
+                  ? Color.alphaBlend(
+                      scheme.primary.withValues(alpha: .28),
+                      tokens.containerHigh,
+                    )
+                  : tokens.container,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  ref.read(selectedSidebarIndexProvider.notifier).select(index);
+                  if (index == 5 &&
+                      ref.read(selectedCollectionProvider) == null &&
+                      collections.isNotEmpty) {
+                    ref
+                        .read(selectedCollectionProvider.notifier)
+                        .select(collections.first);
+                  }
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (active) ...[
+                          Icon(AppIcons.check, size: 15, color: scheme.primary),
+                          const SizedBox(width: AppSpacing.s6),
+                        ],
+                        Text(
+                          destinations[index],
+                          style: Theme.of(context).textTheme.labelLarge!
+                              .copyWith(
+                                color: active
+                                    ? tokens.textPrimary
+                                    : tokens.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '${counts[index]}',
+                          style: Theme.of(context).textTheme.labelSmall!
+                              .copyWith(
+                                color: active
+                                    ? tokens.textSecondary
+                                    : tokens.textMuted,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ActiveQueryChip extends ConsumerWidget {
+  const _ActiveQueryChip({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.appTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      key: const ValueKey('library-active-search-chip'),
+      color: Color.alphaBlend(
+        scheme.primary.withValues(alpha: .18),
+        tokens.container,
+      ),
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openLibrarySearch(context, ref),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(width: AppSpacing.sm),
+              Icon(AppIcons.search, size: 16, color: scheme.primary),
+              const SizedBox(width: AppSpacing.s6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Text(
+                  query,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge!
+                      .copyWith(color: tokens.textPrimary),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              IconButton(
+                key: const ValueKey('library-active-search-clear'),
+                tooltip: context.l10n.libraryClearSearch,
+                icon: const Icon(AppIcons.close, size: 16),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => ref.read(librarySearchEditingProvider).clear(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CollectionChips extends ConsumerWidget {
+  const _CollectionChips({required this.collections, required this.selected});
+
+  final List<String> collections;
+  final String? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.appTheme;
+    return SizedBox(
+      height: 52,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        itemCount: collections.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, index) {
+          final name = collections[index];
+          final isSelected = selected == name;
+          return Center(
+            child: ChoiceChip(
+              label: Text(name),
+              selected: isSelected,
+              selectedColor: AppSurfaces.controlSurface(
+                Theme.of(context).colorScheme.primary,
+                tokens.cardSurface,
+              ),
+              backgroundColor: tokens.surfaceSubtle,
+              labelStyle: TextStyle(
+                color: isSelected
+                    ? AppSurfaces.accentInk(
+                        Theme.of(context).colorScheme.primary,
+                      )
+                    : tokens.textSecondary,
+              ),
+              side: BorderSide(
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.transparent,
+              ),
+              onSelected: (value) {
+                ref
+                    .read(selectedCollectionProvider.notifier)
+                    .select(value ? name : null);
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

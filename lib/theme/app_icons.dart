@@ -33,8 +33,10 @@ abstract final class AppIcons {
   static const movie = Iconsax.video_copy;
   static const appLogo = Iconsax.video_play;
   static const videoLibrary = Iconsax.video_square_copy;
+  static const videoLibrarySelected = Iconsax.video_square;
   static const playlist = Iconsax.music_playlist_copy;
   static const image = Iconsax.image_copy;
+  static const imageSelected = Iconsax.image;
   static const imageSearch = Iconsax.search_normal_copy;
   static const imageMissing = Iconsax.gallery_slash_copy;
   static const imageBroken = Iconsax.gallery_slash_copy;

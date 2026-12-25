@@ -74,6 +74,13 @@ Future<void> _pumpUntil(
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapMangaRescan(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('manga-folders')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+  await tester.pump();
+}
+
 Future<({ProviderContainer container, SharedPreferences prefs})> _mountManga(
   WidgetTester tester,
   MemoryMangaRepository repository,
@@ -155,8 +162,9 @@ void main() {
     expect(emptyAdd, findsOneWidget);
     expect(tester.getSize(emptyAdd).height, greaterThanOrEqualTo(48));
     for (final key in const [
-      'manga-add-folder',
-      'manga-rescan',
+      'library-menu-button',
+      'media-mode-anime',
+      'media-mode-manga',
       'manga-view-toggle',
       'manga-folders',
     ]) {
@@ -170,6 +178,13 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Add manga folder')), findsWidgets);
     } finally {
       semantics.dispose();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await tester.pumpAndSettle();
+    for (final key in const ['manga-add-folder', 'manga-rescan']) {
+      final size = tester.getSize(find.byKey(ValueKey(key)));
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
     }
   });
 
@@ -449,7 +464,7 @@ void main() {
     expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
 
     _write('${root.path}/Second/Ch 1/01.png');
-    await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+    await _tapMangaRescan(tester);
     await _pumpUntil(
       tester,
       () =>
@@ -1034,7 +1049,7 @@ void main() {
       await tester.runAsync(() async {
         archive.writeAsStringSync('definitely not a zip archive');
       });
-      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await _tapMangaRescan(tester);
       await _pumpUntil(
         tester,
         () => find.textContaining('Skipped archive').evaluate().isNotEmpty,
@@ -1101,7 +1116,7 @@ void main() {
       );
 
       await tester.runAsync(() => root.delete(recursive: true));
-      await tester.tap(find.byKey(const ValueKey('manga-rescan')));
+      await _tapMangaRescan(tester);
       await _pumpUntil(
         tester,
         () => find.textContaining('unavailable').evaluate().isNotEmpty,
