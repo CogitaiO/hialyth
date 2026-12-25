@@ -2,6 +2,13 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.3] - 2026-12-25
+
+- Mapped `docs/DESIGN.md` radii (card 14, chips 10, inputs 14, dialogs 24, bottom sheets 28) and a single subtle shadow token into the shared theme; PlayerTokens are unchanged.
+- Replaced the chapter music-note glyph with a book/chapters Iconsax glyph across the manga library, details, reader button, and manga indexing settings.
+- Added shared foundation components: 48 dp `AppBackButton` across reader, details, and settings; tonal + 3 dp side-bar `CurrentRowHighlight` for the current episode/chapter; and `ExpandableDescription` with a 48 dp Read more/Show less control.
+- Added `MetadataSanitizer` to strip `[[...]]`, paired/nested BBCode and link wrappers while preserving paragraphs, punctuation, Cyrillic, Japanese, and emoji; applied it in Shikimori and manga metadata imports and in details display, with UTF-8 decoding for Shikimori responses.
+
 ## [0.7.2-beta.2] - 2026-12-25
 
 - Added a shared media label formatter that safely decodes percent escapes and SAF paths, strips `content://` route prefixes, keeps full decoded paths in tooltips, and disambiguates duplicate file and folder names.
