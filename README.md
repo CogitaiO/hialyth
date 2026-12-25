@@ -67,6 +67,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 - Compact shared library toolbar with expandable search, fixed Anime/Manga switch, and scrollable quick filters.
 - Readable file, folder, and episode labels with full paths available in tooltips.
 - Shared 48 dp back controls, book-style chapter icons, tonal current-row markers, and sanitized descriptions.
+- Manga covers with distinct loading/error/monogram states, 2:3 spread cropping with Left/Center/Right focus, and list actions inside the card surface.
 - Left navigation drawer with a wide swipe zone; Android's system Back edge stays free.
 - Grid and list layouts, search, sorting, and reduced-motion support.
 

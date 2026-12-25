@@ -2,6 +2,13 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.2-beta.4] - 2026-12-25
+
+- Manga library covers now have explicit missing, loading, error, and ready states: monogram placeholders, static loading indicator, distinct error icon, cache/source metadata, and aspect-aware decode resolution.
+- Landscape manga spreads default to a left/front-half crop with a persisted Left/Center/Right selector in the Set Cover dialog; portrait covers stay centered.
+- Manga list rows moved chapter and menu actions inside the card surface; empty state reduced to short text and one button; cards use the shared card radius.
+- Chapter sheet rows use the book/chapters icon instead of the CPU chip, and Previous/Next chapter buttons are aligned as equal halves with 48 dp targets.
+
 ## [0.7.2-beta.3] - 2026-12-25
 
 - Mapped `docs/DESIGN.md` radii (card 14, chips 10, inputs 14, dialogs 24, bottom sheets 28) and a single subtle shadow token into the shared theme; PlayerTokens are unchanged.
