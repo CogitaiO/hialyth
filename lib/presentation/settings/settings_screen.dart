@@ -26,6 +26,7 @@ import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
+import '../../utils/media_label_formatter.dart';
 
 import 'package:talker_flutter/talker_flutter.dart';
 
@@ -723,6 +724,7 @@ class _LibrarySettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(savedFoldersProvider);
+    final folderLabels = MediaLabelFormatter.folderLabels(folders);
     final scan = ref.watch(scanProvider);
     final tokens = context.appTheme;
     return ListView(
@@ -742,23 +744,30 @@ class _LibrarySettings extends ConsumerWidget {
                     ),
                   ),
                 )
-              else
-                ...folders.map(
-                  (folder) => ListTile(
+              else ...[
+                for (var index = 0; index < folders.length; index++)
+                  ListTile(
                     leading: Icon(AppIcons.folder, color: tokens.textMuted),
-                    title: Text(
-                      folder,
-                      style: TextStyle(color: tokens.textPrimary),
+                    title: Tooltip(
+                      message: MediaLabelFormatter.detailedLocation(
+                        folders[index],
+                      ),
+                      child: Text(
+                        folderLabels[index],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: tokens.textPrimary),
+                      ),
                     ),
                     trailing: IconButton(
                       icon: Icon(AppIcons.close, color: tokens.textSubtle),
                       onPressed: () => ref
                           .read(savedFoldersProvider.notifier)
-                          .removeFolder(folder),
+                          .removeFolder(folders[index]),
                       tooltip: context.l10n.settingsRemoveFolder,
                     ),
                   ),
-                ),
+              ],
               Divider(color: tokens.borderSubtle, height: 1),
               InkWell(
                 onTap: scan.running

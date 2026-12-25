@@ -12,6 +12,7 @@ import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/player_tokens.dart';
+import '../../../utils/media_label_formatter.dart';
 import 'mobile_player_overlay.dart';
 import 'player_chrome_metrics.dart';
 import 'player_control_fade.dart';
@@ -59,7 +60,7 @@ class PlayerOverlay extends ConsumerWidget {
       }
     }
     final fileName = videoPath.isNotEmpty
-        ? videoPath.split(Platform.pathSeparator).last
+        ? MediaLabelFormatter.displayName(videoPath)
         : context.l10n.playerLoading;
     final info = PlayerMediaInfo.resolve(
       animeTitle: animeTitle,

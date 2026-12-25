@@ -5,6 +5,7 @@ import '../../core/localization/l10n.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../utils/media_label_formatter.dart';
 import '../library/library_drawer_host.dart';
 
 /// Adds a manga folder, captures its dependencies before the first await so it
@@ -48,6 +49,7 @@ Future<void> openMangaFoldersSheet(
         builder: (context, ref, _) {
           final folders = ref.watch(mangaFoldersProvider);
           final scan = ref.watch(mangaScanProvider);
+          final labels = MediaLabelFormatter.folderLabels(folders);
           final l10n = context.l10n;
           final tokens = context.appTheme;
           return SafeArea(
@@ -103,16 +105,15 @@ Future<void> openMangaFoldersSheet(
                           final root = folders[index];
                           return ListTile(
                             leading: const Icon(AppIcons.folder),
-                            title: Text(
-                              mangaDisplayName(root),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              root,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: tokens.textMuted),
+                            title: Tooltip(
+                              message: MediaLabelFormatter.detailedLocation(
+                                root,
+                              ),
+                              child: Text(
+                                labels[index],
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             trailing: IconButton(
                               tooltip: l10n.mangaRemoveFolder,

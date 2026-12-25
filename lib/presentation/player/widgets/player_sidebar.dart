@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../widgets/animated_state_icon.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
-import 'dart:io';
+
 import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
@@ -10,6 +12,7 @@ import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../core/localization/l10n.dart';
+import '../../../utils/media_label_formatter.dart';
 import '../../../../widgets/glass_surface.dart';
 import 'player_chrome_metrics.dart';
 
@@ -166,6 +169,7 @@ class PlayerSidebar extends ConsumerWidget {
       ),
       data: (anime) {
         if (anime == null) return const SizedBox.shrink();
+        final labels = MediaLabelFormatter.fileLabels(playlist);
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           itemCount: playlist.length,
@@ -173,7 +177,7 @@ class PlayerSidebar extends ConsumerWidget {
             final path = playlist[index];
             final isCurrent = path == currentVideo;
             final isWatched = anime.watchedEpisodes.contains(path);
-            final fileName = path.split(Platform.pathSeparator).last;
+            final fileName = labels[index];
 
             return ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -202,11 +206,14 @@ class PlayerSidebar extends ConsumerWidget {
                   fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
-              subtitle: Text(
-                fileName,
-                style: TextStyle(color: tokens.textSecondary, fontSize: 11),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              subtitle: Tooltip(
+                message: MediaLabelFormatter.detailedLocation(path),
+                child: Text(
+                  fileName,
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 11),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               onTap: () {
                 final notifier = ref.read(playerProvider.notifier);
@@ -323,9 +330,8 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
               IconButton(
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(48),
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.2),
+                  backgroundColor: Theme.of(context).colorScheme.primary
+                      .withValues(alpha: 0.2),
                 ),
                 icon: Icon(
                   AppIcons.add,
@@ -404,14 +410,12 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
                             vertical: AppSpacing.xxs,
                           ),
                           decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withValues(alpha: 0.2),
+                            color: Theme.of(context).colorScheme.primary
+                                .withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(AppRadii.sm),
                             border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.5),
+                              color: Theme.of(context).colorScheme.primary
+                                  .withValues(alpha: 0.5),
                             ),
                           ),
                           child: Text(
@@ -442,9 +446,8 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
                               .deleteNote(animeId, note.createdAt!);
                         }
                       },
-                      hoverColor: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.2),
+                      hoverColor: Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.2),
                     ),
                   );
                 },
