@@ -79,11 +79,15 @@ class _DetailsFixture {
   PageRoute<dynamic> get detailsRoute => _observer.pages[1];
   Iterable<PageRoute<dynamic>> get playerPushes => _observer.pages.skip(2);
 
-  void setEpisodes(List<String> paths) {
+  void setEpisodes(
+    List<String> paths, {
+    List<PlaybackEntry> playbackPositions = const [],
+  }) {
     final anime = Anime()
       ..id = _animeId
       ..title = 'Orbit'
-      ..episodePaths = paths;
+      ..episodePaths = paths
+      ..playbackPositions = playbackPositions;
     _repository.records[_animeId] = anime;
     _updates.add(anime);
   }
@@ -315,6 +319,56 @@ void main() {
     await tester.pumpAndSettle();
     _expectPlayer(fixture, tester, fixture.paths[2]);
     expect(fixture.tapChecks, [selected, fixture.paths[2]]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('episode rows lead with number and resume and decode SAF names', (
+    tester,
+  ) async {
+    final fixture = _DetailsFixture();
+    await fixture.open(tester);
+    const first =
+        'content://com.android.externalstorage.documents/document/'
+        'primary%3ADownload%2FSeason%201%2F01.mkv';
+    const second =
+        'content://com.android.externalstorage.documents/document/'
+        'primary%3ADownload%2FSeason%202%2F01.mkv';
+    const third =
+        'content://com.android.externalstorage.documents/document/'
+        'primary%3ADownload%2F%D0%90%D0%BD%D0%B8%D0%BC%D0%B5%2F'
+        '%D0%A1%D0%B5%D1%80%D0%B8%D1%8F%2002%20-%20'
+        '%D0%AF%D0%BF%D0%BE%D0%BD%D1%81%D0%BA%D0%B8%D0%B9.mkv';
+    fixture.setEpisodes(
+      [first, second, third],
+      playbackPositions: [
+        PlaybackEntry()
+          ..path = second
+          ..position = 125,
+      ],
+    );
+    _scrollPosition(tester).jumpTo(0);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Episode 2'), findsOneWidget);
+    expect(find.text('Resume at 2:05'), findsOneWidget);
+    expect(find.text('Season 1 / 01.mkv'), findsOneWidget);
+    expect(find.text('Season 2 / 01.mkv'), findsOneWidget);
+    expect(find.text('Серия 02 - Японский.mkv'), findsOneWidget);
+    expect(find.textContaining('%3A'), findsNothing);
+    expect(find.textContaining('content://'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Resume at 2:05')).dy,
+      lessThan(tester.getTopLeft(find.text('Season 2 / 01.mkv')).dy),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message == 'primary:Download/Season 2/01.mkv',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

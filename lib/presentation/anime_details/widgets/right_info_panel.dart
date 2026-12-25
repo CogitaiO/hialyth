@@ -10,6 +10,7 @@ import '../../../../domain/anime.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
+import '../../../../utils/media_label_formatter.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
@@ -100,6 +101,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
       }
     });
     final paths = anime.sortedEpisodes;
+    final fileLabels = MediaLabelFormatter.fileLabels(paths);
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
     final platform = Theme.of(context).platform;
@@ -218,6 +220,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
             key: ValueKey(paths[index]),
             anime: anime,
             path: paths[index],
+            fileLabel: fileLabels[index],
             number: index + 1,
             accentColor: widget.accentColor,
             isOpening: _openingPath == paths[index],
@@ -256,6 +259,7 @@ class EpisodeRow extends ConsumerStatefulWidget {
     super.key,
     required this.anime,
     required this.path,
+    required this.fileLabel,
     required this.number,
     required this.accentColor,
     required this.isOpening,
@@ -263,6 +267,7 @@ class EpisodeRow extends ConsumerStatefulWidget {
   });
   final Anime anime;
   final String path;
+  final String fileLabel;
   final int number;
   final Color accentColor;
   final bool isOpening;
@@ -368,18 +373,34 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  AndroidDocuments.displayName(widget.path),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
                 if (missing)
                   Text(
                     context.l10n.detailsMissingFile,
-                    style: TextStyle(color: context.appTheme.warning),
+                    style: TextStyle(
+                      color: context.appTheme.warning,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 if (saved > 0 && !missing)
-                  Text(context.l10n.detailsSavedPosition(time)),
+                  Text(
+                    context.l10n.detailsSavedPosition(time),
+                    style: TextStyle(
+                      color: accentInk,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                Tooltip(
+                  message: MediaLabelFormatter.detailedLocation(widget.path),
+                  child: Text(
+                    widget.fileLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.appTheme.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
               ],
             ),
             onTap: missing || widget.onOpen == null ? null : _play,
