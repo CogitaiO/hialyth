@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../core/app_features.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
@@ -26,7 +25,6 @@ import '../theme/app_breakpoints.dart';
 import '../domain/anime.dart';
 import '../theme/app_theme_extension.dart';
 import '../theme/app_motion.dart';
-import '../theme/app_surfaces.dart';
 import '../widgets/animated_state_icon.dart';
 
 class LibraryScreen extends ConsumerWidget {
@@ -662,9 +660,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           final collections = ref.watch(allCollectionsProvider);
           final selectedCollection = ref.watch(selectedCollectionProvider);
           final canShowResume =
-              AppFeatures.designV2 &&
-              selectedIndex == 0 &&
-              ref.watch(searchQueryProvider).isEmpty;
+              selectedIndex == 0 && ref.watch(searchQueryProvider).isEmpty;
           final resumable = canShowResume
               ? ref.watch(continueWatchingProvider)
               : const <Anime>[];
@@ -1032,22 +1028,13 @@ class _CollectionChips extends ConsumerWidget {
             child: ChoiceChip(
               label: Text(name),
               selected: isSelected,
-              selectedColor: AppSurfaces.controlSurface(
-                Theme.of(context).colorScheme.primary,
-                tokens.cardSurface,
-              ),
+              selectedColor: tokens.selectedCardSurface,
               backgroundColor: tokens.surfaceSubtle,
               labelStyle: TextStyle(
-                color: isSelected
-                    ? AppSurfaces.accentInk(
-                        Theme.of(context).colorScheme.primary,
-                      )
-                    : tokens.textSecondary,
+                color: isSelected ? tokens.accentInk : tokens.textSecondary,
               ),
               side: BorderSide(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.transparent,
+                color: isSelected ? tokens.accent : Colors.transparent,
               ),
               onSelected: (value) {
                 ref

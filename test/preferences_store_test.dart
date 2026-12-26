@@ -33,6 +33,7 @@ class _InitRecordingBackend extends player_fakes.Backend {
 
 const _allCategoryValues = <String, Object>{
   PreferencesStore.accentColorKey: 0xFF123456,
+  PreferencesStore.themePresetKey: 'classicDark',
   PreferencesStore.reduceTransparencyKey: true,
   PreferencesStore.reduceMotionKey: true,
   PreferencesStore.autoSkipKey: true,
@@ -82,6 +83,7 @@ void main() {
       store.readAccentColorValue(),
       PreferencesStore.defaultAccentColorValue,
     );
+    expect(store.readThemePresetId(), PreferencesStore.defaultThemePresetId);
     expect(store.readReduceTransparency(), isFalse);
     expect(store.readReduceMotion(), isFalse);
     expect(store.readAutoSkip(), isFalse);
@@ -116,6 +118,7 @@ void main() {
       final store = PreferencesStore(prefs);
 
       expect(store.readAccentColorValue(), 0xFF123456);
+      expect(store.readThemePresetId(), 'classicDark');
       expect(store.readReduceTransparency(), isTrue);
       expect(store.readReduceMotion(), isTrue);
       expect(store.readAutoSkip(), isTrue);
@@ -146,6 +149,7 @@ void main() {
     () async {
       SharedPreferences.setMockInitialValues({
         PreferencesStore.accentColorKey: 'not-an-int',
+        PreferencesStore.themePresetKey: 42,
         PreferencesStore.reduceTransparencyKey: 'yes',
         PreferencesStore.reduceMotionKey: 1,
         PreferencesStore.autoSkipKey: 'on',
@@ -175,6 +179,7 @@ void main() {
         store.readAccentColorValue(),
         PreferencesStore.defaultAccentColorValue,
       );
+      expect(store.readThemePresetId(), PreferencesStore.defaultThemePresetId);
       expect(store.readReduceTransparency(), isFalse);
       expect(store.readReduceMotion(), isFalse);
       expect(store.readAutoSkip(), isFalse);
@@ -221,6 +226,16 @@ void main() {
       );
       await prefs.setInt(PreferencesStore.accentColorKey, 0xFF010203);
       expect(PreferencesStore(prefs).readAccentColorValue(), 0xFF010203);
+
+      await prefs.setString(PreferencesStore.themePresetKey, 'unknown');
+      expect(
+        PreferencesStore(prefs).readThemePresetId(),
+        PreferencesStore.defaultThemePresetId,
+      );
+      await prefs.setString(PreferencesStore.themePresetKey, 'classicDark');
+      expect(PreferencesStore(prefs).readThemePresetId(), 'classicDark');
+      await PreferencesStore(prefs).writeThemePresetId('missing');
+      expect(prefs.getString(PreferencesStore.themePresetKey), 'classicDark');
     },
   );
 
@@ -372,6 +387,10 @@ void main() {
       expect(
         container.read(settingsProvider).accentColorValue,
         PreferencesStore.defaultAccentColorValue,
+      );
+      expect(
+        container.read(settingsProvider).themePresetId,
+        PreferencesStore.defaultThemePresetId,
       );
       expect(container.read(settingsProvider).audioLanguage, 'eng,jpn');
       expect(container.read(mediaLibraryModeProvider), MediaLibraryMode.manga);

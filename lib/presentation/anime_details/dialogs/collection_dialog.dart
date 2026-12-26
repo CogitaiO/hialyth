@@ -2,20 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/l10n.dart';
 import '../../../theme/app_icons.dart';
-import '../../../theme/app_palette.dart';
-import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 
 class CollectionDialog extends StatefulWidget {
   const CollectionDialog({
     super.key,
     required this.collections,
-    required this.accentColor,
+    this.accentColor,
     required this.onSave,
   });
 
   final List<String> collections;
-  final Color accentColor;
+  final Color? accentColor;
   final Future<void> Function(String name) onSave;
 
   @override
@@ -120,10 +118,11 @@ class _CollectionDialogState extends State<CollectionDialog> {
       color: tokens.textMuted,
       fontWeight: FontWeight.w600,
     );
-    final accentInk = AppSurfaces.accentInk(widget.accentColor);
-    final selectedSurface = AppSurfaces.controlSurface(
-      widget.accentColor,
+    final accent = widget.accentColor ?? tokens.accent;
+    final accentInk = tokens.accentInkFor(accent);
+    final selectedSurface = tokens.controlSurfaceOn(
       tokens.containerHigh,
+      color: accent,
     );
     final availableHeight =
         MediaQuery.sizeOf(context).height -
@@ -240,8 +239,8 @@ class _CollectionDialogState extends State<CollectionDialog> {
                 key: const ValueKey('collection-save'),
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(64, 48),
-                  backgroundColor: widget.accentColor,
-                  foregroundColor: AppPalette.onAccent(widget.accentColor),
+                  backgroundColor: accent,
+                  foregroundColor: tokens.onAccentFor(accent),
                   disabledBackgroundColor: tokens.containerHigh,
                   disabledForegroundColor: tokens.textMuted,
                 ),

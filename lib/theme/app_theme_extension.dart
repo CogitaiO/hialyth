@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_palette.dart';
 import 'app_surfaces.dart';
+import 'app_theme_preset.dart';
+
+/// Resolution context for a theme instance.
+enum AppThemeKind { app, neutral, artwork }
 
 @immutable
 class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
@@ -38,7 +42,60 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     required this.statusCompleted,
     required this.statusDropped,
     required this.windowCloseHover,
+    this.preset = AppThemePresets.defaultPreset,
+    this.kind = AppThemeKind.app,
+    this.accent = AppPalette.fallbackAccent,
+    this.artworkColor,
   });
+
+  /// Builds base tokens from a [palette] before accent washes are applied.
+  factory AppThemeExtension.fromPalette(
+    AppThemePalette palette, {
+    AppThemePreset? preset,
+    AppThemeKind kind = AppThemeKind.app,
+    Color? accent,
+    Color? artworkColor,
+  }) {
+    final resolvedPreset = preset ?? AppThemePresets.defaultPreset;
+    return AppThemeExtension(
+      pageSurface: palette.page,
+      titleBarSurface: palette.raised,
+      cardSurface: palette.quiet,
+      container: palette.container,
+      containerHigh: palette.containerHigh,
+      hover: palette.hover,
+      surfaceSubtle: palette.surfaceSubtle,
+      surfaceFaint: palette.surfaceFaint,
+      surfaceHover: palette.hover,
+      surfaceDisabled: palette.surfaceDisabled,
+      surfaceTooltip: palette.page,
+      surfaceOverlay: palette.overlay,
+      glass: palette.glass,
+      videoSurface: palette.videoSurface,
+      borderFaint: palette.borderFaint,
+      borderSubtle: palette.borderSubtle,
+      borderStrong: palette.borderStrong,
+      textPrimary: palette.contentPrimary,
+      textSecondary: palette.contentSecondary,
+      textMuted: palette.contentMuted,
+      textSubtle: palette.contentSubtle,
+      textDisabled: palette.contentDisabled,
+      success: palette.success,
+      info: palette.info,
+      warning: palette.warning,
+      danger: palette.danger,
+      destructive: palette.danger,
+      statusPlanned: palette.statusPlanned,
+      statusWatching: palette.statusWatching,
+      statusCompleted: palette.statusCompleted,
+      statusDropped: palette.statusDropped,
+      windowCloseHover: palette.windowCloseHover,
+      preset: resolvedPreset,
+      kind: kind,
+      accent: accent ?? resolvedPreset.defaultAccent,
+      artworkColor: artworkColor,
+    );
+  }
 
   /// Dark theme using design contract tokens.
   /// All values are compile-time constants.
@@ -75,7 +132,11 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       statusWatching = AppPalette.statusWatching, // 0xFF7DB7FF
       statusCompleted = AppPalette.statusCompleted, // 0xFF6EE7B7
       statusDropped = AppPalette.statusDropped, // 0xFFFCA5A5
-      windowCloseHover = AppPalette.windowCloseHover; // 0xFFE81123
+      windowCloseHover = AppPalette.windowCloseHover, // 0xFFE81123
+      preset = AppThemePresets.defaultPreset,
+      kind = AppThemeKind.app,
+      accent = AppPalette.fallbackAccent,
+      artworkColor = null;
 
   final Color pageSurface;
   final Color titleBarSurface;
@@ -109,6 +170,68 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   final Color statusCompleted;
   final Color statusDropped;
   final Color windowCloseHover;
+
+  /// Visual preset that resolved this theme.
+  final AppThemePreset preset;
+
+  /// Whether this theme was resolved for global chrome, a neutral title
+  /// surface, or an artwork-tinted title surface.
+  final AppThemeKind kind;
+
+  /// Accent used for this theme: the app accent, neutral fallback, or the
+  /// resolved poster/cover color for artwork contexts.
+  final Color accent;
+
+  /// Resolved artwork color for artwork contexts; null for app/neutral themes.
+  final Color? artworkColor;
+
+  List<Color> get accentPresets => preset.accentPresets;
+  List<Color> get accentSpectrum => preset.accentSpectrum;
+
+  Color get onAccent => AppPalette.onAccent(accent);
+  Color get accentInk => AppSurfaces.accentInk(accent);
+  Color get accentContainer => accent.withValues(alpha: 0.16);
+  Color get accentContainerSoft => accent.withValues(alpha: 0.12);
+
+  Color accentInkFor(Color artwork) => AppSurfaces.accentInk(artwork);
+  Color onAccentFor(Color color) => AppPalette.onAccent(color);
+
+  /// Lifts [surface] with [artwork]'s hue using the active preset's base
+  /// surface vocabulary.
+  Color artworkWash(Color artwork, Color surface, {double strength = .36}) =>
+      AppSurfaces.artworkWash(artwork, surface, strength: strength);
+
+  Color controlSurfaceOn(Color surface, {Color? color}) =>
+      AppSurfaces.artworkWash(color ?? accent, surface, strength: .31);
+
+  Color artworkMenu({Color? color}) => AppSurfaces.artworkWash(
+    color ?? accent,
+    preset.palette.containerHigh,
+    strength: .19,
+  );
+
+  /// Resolved semantic surfaces derived from the active preset and accent.
+  Color get menuSurface => artworkMenu();
+  Color get selectedSurface => controlSurfaceOn(container);
+  Color get selectedCardSurface => controlSurfaceOn(cardSurface);
+  Color get selectedContainerHighSurface => controlSurfaceOn(containerHigh);
+  Color get detailsChipSurface =>
+      artworkWash(accent, preset.palette.quiet, strength: .12);
+  Color get quietSelectionSurface =>
+      artworkWash(accent, preset.palette.quiet, strength: .31);
+  Color get brandSurface => artworkWash(accent, containerHigh, strength: .38);
+  Color get drawerSelectedSurface =>
+      Color.alphaBlend(accent.withValues(alpha: .28), containerHigh);
+  Color get backdropWash => artworkWash(accent, pageSurface, strength: .31);
+
+  /// Glass surface composed with the scrim, before opacity reduction.
+  Color get glassFill =>
+      Color.alphaBlend(preset.palette.scrim, glass).withValues(alpha: .80);
+
+  /// Border color for a non-opaque glass surface.
+  Color get glassBorder =>
+      (preset.brightness == Brightness.dark ? Colors.white : Colors.black)
+          .withValues(alpha: preset.palette.glassBorderOpacity);
 
   /// Scrim for video overlays.
   Color scrim(double opacity) => Colors.black.withValues(alpha: opacity);
@@ -147,6 +270,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     Color? statusCompleted,
     Color? statusDropped,
     Color? windowCloseHover,
+    AppThemePreset? preset,
+    AppThemeKind? kind,
+    Color? accent,
+    Color? artworkColor,
   }) {
     return AppThemeExtension(
       pageSurface: pageSurface ?? this.pageSurface,
@@ -181,6 +308,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
       statusCompleted: statusCompleted ?? this.statusCompleted,
       statusDropped: statusDropped ?? this.statusDropped,
       windowCloseHover: windowCloseHover ?? this.windowCloseHover,
+      preset: preset ?? this.preset,
+      kind: kind ?? this.kind,
+      accent: accent ?? this.accent,
+      artworkColor: artworkColor ?? this.artworkColor,
     );
   }
 
@@ -228,6 +359,10 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
         other.windowCloseHover,
         t,
       )!,
+      preset: t < .5 ? preset : other.preset,
+      kind: t < .5 ? kind : other.kind,
+      accent: Color.lerp(accent, other.accent, t)!,
+      artworkColor: Color.lerp(artworkColor, other.artworkColor, t),
     );
   }
 }

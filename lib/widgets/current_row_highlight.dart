@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_surfaces.dart';
 import '../theme/app_theme_extension.dart';
 
 /// Shared tonal surface with a 3 dp start-edge side bar for the current row.
@@ -27,8 +26,8 @@ class CurrentRowHighlight extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!selected) return child;
     final tokens = context.appTheme;
-    final accent = accentColor ?? Theme.of(context).colorScheme.primary;
-    final surface = AppSurfaces.controlSurface(accent, tokens.container);
+    final accent = accentColor ?? tokens.accent;
+    final surface = tokens.controlSurfaceOn(tokens.container, color: accent);
     return Semantics(
       selected: true,
       child: ClipRRect(

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_breakpoints.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_palette.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_typography.dart';
@@ -41,18 +40,27 @@ class DesignSystemGallery extends StatelessWidget {
                     spacing: AppSpacing.md,
                     runSpacing: AppSpacing.md,
                     children: [
-                      _Swatch(label: 'Base', color: AppSurfaces.base),
-                      _Swatch(label: 'Raised', color: AppSurfaces.raised),
-                      _Swatch(label: 'Container', color: AppSurfaces.container),
+                      _Swatch(label: 'Base', color: tokens.preset.palette.page),
+                      _Swatch(
+                        label: 'Raised',
+                        color: tokens.preset.palette.raised,
+                      ),
+                      _Swatch(
+                        label: 'Container',
+                        color: tokens.preset.palette.container,
+                      ),
                       _Swatch(
                         label: 'Container high',
-                        color: AppSurfaces.containerHigh,
+                        color: tokens.preset.palette.containerHigh,
                       ),
-                      _Swatch(label: 'Hover', color: AppSurfaces.hover),
-                      _Swatch(label: 'Accent', color: scheme.primary),
-                      _Swatch(label: 'Success', color: AppPalette.success),
-                      _Swatch(label: 'Warning', color: AppPalette.warning),
-                      _Swatch(label: 'Danger', color: AppPalette.danger),
+                      _Swatch(
+                        label: 'Hover',
+                        color: tokens.preset.palette.hover,
+                      ),
+                      _Swatch(label: 'Accent', color: tokens.accent),
+                      _Swatch(label: 'Success', color: tokens.success),
+                      _Swatch(label: 'Warning', color: tokens.warning),
+                      _Swatch(label: 'Danger', color: tokens.danger),
                     ],
                   ),
                 ),
