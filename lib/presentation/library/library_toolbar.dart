@@ -247,15 +247,16 @@ class _MediaModeSwitch extends ConsumerWidget {
     final mangaLabel = l10n.libraryMediaManga;
     final animeWidth = measure(animeLabel);
     final mangaWidth = measure(mangaLabel);
-    final maxLabelWidth = animeWidth > mangaWidth ? animeWidth : mangaWidth;
-    final segmentWithLabelWidth =
-        18 +
-        AppSpacing.xxs +
-        maxLabelWidth +
-        AppSpacing.xs * 2 +
-        AppSpacing.xxs;
-    final showLabels = maxWidth >= segmentWithLabelWidth * 2;
-    final segmentWidth = showLabels ? segmentWithLabelWidth : 48.0;
+    const segmentGap = AppSpacing.xxs;
+    double widthForLabel(double labelWidth) =>
+        (18 + AppSpacing.xxs + labelWidth + AppSpacing.xs * 2 + 4).clamp(
+          48.0,
+          double.infinity,
+        );
+    final animeSegmentWidth = widthForLabel(animeWidth);
+    final mangaSegmentWidth = widthForLabel(mangaWidth);
+    final showLabels =
+        maxWidth >= animeSegmentWidth + mangaSegmentWidth + segmentGap;
     final selectedIconColor = theme.colorScheme.primary;
     final unselectedIconColor = context.appTheme.textSecondary;
 
@@ -305,6 +306,7 @@ class _MediaModeSwitch extends ConsumerWidget {
     Widget button({
       required Key key,
       required String label,
+      required double width,
       required IconData icon,
       required IconData selectedIcon,
       required bool selected,
@@ -315,7 +317,7 @@ class _MediaModeSwitch extends ConsumerWidget {
       final tokens = context.appTheme;
       return SizedBox(
         key: key,
-        width: segmentWidth,
+        width: width,
         height: 48,
         child: Semantics(
           button: true,
@@ -326,57 +328,60 @@ class _MediaModeSwitch extends ConsumerWidget {
           child: ExcludeSemantics(
             child: Material(
               color: Colors.transparent,
-              shape: const StadiumBorder(),
-              clipBehavior: Clip.antiAlias,
               child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
                 onTap: onTap,
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: AppMotion.enter,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: showLabels ? AppSpacing.xs : 0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? scheme.primaryContainer
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                    border: Border.all(
-                      color: selected
-                          ? scheme.primary.withValues(alpha: .7)
-                          : Colors.transparent,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: AppMotion.enter,
+                    height: 36,
+                    width: width,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: showLabels ? AppSpacing.xs : 0,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        selected ? selectedIcon : icon,
-                        size: 18,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? scheme.primaryContainer
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      border: Border.all(
                         color: selected
-                            ? selectedIconColor
-                            : unselectedIconColor,
+                            ? scheme.primary.withValues(alpha: .7)
+                            : Colors.transparent,
                       ),
-                      if (showLabels) ...[
-                        const SizedBox(width: AppSpacing.xxs),
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: labelStyle.copyWith(
-                              color: selected
-                                  ? tokens.textPrimary
-                                  : tokens.textSecondary,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          selected ? selectedIcon : icon,
+                          size: 18,
+                          color: selected
+                              ? selectedIconColor
+                              : unselectedIconColor,
+                        ),
+                        if (showLabels) ...[
+                          const SizedBox(width: AppSpacing.xxs),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: labelStyle.copyWith(
+                                color: selected
+                                    ? tokens.textPrimary
+                                    : tokens.textSecondary,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -392,6 +397,7 @@ class _MediaModeSwitch extends ConsumerWidget {
         button(
           key: const ValueKey('media-mode-anime'),
           label: animeLabel,
+          width: showLabels ? animeSegmentWidth : 48.0,
           icon: AppIcons.videoLibrary,
           selectedIcon: AppIcons.videoLibrarySelected,
           selected: mode == MediaLibraryMode.anime,
@@ -402,9 +408,11 @@ class _MediaModeSwitch extends ConsumerWidget {
                 .setMode(MediaLibraryMode.anime);
           },
         ),
+        const SizedBox(width: segmentGap),
         button(
           key: const ValueKey('media-mode-manga'),
           label: mangaLabel,
+          width: showLabels ? mangaSegmentWidth : 48.0,
           icon: AppIcons.image,
           selectedIcon: AppIcons.imageSelected,
           selected: mode == MediaLibraryMode.manga,

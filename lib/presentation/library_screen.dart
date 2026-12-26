@@ -660,12 +660,32 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           final selectedIndex = ref.watch(selectedSidebarIndexProvider);
           final collections = ref.watch(allCollectionsProvider);
           final selectedCollection = ref.watch(selectedCollectionProvider);
+          final canShowResume =
+              AppFeatures.designV2 &&
+              selectedIndex == 0 &&
+              ref.watch(searchQueryProvider).isEmpty;
+          final resumable = canShowResume
+              ? ref.watch(continueWatchingProvider)
+              : const <Anime>[];
+          final showResume = canShowResume && resumable.isNotEmpty;
+          if (showResume) {
+            slivers.add(
+              SliverToBoxAdapter(
+                child: ContinueWatchingSection(
+                  anime: resumable.take(6).toList(),
+                ),
+              ),
+            );
+          }
           if (compact) {
             slivers.add(
-              const SliverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.only(top: 4, bottom: 4),
-                  child: _LibraryFilterStrip(),
+                  padding: EdgeInsets.only(
+                    top: showResume ? AppSpacing.sm : AppSpacing.xxs,
+                    bottom: AppSpacing.xxs,
+                  ),
+                  child: const _LibraryFilterStrip(),
                 ),
               ),
             );
@@ -696,14 +716,6 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               ),
             );
           }
-          final canShowResume =
-              AppFeatures.designV2 &&
-              selectedIndex == 0 &&
-              ref.watch(searchQueryProvider).isEmpty;
-          final resumable = canShowResume
-              ? ref.watch(continueWatchingProvider)
-              : const <Anime>[];
-          final showResume = canShowResume && resumable.isNotEmpty;
           final sectionTitle = switch (selectedIndex) {
             1 => context.l10n.libraryWatching,
             2 => context.l10n.libraryPlanned,
@@ -712,15 +724,6 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             5 => selectedCollection ?? context.l10n.libraryCollections,
             _ => context.l10n.libraryAllTitles,
           };
-          if (showResume) {
-            slivers.add(
-              SliverToBoxAdapter(
-                child: ContinueWatchingSection(
-                  anime: resumable.take(6).toList(),
-                ),
-              ),
-            );
-          }
           if (!compact) {
             slivers.add(
               SliverToBoxAdapter(
@@ -782,7 +785,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                   return SliverPadding(
                     padding: const EdgeInsets.fromLTRB(
                       inset,
-                      AppSpacing.sm,
+                      AppSpacing.xs,
                       inset,
                       AppSpacing.lg,
                     ),
@@ -790,7 +793,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: gap,
-                        mainAxisSpacing: AppSpacing.md,
+                        mainAxisSpacing: AppSpacing.sm,
                         mainAxisExtent: extent,
                       ),
                       itemCount: filteredList.length,
@@ -851,7 +854,7 @@ class _LibraryFilterStrip extends ConsumerWidget {
     ];
     final offset = showQuery ? 1 : 0;
     return SizedBox(
-      height: 52,
+      height: 48,
       child: ListView.separated(
         key: const ValueKey('library-filter-strip'),
         scrollDirection: Axis.horizontal,
@@ -869,15 +872,9 @@ class _LibraryFilterStrip extends ConsumerWidget {
             button: true,
             selected: active,
             child: Material(
-              color: active
-                  ? Color.alphaBlend(
-                      scheme.primary.withValues(alpha: .28),
-                      tokens.containerHigh,
-                    )
-                  : tokens.container,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              clipBehavior: Clip.antiAlias,
+              color: Colors.transparent,
               child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
                 onTap: () {
                   ref.read(selectedSidebarIndexProvider.notifier).select(index);
                   if (index == 5 &&
@@ -890,36 +887,58 @@ class _LibraryFilterStrip extends ConsumerWidget {
                 },
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (active) ...[
-                          Icon(AppIcons.check, size: 15, color: scheme.primary),
-                          const SizedBox(width: AppSpacing.s6),
-                        ],
-                        Text(
-                          destinations[index],
-                          style: Theme.of(context).textTheme.labelLarge!
-                              .copyWith(
-                                color: active
-                                    ? tokens.textPrimary
-                                    : tokens.textSecondary,
-                                fontWeight: FontWeight.w600,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: active
+                            ? Color.alphaBlend(
+                                scheme.primary.withValues(alpha: .28),
+                                tokens.containerHigh,
+                              )
+                            : tokens.container,
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (active) ...[
+                                Icon(
+                                  AppIcons.check,
+                                  size: 15,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: AppSpacing.s6),
+                              ],
+                              Text(
+                                destinations[index],
+                                style: Theme.of(context).textTheme.labelLarge!
+                                    .copyWith(
+                                      color: active
+                                          ? tokens.textPrimary
+                                          : tokens.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                               ),
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          '${counts[index]}',
-                          style: Theme.of(context).textTheme.labelSmall!
-                              .copyWith(
-                                color: active
-                                    ? tokens.textSecondary
-                                    : tokens.textMuted,
+                              const SizedBox(width: AppSpacing.s6),
+                              Text(
+                                '${counts[index]}',
+                                style: Theme.of(context).textTheme.labelSmall!
+                                    .copyWith(
+                                      color: active
+                                          ? tokens.textSecondary
+                                          : tokens.textMuted,
+                                    ),
                               ),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
