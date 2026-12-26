@@ -69,7 +69,7 @@ void main() {
               body: Center(
                 child: SizedBox(
                   width: 220,
-                  height: 360,
+                  height: 440,
                   child: AnimeCard(anime: anime),
                 ),
               ),

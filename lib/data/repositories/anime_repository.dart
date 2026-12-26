@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:collection/collection.dart';
 import 'package:isar_community/isar.dart';
+
 import '../../domain/anime.dart';
 import 'playback_progress_store.dart';
 
@@ -43,12 +45,15 @@ class AnimeRepository implements PlaybackProgressStore {
     if (!anime.episodePaths.contains(path)) return;
     anime.watchedEpisodes = {...anime.watchedEpisodes, path}.toList();
     anime.lastWatchedAt = DateTime.now();
+    _promotePlanned(anime);
   });
   Future<void> markAllEpisodesWatched(Id id) => _update(id, (anime) {
+    if (anime.episodePaths.isEmpty) return;
     anime.watchedEpisodes = {
       ...anime.watchedEpisodes,
       ...anime.sortedEpisodes,
     }.toList();
+    _promotePlanned(anime);
   });
   Future<void> markEpisodeUnwatched(Id id, String path) => _update(id, (anime) {
     anime.watchedEpisodes = anime.watchedEpisodes
@@ -64,8 +69,37 @@ class AnimeRepository implements PlaybackProgressStore {
             ..path = path
             ..position = seconds,
         ];
-        if (seconds > 0) anime.lastWatchedAt = DateTime.now();
+        if (seconds > 0) {
+          anime.lastWatchedAt = DateTime.now();
+          _promotePlanned(anime);
+        }
       });
+
+  /// Planned titles start watching as soon as progress is actually saved.
+  ///
+  /// Manual Completed/Dropped choices are intentional and never overwritten.
+  static void _promotePlanned(Anime anime) {
+    if (anime.status == AnimeStatus.planned) {
+      anime.status = AnimeStatus.watching;
+    }
+  }
+
+  /// Repairs legacy Planned records that already contain watched episodes or
+  /// saved playback progress. Completed and Dropped records are left alone.
+  Future<int> normalizeProgressStatuses() => db.writeTxn(() async {
+    final planned = await db.animes
+        .filter()
+        .statusEqualTo(AnimeStatus.planned)
+        .findAll();
+    var changed = 0;
+    for (final anime in planned) {
+      if (!anime.hasWatchedOrSavedProgress) continue;
+      anime.status = AnimeStatus.watching;
+      await db.animes.put(anime);
+      changed++;
+    }
+    return changed;
+  });
 
   Future<void> editAnimeDetails(Anime snapshot, String title, String cover) =>
       db.writeTxn(() async {
@@ -148,9 +182,9 @@ class AnimeRepository implements PlaybackProgressStore {
 
   static String normalizeRoot(String path) {
     if (Uri.tryParse(path)?.scheme == 'content') return path;
-    final normalized = Directory(
-      path,
-    ).absolute.uri.normalizePath().toFilePath();
+    final normalized = Directory(path).absolute.uri
+        .normalizePath()
+        .toFilePath();
     return normalized == Platform.pathSeparator ||
             RegExp(r'^[A-Za-z]:[/\\]$').hasMatch(normalized)
         ? normalized

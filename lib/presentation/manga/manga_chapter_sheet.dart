@@ -3,10 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../widgets/artwork_sheet.dart';
+import '../../widgets/current_row_highlight.dart';
+import '../../widgets/destructive_action.dart';
 
-typedef MangaChapterAction =
-    Future<void> Function(Manga manga, MangaChapter chapter);
+typedef MangaChapterAction = Future<void> Function(
+  Manga manga,
+  MangaChapter chapter,
+);
 
 /// Bottom sheet allowing the reader to pick a chapter. Returns the selected
 /// chapter index, or null when dismissed or after a per-chapter action.
@@ -18,10 +24,13 @@ Future<int?> showMangaChapterSheet(
   MangaChapterAction? onRemoveChapter,
   MangaChapterAction? onMergeDuplicate,
   MangaChapterAction? onHideDuplicate,
+  Color? artworkColor,
+  String? artworkSource,
 }) {
-  return showModalBottomSheet<int>(
-    context: context,
-    isScrollControlled: true,
+  return showArtworkModalBottomSheet<int>(
+    context,
+    artworkColor: artworkColor,
+    artworkSource: artworkSource,
     builder: (_) => _MangaChapterSheetBody(
       manga: manga,
       currentChapter: currentChapter,
@@ -115,11 +124,26 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                 AppSpacing.xs,
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(
-                      l10n.mangaChapterSheetTitle,
-                      style: Theme.of(sheetContext).textTheme.titleLarge,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.mangaChapterSheetTitle,
+                          style: Theme.of(sheetContext).textTheme.labelMedium
+                              ?.copyWith(color: tokens.textMuted),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          manga.title,
+                          key: const ValueKey('manga-chapter-sheet-title'),
+                          style: Theme.of(sheetContext).textTheme.titleLarge,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
@@ -143,41 +167,55 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                   AppSpacing.md,
                   AppSpacing.xs,
                 ),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xxs,
-                    children: [
-                      TextButton.icon(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
                         key: const ValueKey('manga-chapter-previous'),
                         style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
                         ),
                         onPressed: currentChapter > 0
-                            ? () => Navigator.of(
-                                sheetContext,
-                              ).pop(currentChapter - 1)
+                            ? () =>
+                                  Navigator.of(sheetContext)
+                                      .pop(currentChapter - 1)
                             : null,
                         icon: const Icon(AppIcons.chevronLeft, size: 18),
-                        label: Text(l10n.mangaChapterPrevious),
+                        label: Text(
+                          l10n.mangaChapterPrevious,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      TextButton.icon(
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: TextButton.icon(
                         key: const ValueKey('manga-chapter-next'),
                         style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
                         ),
                         onPressed: currentChapter < chapterCount - 1
-                            ? () => Navigator.of(
-                                sheetContext,
-                              ).pop(currentChapter + 1)
+                            ? () =>
+                                  Navigator.of(sheetContext)
+                                      .pop(currentChapter + 1)
                             : null,
                         iconAlignment: IconAlignment.end,
                         icon: const Icon(AppIcons.chevronRight, size: 18),
-                        label: Text(l10n.mangaChapterNext),
+                        label: Text(
+                          l10n.mangaChapterNext,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             if (notice != null && notice.isNotEmpty)
@@ -236,140 +274,188 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                   final duplicate = chapter.isDuplicate;
                   final assembled = chapter.isAssembled;
                   final theme = Theme.of(sheetContext);
-                  final tile = ListTile(
-                    key: ValueKey(
-                      'manga-chapter-${chapter.stableKey.isEmpty ? index : chapter.stableKey}',
-                    ),
+                  final accentInk = AppSurfaces.accentInk(
+                    theme.colorScheme.primary,
+                  );
+                  final displayTitle = chapter.title.trim().isNotEmpty
+                      ? chapter.title.trim()
+                      : l10n.mangaChapterNumber(index + 1);
+                  final titleStyle = theme.textTheme.bodyLarge?.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  );
+                  final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
+                    color: selected ? tokens.textPrimary : tokens.textMuted,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                  );
+                  final tile = CurrentRowHighlight(
                     selected: selected,
-                    selectedTileColor: theme.colorScheme.primaryContainer
-                        .withValues(alpha: 0.42),
-                    selectedColor: tokens.textPrimary,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xxs,
-                    ),
-                    leading: Icon(
-                      chapter.isArchive ? AppIcons.fileFormat : AppIcons.folder,
-                      color: selected
-                          ? theme.colorScheme.primary
-                          : tokens.textMuted,
-                    ),
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            chapter.title.isEmpty
-                                ? l10n.mangaChapterSheetTitle
-                                : chapter.title,
+                    accentColor: theme.colorScheme.primary,
+                    borderRadius: BorderRadius.circular(AppRadii.lg),
+                    child: ListTile(
+                      key: ValueKey(
+                        'manga-chapter-${chapter.stableKey.isEmpty ? index : chapter.stableKey}',
+                      ),
+                      selected: selected,
+                      selectedTileColor: Colors.transparent,
+                      selectedColor: tokens.textPrimary,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      leading: Icon(
+                        AppIcons.chapters,
+                        color: selected ? accentInk : tokens.textMuted,
+                      ),
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              displayTitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: titleStyle,
+                            ),
+                          ),
+                          if (selected) ...[
+                            const SizedBox(width: AppSpacing.xs),
+                            Semantics(
+                              label: l10n.mangaChapterCurrent,
+                              child: Icon(
+                                AppIcons.selected,
+                                key: ValueKey(
+                                  'manga-chapter-current-marker-$index',
+                                ),
+                                size: 18,
+                                color: accentInk,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            subtitleText,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
+                            style: subtitleStyle,
                           ),
-                        ),
-                        if (selected) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          Semantics(
-                            label: l10n.mangaChapterCurrent,
-                            child: Icon(
-                              AppIcons.selected,
-                              size: 16,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          subtitleText,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: tokens.textMuted),
-                        ),
-                        if (duplicate || assembled)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xxs),
-                            child: Wrap(
-                              spacing: AppSpacing.xs,
-                              runSpacing: AppSpacing.xxs,
-                              children: [
-                                if (duplicate)
-                                  _ChapterBadge(
-                                    label: l10n.mangaDuplicateBadge,
-                                    color: tokens.warning,
-                                  ),
-                                if (assembled)
-                                  _ChapterBadge(
-                                    label: l10n.mangaMergedBadge(
-                                      chapter.mergedSourceKeys.length,
+                          if (duplicate || assembled)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xxs,
+                              ),
+                              child: Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: AppSpacing.xxs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (duplicate)
+                                    _ChapterBadge(
+                                      label: l10n.mangaDuplicateBadge,
+                                      color: tokens.warning,
                                     ),
-                                    color: theme.colorScheme.primary,
+                                  if (assembled)
+                                    Text(
+                                      l10n.mangaMergedBadge(
+                                        chapter.mergedSourceKeys.length,
+                                      ),
+                                      key: ValueKey(
+                                        'manga-chapter-merged-$index',
+                                      ),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: selected
+                                                ? tokens.textSecondary
+                                                : tokens.textMuted,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      trailing: hasMenu
+                          ? PopupMenuButton<String>(
+                              key: ValueKey('manga-chapter-menu-$index'),
+                              tooltip: l10n.mangaChapterActions,
+                              icon: const Icon(AppIcons.more),
+                              padding: EdgeInsets.zero,
+                              onSelected: (action) async {
+                                if (action == 'merge') {
+                                  final callback = widget.onMergeDuplicate;
+                                  if (callback == null) return;
+                                  await callback(manga, chapter);
+                                  if (sheetContext.mounted) {
+                                    Navigator.of(sheetContext).pop();
+                                  }
+                                  return;
+                                }
+                                if (action == 'hide') {
+                                  final callback = widget.onHideDuplicate;
+                                  if (callback == null) return;
+                                  final confirmed = await _confirmChapterAction(
+                                    sheetContext,
+                                    chapter: chapter,
+                                    displayTitle: displayTitle,
+                                    hideDuplicate: true,
+                                  );
+                                  if (!confirmed) return;
+                                  await callback(manga, chapter);
+                                  if (sheetContext.mounted) {
+                                    Navigator.of(sheetContext).pop();
+                                  }
+                                  return;
+                                }
+                                if (action == 'remove') {
+                                  final callback = widget.onRemoveChapter;
+                                  if (callback == null) return;
+                                  final confirmed = await _confirmChapterAction(
+                                    sheetContext,
+                                    chapter: chapter,
+                                    displayTitle: displayTitle,
+                                    hideDuplicate: false,
+                                  );
+                                  if (!confirmed) return;
+                                  await callback(manga, chapter);
+                                  if (sheetContext.mounted) {
+                                    Navigator.of(sheetContext).pop();
+                                  }
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                if (duplicate &&
+                                    widget.onMergeDuplicate != null)
+                                  PopupMenuItem<String>(
+                                    key: ValueKey(
+                                      'manga-chapter-merge-action-$index',
+                                    ),
+                                    value: 'merge',
+                                    child: Text(l10n.mangaMergeDuplicates),
+                                  ),
+                                if (duplicate && widget.onHideDuplicate != null)
+                                  PopupMenuItem<String>(
+                                    key: ValueKey(
+                                      'manga-chapter-hide-action-$index',
+                                    ),
+                                    value: 'hide',
+                                    child: Text(l10n.mangaHideExtraCopy),
+                                  ),
+                                if (widget.onRemoveChapter != null)
+                                  destructiveMenuItem<String>(
+                                    key: ValueKey(
+                                      'manga-chapter-remove-action-$index',
+                                    ),
+                                    value: 'remove',
+                                    label: l10n.mangaRemoveFromLibrary,
                                   ),
                               ],
-                            ),
-                          ),
-                      ],
+                            )
+                          : null,
+                      onTap: () => Navigator.of(sheetContext).pop(index),
                     ),
-                    trailing: hasMenu
-                        ? PopupMenuButton<String>(
-                            key: ValueKey('manga-chapter-menu-$index'),
-                            tooltip: l10n.mangaChapterActions,
-                            icon: const Icon(AppIcons.more),
-                            padding: EdgeInsets.zero,
-                            onSelected: (action) async {
-                              if (action == 'merge') {
-                                final callback = widget.onMergeDuplicate;
-                                if (callback == null) return;
-                                await callback(manga, chapter);
-                                if (sheetContext.mounted) {
-                                  Navigator.of(sheetContext).pop();
-                                }
-                                return;
-                              }
-                              if (action == 'hide' || action == 'remove') {
-                                final confirmed = await _confirmChapterAction(
-                                  sheetContext,
-                                  removeFromLibrary: action == 'remove',
-                                );
-                                if (!confirmed) return;
-                                final callback = action == 'hide'
-                                    ? widget.onHideDuplicate ??
-                                          widget.onRemoveChapter
-                                    : widget.onRemoveChapter ??
-                                          widget.onHideDuplicate;
-                                if (callback == null) return;
-                                await callback(manga, chapter);
-                                if (sheetContext.mounted) {
-                                  Navigator.of(sheetContext).pop();
-                                }
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              if (duplicate && widget.onMergeDuplicate != null)
-                                PopupMenuItem<String>(
-                                  value: 'merge',
-                                  child: Text(l10n.mangaMergeDuplicates),
-                                ),
-                              if (duplicate && widget.onHideDuplicate != null)
-                                PopupMenuItem<String>(
-                                  value: 'hide',
-                                  child: Text(l10n.mangaHideExtraCopy),
-                                ),
-                              if (widget.onRemoveChapter != null)
-                                PopupMenuItem<String>(
-                                  value: 'remove',
-                                  child: Text(l10n.mangaRemoveFromLibrary),
-                                ),
-                            ],
-                          )
-                        : selected
-                        ? Icon(
-                            AppIcons.selected,
-                            color: theme.colorScheme.primary,
-                          )
-                        : null,
-                    onTap: () => Navigator.of(sheetContext).pop(index),
                   );
                   final padded = Padding(
                     padding: EdgeInsets.only(
@@ -413,9 +499,8 @@ class _ChapterBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(color: tokens.textPrimary),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: tokens.textPrimary),
       ),
     );
   }
@@ -423,19 +508,28 @@ class _ChapterBadge extends StatelessWidget {
 
 Future<bool> _confirmChapterAction(
   BuildContext context, {
-  required bool removeFromLibrary,
+  required MangaChapter chapter,
+  required String displayTitle,
+  required bool hideDuplicate,
 }) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
       final l10n = dialogContext.l10n;
+      final title = hideDuplicate
+          ? l10n.mangaHideChapterConfirmTitle(displayTitle)
+          : l10n.mangaRemoveChapterConfirmTitle(displayTitle);
+      final body = hideDuplicate
+          ? l10n.mangaHideChapterConfirmBody
+          : chapter.isAssembled
+          ? l10n.mangaRemoveAssembledChapterConfirmBody(
+              chapter.mergedSourceKeys.length,
+            )
+          : l10n.mangaRemoveChapterConfirmBody;
       return AlertDialog(
-        title: Text(
-          removeFromLibrary
-              ? l10n.mangaRemoveChapterConfirmTitle
-              : l10n.mangaRemoveChapterConfirmTitle,
-        ),
-        content: Text(l10n.mangaRemoveChapterConfirmBody),
+        key: const ValueKey('manga-chapter-confirm-dialog'),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
@@ -443,9 +537,10 @@ Future<bool> _confirmChapterAction(
             child: Text(l10n.dialogCancel),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+            key: const ValueKey('manga-chapter-confirm-action'),
+            style: destructiveConfirmButtonStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.dialogRemove),
+            child: Text(hideDuplicate ? l10n.dialogHide : l10n.dialogRemove),
           ),
         ],
       );

@@ -539,6 +539,79 @@ void main() {
     },
   );
 
+  testWidgets('sidebar decodes SAF labels and disambiguates duplicate names', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final prefs = await SharedPreferences.getInstance();
+    final notifier = await _notifier(prefs);
+    String safDocument(String path) =>
+        'content://com.android.externalstorage.documents/document/'
+        '${Uri.encodeComponent('primary:$path')}';
+    final first = safDocument(
+      'Download/Season 1/[NC-Raws] Show - 01 [1080p].mkv',
+    );
+    final second = safDocument(
+      'Download/Season 2/[NC-Raws] Show - 01 [1080p].mkv',
+    );
+    final third = safDocument('Download/Аниме/Серия 02 - Японский.mkv');
+    final anime = Anime()
+      ..id = 1
+      ..title = 'Sidebar Labels'
+      ..episodePaths = [first, second, third];
+    notifier.state = notifier.state.copyWith(
+      playback: notifier.state.playback.copyWith(
+        animeId: 1,
+        videoPath: first,
+        playlist: [first, second, third],
+        isLoading: false,
+        isPlaying: false,
+      ),
+      ui: notifier.state.ui.copyWith(isUiVisible: true, isSidebarOpen: true),
+    );
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerProvider.overrideWith(() => notifier),
+          sharedPrefsProvider.overrideWithValue(prefs),
+          animeDetailsProvider(1).overrideWith((ref) => Stream.value(anime)),
+        ],
+        child: _app(
+          Stack(children: [PlayerSidebar(playerFocusNode: focusNode)]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Season 1 / [NC-Raws] Show - 01 [1080p].mkv'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Season 2 / [NC-Raws] Show - 01 [1080p].mkv'),
+      findsOneWidget,
+    );
+    expect(find.text('Серия 02 - Японский.mkv'), findsOneWidget);
+    expect(find.textContaining('%3A'), findsNothing);
+    expect(find.textContaining('content://'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message ==
+                'primary:Download/Season 1/[NC-Raws] Show - 01 [1080p].mkv',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'auto-next Cancel stops countdown once and letting it finish opens one next episode',
     (tester) async {

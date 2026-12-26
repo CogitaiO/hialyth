@@ -27,6 +27,23 @@ class SearchQueryNotifier extends Notifier<String> {
   }
 }
 
+/// Whether the Anime library search field is expanded under the toolbar.
+final librarySearchOpenProvider =
+    NotifierProvider<LibrarySearchOpenNotifier, bool>(
+      LibrarySearchOpenNotifier.new,
+    );
+
+class LibrarySearchOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOpen(bool open) {
+    state = open;
+  }
+
+  void close() => state = false;
+}
+
 /// True while the compact Library drawer is open. The drawer carries its own
 /// scan status; the pinned header banner yields until the drawer is dismissed.
 final libraryDrawerOpenProvider =
@@ -178,6 +195,31 @@ final filteredAnimeProvider = Provider<List<Anime>>((ref) {
     for (final id in ids)
       if (byId[id] case final Anime anime) anime,
   ];
+});
+
+class LibraryStatusCounts {
+  const LibraryStatusCounts({required this.total, required this.byStatus});
+
+  final int total;
+  final Map<AnimeStatus, int> byStatus;
+
+  int countFor(AnimeStatus status) => byStatus[status] ?? 0;
+}
+
+/// Single source for sidebar, drawer, and filter-strip counts so they always
+/// match the filtered library lists.
+final libraryStatusCountsProvider = Provider<LibraryStatusCounts>((ref) {
+  final allAnime = ref.watch(libraryProvider).value ?? const <Anime>[];
+  final byStatus = <AnimeStatus, int>{
+    for (final status in AnimeStatus.values) status: 0,
+  };
+  for (final anime in allAnime) {
+    byStatus[anime.status] = byStatus[anime.status]! + 1;
+  }
+  return LibraryStatusCounts(
+    total: allAnime.length,
+    byStatus: Map.unmodifiable(byStatus),
+  );
 });
 
 final continueWatchingProvider = Provider<List<Anime>>((ref) {

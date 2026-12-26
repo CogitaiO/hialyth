@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../domain/anime.dart';
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../utils/media_label_formatter.dart';
 import '../../widgets/anime_artwork.dart';
 import '../anime_details/anime_details_screen.dart';
 import '../player/player_screen.dart';
@@ -27,14 +30,16 @@ class ContinueWatchingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final cardHeight = (64.0 + 84.0 * textScale).clamp(148.0, 260.0);
+    final cardHeight = (68.0 + 84.0 * textScale).clamp(152.0, 268.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final phone = width < 600;
         final inset = phone ? 16.0 : 24.0;
         final cardWidth = phone
-            ? width - inset * 2
+            ? (anime.length == 1
+                  ? width - inset * 2
+                  : (width * .80).clamp(240.0, 340.0))
             : ((width - 72) / 3).clamp(280.0, 360.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,6 +96,16 @@ class ContinueWatchingCard extends StatelessWidget {
         ? colors.cardSurface
         : AppSurfaces.artworkWash(accent, colors.cardSurface, strength: .22);
     final next = anime.nextEpisodeToPlay;
+    final episodeNumber = next == null
+        ? 0
+        : anime.sortedEpisodes.indexOf(next) + 1;
+    final savedSeconds = next == null ? 0 : anime.savedSecondsFor(next);
+    final episodeLabel = episodeNumber == 0
+        ? ''
+        : context.l10n.libraryResumePoint(
+            episodeNumber,
+            MediaLabelFormatter.playbackTime(savedSeconds),
+          );
     final watched = anime.episodePaths
         .toSet()
         .intersection(anime.watchedEpisodes.toSet())
@@ -99,7 +114,7 @@ class ContinueWatchingCard extends StatelessWidget {
     return Material(
       color: colors.cardSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
@@ -125,7 +140,8 @@ class ContinueWatchingCard extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
+                    horizontal: AppSpacing.s14,
+                    vertical: AppSpacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,16 +175,14 @@ class ContinueWatchingCard extends StatelessWidget {
                           backgroundColor: colors.borderSubtle,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: AppSpacing.s10),
                       SizedBox(
                         height:
                             MediaQuery.textScalerOf(context).scale(1.0) > 1.2
                             ? null
-                            : 34,
+                            : 36,
                         child: Tooltip(
-                          message: context.l10n.detailsContinue(
-                            anime.sortedEpisodes.indexOf(next ?? '') + 1,
-                          ),
+                          message: context.l10n.detailsContinue(episodeNumber),
                           child: FilledButton.icon(
                             onPressed: next == null
                                 ? null
@@ -184,21 +198,20 @@ class ContinueWatchingCard extends StatelessWidget {
                                   ),
                             icon: const Icon(AppIcons.play, size: 16),
                             label: Text(
-                              context.l10n.detailsEpisodeNumber(
-                                anime.sortedEpisodes.indexOf(next ?? '') + 1,
-                              ),
+                              episodeLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             style: FilledButton.styleFrom(
                               minimumSize: Size.zero,
-                              backgroundColor: AppSurfaces.controlSurface(
-                                accent,
-                                colors.cardSurface,
-                              ),
-                              foregroundColor: ink,
+                              backgroundColor: ink,
+                              foregroundColor: AppPalette.onAccent(ink),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: AppSpacing.s14,
+                              ),
+                              shape: const StadiumBorder(),
+                              textStyle: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
                               visualDensity: VisualDensity.compact,
                             ),
@@ -314,9 +327,8 @@ class AnimeListTile extends StatelessWidget {
                   const SizedBox(width: 12),
                   Text(
                     anime.progressPercentage,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelMedium!.copyWith(color: colors.textMuted),
+                    style: Theme.of(context).textTheme.labelMedium!
+                        .copyWith(color: colors.textMuted),
                   ),
                 ],
               ],

@@ -86,6 +86,7 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       AnimeSchema,
     ], directory: databaseDirectory.path);
     final repository = AnimeRepository(isar);
+    await repository.normalizeProgressStatuses();
     final mangaIsar = await Isar.open(
       [MangaSchema],
       name: 'manga',

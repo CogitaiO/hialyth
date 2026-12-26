@@ -1,5 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Single subtle floating shadow from `docs/DESIGN.md`.
+///
+/// Black 20%, 12 blur, 2 down. Toolbar rows intentionally have no shadow.
+abstract final class AppShadows {
+  static const Color color = Color(0x33000000);
+  static const double blurRadius = 12;
+  static const Offset offset = Offset(0, 2);
+  static const BoxShadow subtle = BoxShadow(
+    color: color,
+    blurRadius: blurRadius,
+    offset: offset,
+  );
+  static const List<BoxShadow> subtleList = [subtle];
+}
+
 /// Semantic surface, elevation, and glass tokens.
 /// Provides a unified vocabulary for backgrounds, overlays, and glass effects.
 /// Includes fallback logic for `reduceTransparency`.

@@ -14,6 +14,7 @@ import '../../providers/repositories_provider.dart';
 
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
+import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_palette.dart';
@@ -26,6 +27,7 @@ import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
+import '../../utils/media_label_formatter.dart';
 
 import 'package:talker_flutter/talker_flutter.dart';
 
@@ -61,16 +63,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (phone)
                   Row(
                     children: [
-                      BackButton(color: tokens.textPrimary),
-                      Text(
-                        context.l10n.settingsTitle,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      const AppBackButton(),
+                      Expanded(
+                        child: Text(
+                          context.l10n.settingsTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ],
                   ),
                 CustomTitleBar(
                   leading: IconButton(
-                    icon: Icon(AppIcons.back, color: tokens.textPrimary),
+                    tooltip: context.l10n.playerBack,
+                    icon: Icon(
+                      AppIcons.back,
+                      color: tokens.textPrimary,
+                      size: AppBackButton.iconSize,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                   title: Text(
@@ -110,34 +121,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: compact
                                 ? Column(
                                     children: [
-                                      SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        child: Row(
-                                          children: [
-                                            for (
-                                              var i = 0;
-                                              i < destinations.length;
-                                              i++
-                                            )
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  right: 8,
-                                                ),
-                                                child: ChoiceChip(
-                                                  avatar: Icon(
-                                                    destinations[i].$2,
-                                                    size: 18,
-                                                  ),
-                                                  label: Text(
-                                                    destinations[i].$1,
-                                                  ),
-                                                  selected: _selectedIndex == i,
-                                                  onSelected: (_) => setState(
-                                                    () => _selectedIndex = i,
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
+                                      _SettingsTabStrip(
+                                        destinations: destinations,
+                                        selectedIndex: _selectedIndex,
+                                        onSelected: (index) => setState(
+                                          () => _selectedIndex = index,
                                         ),
                                       ),
                                       const SizedBox(height: 24),
@@ -215,6 +203,194 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       default:
         return const SizedBox.shrink();
     }
+  }
+}
+
+class _SettingsTabStrip extends StatefulWidget {
+  const _SettingsTabStrip({
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<(String, IconData)> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  State<_SettingsTabStrip> createState() => _SettingsTabStripState();
+}
+
+class _SettingsTabStripState extends State<_SettingsTabStrip> {
+  static const double _fadeExtent = 28;
+  final ScrollController _controller = ScrollController();
+  final List<GlobalKey> _tabKeys = [];
+  bool _canScrollLeft = false;
+  bool _canScrollRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeys();
+    _controller.addListener(_updateOverflow);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _updateOverflow();
+      if (widget.selectedIndex > 0) _revealSelected();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SettingsTabStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncKeys();
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealSelected();
+      });
+    }
+  }
+
+  void _syncKeys() {
+    while (_tabKeys.length < widget.destinations.length) {
+      _tabKeys.add(GlobalKey());
+    }
+    if (_tabKeys.length > widget.destinations.length) {
+      _tabKeys.removeRange(widget.destinations.length, _tabKeys.length);
+    }
+  }
+
+  void _updateOverflow() {
+    if (!mounted || !_controller.hasClients) return;
+    final position = _controller.position;
+    final left = position.pixels > 0.5;
+    final right = position.maxScrollExtent - position.pixels > 0.5;
+    if (left == _canScrollLeft && right == _canScrollRight) return;
+    setState(() {
+      _canScrollLeft = left;
+      _canScrollRight = right;
+    });
+  }
+
+  void _revealSelected() {
+    final index = widget.selectedIndex;
+    if (index < 0 || index >= _tabKeys.length) return;
+    final target = _tabKeys[index].currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.5,
+      duration: AppMotion.isReduced(context) ? Duration.zero : AppMotion.medium,
+      curve: AppMotion.enter,
+    ).whenComplete(() {
+      if (mounted) _updateOverflow();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_updateOverflow);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final fadeColor = tokens.pageSurface;
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _updateOverflow();
+        });
+        return Stack(
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (_) {
+                _updateOverflow();
+                return false;
+              },
+              child: SingleChildScrollView(
+                key: const ValueKey('settings-tabs-strip'),
+                controller: _controller,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < widget.destinations.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.xxs),
+                        child: KeyedSubtree(
+                          key: _tabKeys[i],
+                          child: ChoiceChip(
+                            key: ValueKey('settings-tab-$i'),
+                            avatar: largeText
+                                ? null
+                                : Icon(widget.destinations[i].$2, size: 16),
+                            avatarBoxConstraints: largeText
+                                ? null
+                                : const BoxConstraints.tightFor(
+                                    width: 16,
+                                    height: 16,
+                                  ),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                            ),
+                            label: Text(widget.destinations[i].$1),
+                            selected: widget.selectedIndex == i,
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) => widget.onSelected(i),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (_canScrollLeft)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: _fadeExtent,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('settings-tabs-fade-left'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [fadeColor, fadeColor.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_canScrollRight)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: _fadeExtent,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('settings-tabs-fade-right'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [fadeColor.withValues(alpha: 0), fadeColor],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }
 
@@ -723,6 +899,7 @@ class _LibrarySettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(savedFoldersProvider);
+    final folderLabels = MediaLabelFormatter.folderLabels(folders);
     final scan = ref.watch(scanProvider);
     final tokens = context.appTheme;
     return ListView(
@@ -742,23 +919,30 @@ class _LibrarySettings extends ConsumerWidget {
                     ),
                   ),
                 )
-              else
-                ...folders.map(
-                  (folder) => ListTile(
+              else ...[
+                for (var index = 0; index < folders.length; index++)
+                  ListTile(
                     leading: Icon(AppIcons.folder, color: tokens.textMuted),
-                    title: Text(
-                      folder,
-                      style: TextStyle(color: tokens.textPrimary),
+                    title: Tooltip(
+                      message: MediaLabelFormatter.detailedLocation(
+                        folders[index],
+                      ),
+                      child: Text(
+                        folderLabels[index],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: tokens.textPrimary),
+                      ),
                     ),
                     trailing: IconButton(
                       icon: Icon(AppIcons.close, color: tokens.textSubtle),
                       onPressed: () => ref
                           .read(savedFoldersProvider.notifier)
-                          .removeFolder(folder),
+                          .removeFolder(folders[index]),
                       tooltip: context.l10n.settingsRemoveFolder,
                     ),
                   ),
-                ),
+              ],
               Divider(color: tokens.borderSubtle, height: 1),
               InkWell(
                 onTap: scan.running
@@ -807,7 +991,7 @@ class _LibrarySettings extends ConsumerWidget {
         _SettingsCard(
           child: ListTile(
             key: const ValueKey('settings-manga-indexing'),
-            leading: Icon(AppIcons.playlist, color: tokens.textMuted),
+            leading: Icon(AppIcons.chapters, color: tokens.textMuted),
             title: Text(context.l10n.settingsMangaIndexing),
             subtitle: Text(
               context.l10n.settingsMangaIndexingDescription,
@@ -966,12 +1150,8 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         title,
-        style: TextStyle(
-          color: tokens.textMuted,
-          fontSize: 13,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1.2,
-        ),
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: tokens.textMuted, fontWeight: FontWeight.w700),
       ),
     );
   }

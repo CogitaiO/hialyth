@@ -2,6 +2,65 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.3] - 2026-12-26
+
+Hialyth 0.7.3 — Anime Library Polish: resume-first phone layout and tighter anime library hierarchy.
+
+- Moved Continue Watching above the quick-filter strip on compact screens, stretched single-item Continue Watching cards to full width while preserving horizontal peeks for multiple titles, and gave the resume action button higher-contrast accent styling.
+- Slimmed the Anime/Manga mode switch pill (36 dp inside 48 dp touch targets) with tighter spacing and overflow-safe label sizing, and compacted filter chip pills (36 dp visual height, 48 dp touch targets) directly above the anime grid/list.
+- Refined anime grid cards with 16 dp corners, 12 dp row spacing, and tight placement of the episode counter directly beneath single-line titles.
+
+## [0.7.2] - 2026-12-26
+
+Stable release consolidating the 0.7.2 UI/UX pass, including the player secondary surfaces, Settings tabs, and poster/neutral title themes.
+
+- Unified the Anime/Manga library toolbar, refreshed the anime grid and filter strip, readable file/folder/episode labels, shared visual foundation, manga cover states and crop focus, chapter sheet/reader header context, and unified details screens with long-press cover action sheets.
+- Collection dialog separates Create and Select with explicit markers and compact-landscape IME scrolling; Planned titles auto-promote to Watching on saved progress without overriding Completed/Dropped, counts stay aligned, and Continue Watching shows `Ep. N · M:SS`.
+- Track selector now shows language and release metadata, keeps the selected track visible, uses dense 48 dp rows with a non-color marker, and preserves saved preferences.
+- Compact player sidebar header fits at least five episodes at 800×360; episode notes clarify episode scope, show a live `Note at MM:SS` timecode, and scroll with the landscape keyboard; the Next Episode countdown uses PlayerTokens.
+- Title surfaces, dropdown menus, dialogs, bottom sheets, manga chapter lists, and collection menus follow the poster/cover color when available; global chrome follows the selected accent; titles without a usable poster use the neutral theme. Menu, dialog, sheet, drawer, and title-bar surfaces carry stronger theme-tinted tones.
+- Settings compact tabs scroll with edge fade cues, auto-reveal the active tab, keep 48 dp targets and large-text fit; section headers use the shared label tracking token.
+
+## [0.7.2-beta.6] - 2026-12-25
+
+- Unified the Anime and Manga details screens: Manga Details now uses a cover-derived backdrop, exact 2:3 cover, one full-width Read/Continue CTA, an equal-width secondary action grid, distinct automatic fetch vs manual search actions, a single empty metadata message, shared expandable descriptions, flat metadata tags, and a separated danger-styled remove action.
+- Anime Details adds a primary Start/Continue CTA near the title and episode list with responsive 320 dp / 200% text layout, plus flat episode rows with thin dividers and a high-contrast tonal side-bar marker for the current episode.
+- Long-press or `…` on anime cards and manga grid/list cards opens a shared bottom action sheet with the cover and title, platform actions, duplicate actions for manga, and danger-styled removal with named confirmation text.
+- Collection dialog visually separates creating a new collection from selecting an existing one with an explicit checkmark and selected surface, clear Create/Add button labels and disabled states, and keyboard-aware scrolling in compact landscape.
+- Planned titles now auto-promote to Watching when the first playback progress or watched episode is saved without overriding manual Completed or Dropped; legacy Planned records with existing progress are normalized on startup, filter counts share one source, and Continue Watching shows the exact resume point (`Ep. N · M:SS`).
+
+## [0.7.2-beta.5] - 2026-12-25
+
+- Chapter sheet header now shows the manga title, and empty chapter titles fall back to a numbered chapter label instead of a generic heading.
+- Removal is styled consistently as a dangerous action with a delete icon and danger-tinted confirm button in manga card menus and chapter sheets; confirmations name the title/chapter and explain that files on disk are not deleted.
+- Current chapter rows use high-contrast primary text on the selected surface alongside the tonal fill, side bar and check marker; `Merged · N sources` is demoted to quiet secondary text.
+- Manga reader header shows a single chapter label (`Chapter N of M`, combined with a meaningful custom chapter name) instead of repeating the chapter number.
+
+## [0.7.2-beta.4] - 2026-12-25
+
+- Manga library covers now have explicit missing, loading, error, and ready states: monogram placeholders, static loading indicator, distinct error icon, cache/source metadata, and aspect-aware decode resolution.
+- Landscape manga spreads default to a left/front-half crop with a persisted Left/Center/Right selector in the Set Cover dialog; portrait covers stay centered.
+- Manga list rows moved chapter and menu actions inside the card surface; empty state reduced to short text and one button; cards use the shared card radius.
+- Chapter sheet rows use the book/chapters icon instead of the CPU chip, and Previous/Next chapter buttons are aligned as equal halves with 48 dp targets.
+
+## [0.7.2-beta.3] - 2026-12-25
+
+- Mapped `docs/DESIGN.md` radii (card 14, chips 10, inputs 14, dialogs 24, bottom sheets 28) and a single subtle shadow token into the shared theme; PlayerTokens are unchanged.
+- Replaced the chapter music-note glyph with a book/chapters Iconsax glyph across the manga library, details, reader button, and manga indexing settings.
+- Added shared foundation components: 48 dp `AppBackButton` across reader, details, and settings; tonal + 3 dp side-bar `CurrentRowHighlight` for the current episode/chapter; and `ExpandableDescription` with a 48 dp Read more/Show less control.
+- Added `MetadataSanitizer` to strip `[[...]]`, paired/nested BBCode and link wrappers while preserving paragraphs, punctuation, Cyrillic, Japanese, and emoji; applied it in Shikimori and manga metadata imports and in details display, with UTF-8 decoding for Shikimori responses.
+
+## [0.7.2-beta.2] - 2026-12-25
+
+- Added a shared media label formatter that safely decodes percent escapes and SAF paths, strips `content://` route prefixes, keeps full decoded paths in tooltips, and disambiguates duplicate file and folder names.
+- Reworked anime episode rows so the episode number and `Resume at` lead while the formatted filename is secondary; player sidebar and overlay filenames, Manga folders, and Library folders in Settings now show readable labels instead of raw paths.
+
+## [0.7.2-beta.1] - 2026-12-25
+
+- Added a shared 56 dp library toolbar with a fixed-position Anime/Manga switch, menu button in both libraries, mode-aware drawer actions, Sort/View/Search for anime, and View/Folders for manga.
+- Refreshed the anime library: full-bleed 2:3 posters in a two-column phone grid, expandable search with Back-to-close and a clearable active-query chip, scrollable quick filters inside the content, proportional Continue Watching next-card peek, and simplified empty states.
+- Moved manga folder management (Add folder/Rescan) into the Manga folders sheet and drawer; added Browse/Status grouping for anime and Add/Rescan/Folders/Settings in the Manga drawer.
+
 ## [0.7.1-beta.3] - 2026-12-25
 
 - Redesigned the mobile landscape video player overlay in YouTube style: centered `64 dp` semi-transparent black play/pause and `48 dp` previous/next episode circle controls (dimmed at `35%` opacity when unavailable), removed the bottom dock panel in favor of a `3 dp` progress bar with `12 dp`/`18 dp` thumb and inline `2 dp`-gapped skip segments, soft top/bottom gradients, and `200 ms` control fade.

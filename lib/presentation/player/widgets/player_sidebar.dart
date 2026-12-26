@@ -1,15 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../widgets/animated_state_icon.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
-import 'dart:io';
+
 import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../theme/app_icons.dart';
+import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
+import '../../../theme/app_typography.dart';
 import '../../../core/localization/l10n.dart';
+import '../../../utils/media_label_formatter.dart';
+import '../../../widgets/current_row_highlight.dart';
 import '../../../../widgets/glass_surface.dart';
 import 'player_chrome_metrics.dart';
 
@@ -64,28 +70,54 @@ class PlayerSidebar extends ConsumerWidget {
                         child: Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.only(
-                                top: AppSpacing.md,
-                                left: AppSpacing.md,
-                                right: AppSpacing.xs,
-                                bottom: AppSpacing.xs,
+                              key: const ValueKey('player-sidebar-header'),
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.xs,
+                                AppSpacing.xxs,
+                                AppSpacing.xxs,
+                                AppSpacing.xxs,
                               ),
                               child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    context.l10n.playerMenu,
-                                    style: TextStyle(
-                                      color: tokens.textSecondary,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: TabBar(
+                                      key: const ValueKey(
+                                        'player-sidebar-tabs',
+                                      ),
+                                      tabAlignment: TabAlignment.fill,
+                                      labelColor: tokens.textPrimary,
+                                      unselectedLabelColor:
+                                          tokens.textSecondary,
+                                      indicatorColor: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                      dividerColor: tokens.borderSubtle,
+                                      tabs: [
+                                        Tab(
+                                          key: const ValueKey(
+                                            'player-sidebar-episodes-tab',
+                                          ),
+                                          height: 48,
+                                          text: context.l10n.playerEpisodes,
+                                        ),
+                                        Tab(
+                                          key: const ValueKey(
+                                            'player-sidebar-notes-tab',
+                                          ),
+                                          height: 48,
+                                          text: context.l10n.playerNotes,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   IconButton(
+                                    key: const ValueKey('player-sidebar-close'),
                                     style: IconButton.styleFrom(
                                       minimumSize: const Size.square(48),
+                                      padding: EdgeInsets.zero,
                                     ),
+                                    tooltip: MaterialLocalizations.of(context)
+                                        .closeButtonTooltip,
                                     icon: Icon(
                                       AppIcons.close,
                                       color: tokens.textSecondary,
@@ -101,21 +133,6 @@ class PlayerSidebar extends ConsumerWidget {
                                   ),
                                 ],
                               ),
-                            ),
-                            TabBar(
-                              tabAlignment: TabAlignment.fill,
-                              unselectedLabelColor: tokens.textSecondary,
-                              dividerColor: tokens.borderSubtle,
-                              tabs: [
-                                Tab(
-                                  icon: Icon(AppIcons.videoLibrary),
-                                  text: context.l10n.playerEpisodes,
-                                ),
-                                Tab(
-                                  icon: Icon(AppIcons.notes),
-                                  text: context.l10n.playerNotes,
-                                ),
-                              ],
                             ),
                             Expanded(
                               child: TabBarView(
@@ -166,6 +183,7 @@ class PlayerSidebar extends ConsumerWidget {
       ),
       data: (anime) {
         if (anime == null) return const SizedBox.shrink();
+        final labels = MediaLabelFormatter.fileLabels(playlist);
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
           itemCount: playlist.length,
@@ -173,49 +191,68 @@ class PlayerSidebar extends ConsumerWidget {
             final path = playlist[index];
             final isCurrent = path == currentVideo;
             final isWatched = anime.watchedEpisodes.contains(path);
-            final fileName = path.split(Platform.pathSeparator).last;
+            final fileName = labels[index];
+            final accent = Theme.of(context).colorScheme.primary;
+            final accentInk = AppSurfaces.accentInk(accent);
 
-            return ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.xxs,
+            return CurrentRowHighlight(
+              selected: isCurrent,
+              accentColor: accent,
+              borderRadius: const BorderRadius.all(
+                Radius.circular(AppRadii.md),
               ),
-              tileColor: isCurrent
-                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
-                  : Colors.transparent,
-              leading: AnimatedStateIcon(
-                isCurrent
-                    ? AppIcons.playCircle
-                    : (isWatched
-                          ? AppIcons.checkCircleOutline
-                          : AppIcons.circleOutline),
-                color: isCurrent
-                    ? Theme.of(context).colorScheme.primary
-                    : (isWatched ? tokens.success : tokens.textSecondary),
-              ),
-              title: Text(
-                context.l10n.playerEpisodeNumber(index + 1),
-                style: TextStyle(
-                  color: isCurrent
-                      ? Theme.of(context).colorScheme.primary
-                      : tokens.textPrimary,
-                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+              child: ListTile(
+                key: ValueKey('player-sidebar-episode-$index'),
+                dense: true,
+                minTileHeight: 48,
+                visualDensity: VisualDensity.compact,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
                 ),
-              ),
-              subtitle: Text(
-                fileName,
-                style: TextStyle(color: tokens.textSecondary, fontSize: 11),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: () {
-                final notifier = ref.read(playerProvider.notifier);
-                notifier.toggleSideBar();
+                horizontalTitleGap: AppSpacing.xs,
+                leading: AnimatedStateIcon(
+                  isCurrent
+                      ? AppIcons.playCircle
+                      : (isWatched
+                            ? AppIcons.checkCircleOutline
+                            : AppIcons.circleOutline),
+                  color: isCurrent
+                      ? accentInk
+                      : (isWatched ? tokens.success : tokens.textSecondary),
+                ),
+                title: Text(
+                  context.l10n.playerEpisodeNumber(index + 1),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isCurrent ? accentInk : tokens.textPrimary,
+                    fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 14,
+                    height: 1.25,
+                  ),
+                ),
+                subtitle: Tooltip(
+                  message: MediaLabelFormatter.detailedLocation(path),
+                  child: Text(
+                    fileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.textSecondary,
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                onTap: () {
+                  final notifier = ref.read(playerProvider.notifier);
+                  notifier.toggleSideBar();
 
-                if (!isCurrent) {
-                  notifier.loadVideo(animeId, path);
-                }
-              },
+                  if (!isCurrent) {
+                    notifier.loadVideo(animeId, path);
+                  }
+                },
+              ),
             );
           },
         );
@@ -278,179 +315,257 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
     final animeId = ref.watch(playerProvider.select((s) => s.animeId));
     final currentPath = ref.watch(playerProvider.select((s) => s.videoPath));
+    final positionSeconds = ref.watch(
+      playerProvider.select((s) => s.position.inSeconds),
+    );
 
     if (animeId == null || currentPath == null) {
       return Center(
-        child: Text(
-          context.l10n.playerVideoRequiredForNotes,
-          style: TextStyle(color: tokens.textSecondary),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Text(
+            l10n.playerVideoRequiredForNotes,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: tokens.textSecondary),
+          ),
         ),
       );
     }
 
     final animeAsync = ref.watch(animeDetailsProvider(animeId));
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _textController,
-                  focusNode: _focusNode,
-                  style: TextStyle(color: tokens.textPrimary, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: context.l10n.playerAddNoteHint,
-                    hintStyle: TextStyle(color: tokens.textSecondary),
-                    filled: true,
-                    fillColor: tokens.surfaceSubtle,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.lg),
-                      borderSide: BorderSide.none,
+    final accent = theme.colorScheme.primary;
+    final time = _formatTime(positionSeconds);
+    return CustomScrollView(
+      key: const ValueKey('player-notes-scroll'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              AppSpacing.xs,
+              AppSpacing.xs,
+              AppSpacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.editNote, size: 16, color: tokens.textMuted),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        l10n.playerNotesAtTime(time),
+                        key: const ValueKey('player-note-timecode'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.monoSmall.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm,
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('player-note-field'),
+                        controller: _textController,
+                        focusNode: _focusNode,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 14,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: l10n.playerAddNoteHint,
+                          hintStyle: TextStyle(color: tokens.textSecondary),
+                          filled: true,
+                          fillColor: tokens.surfaceSubtle,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppRadii.lg),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.sm,
+                          ),
+                        ),
+                        onSubmitted: (_) => _saveNote(animeId, currentPath),
+                      ),
                     ),
-                  ),
-                  onSubmitted: (_) => _saveNote(animeId, currentPath),
+                    const SizedBox(width: AppSpacing.xxs),
+                    IconButton(
+                      key: const ValueKey('player-note-save'),
+                      tooltip: l10n.playerSaveNote,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(48),
+                        padding: EdgeInsets.zero,
+                        backgroundColor: accent.withValues(alpha: 0.18),
+                      ),
+                      icon: Icon(AppIcons.add, color: accent),
+                      onPressed: () => _saveNote(animeId, currentPath),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              IconButton(
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(48),
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.2),
-                ),
-                icon: Icon(
-                  AppIcons.add,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                onPressed: () => _saveNote(animeId, currentPath),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        Divider(color: tokens.borderSubtle, height: 1),
-        Expanded(
-          child: animeAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(
-              child: Text(
-                context.l10n.playerErrorDetail(e.toString()),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+        SliverToBoxAdapter(
+          child: Divider(color: tokens.borderSubtle, height: 1),
+        ),
+        ...animeAsync.when(
+          loading: () => [
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Center(child: CircularProgressIndicator()),
               ),
             ),
-            data: (anime) {
-              if (anime == null) return const SizedBox.shrink();
-              final episodeNotes =
-                  anime.notes
-                      .where((n) => n.episodePath == currentPath)
-                      .toList()
-                    ..sort(
-                      (a, b) => (a.timestampSeconds ?? 0).compareTo(
-                        b.timestampSeconds ?? 0,
-                      ),
-                    );
-              if (episodeNotes.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        AppIcons.editNote,
-                        size: 48,
-                        color: tokens.surfaceHover,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        context.l10n.playerNoNotes,
-                        style: TextStyle(color: tokens.textSecondary),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              return ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                itemCount: episodeNotes.length,
-                itemBuilder: (context, index) {
-                  final note = episodeNotes[index];
-                  final timestamp = note.timestampSeconds ?? 0;
-
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xxs,
+          ],
+          error: (e, _) => [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Text(
+                  l10n.playerErrorDetail(e.toString()),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ),
+          ],
+          data: (anime) {
+            if (anime == null) return const <Widget>[];
+            final episodeNotes =
+                anime.notes.where((n) => n.episodePath == currentPath).toList()
+                  ..sort(
+                    (a, b) => (a.timestampSeconds ?? 0).compareTo(
+                      b.timestampSeconds ?? 0,
                     ),
-                    leading: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: () {
+                  );
+            if (episodeNotes.isEmpty) {
+              return [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    key: const ValueKey('player-notes-empty'),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.notes, size: 32, color: tokens.textMuted),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.playerNoNotes,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          l10n.playerNotesScopeHint,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ];
+            }
+
+            return [
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                sliver: SliverList.builder(
+                  itemCount: episodeNotes.length,
+                  itemBuilder: (context, index) {
+                    final note = episodeNotes[index];
+                    final timestamp = note.timestampSeconds ?? 0;
+
+                    return ListTile(
+                      key: ValueKey('player-note-$index'),
+                      minTileHeight: 48,
+                      visualDensity: VisualDensity.compact,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                      leading: TextButton(
+                        key: ValueKey('player-note-time-$index'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
+                          backgroundColor: accent.withValues(alpha: 0.18),
+                          foregroundColor: accent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () {
                           ref
                               .read(playerProvider.notifier)
                               .seek(Duration(seconds: timestamp));
                           ref.read(playerProvider.notifier).showUi();
                         },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xs,
-                            vertical: AppSpacing.xxs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(AppRadii.sm),
-                            border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          child: Text(
-                            _formatTime(timestamp),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
+                        child: Text(
+                          _formatTime(timestamp),
+                          style: AppTypography.monoSmall.copyWith(
+                            color: accent,
                           ),
                         ),
                       ),
-                    ),
-                    title: Text(
-                      note.text ?? '',
-                      style: TextStyle(color: tokens.textPrimary, fontSize: 14),
-                    ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        AppIcons.delete,
-                        color: tokens.textSecondary,
-                        size: 20,
+                      title: Text(
+                        note.text ?? '',
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 14,
+                        ),
                       ),
-                      onPressed: () {
-                        if (note.createdAt != null) {
-                          ref
-                              .read(animeRepoProvider)
-                              .deleteNote(animeId, note.createdAt!);
-                        }
-                      },
-                      hoverColor: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.2),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
+                      trailing: IconButton(
+                        key: ValueKey('player-note-delete-$index'),
+                        tooltip: l10n.playerDeleteNote,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(48),
+                          padding: EdgeInsets.zero,
+                        ),
+                        icon: Icon(
+                          AppIcons.delete,
+                          color: tokens.textSecondary,
+                          size: 20,
+                        ),
+                        onPressed: () {
+                          if (note.createdAt != null) {
+                            ref
+                                .read(animeRepoProvider)
+                                .deleteNote(animeId, note.createdAt!);
+                          }
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ];
+          },
         ),
       ],
     );

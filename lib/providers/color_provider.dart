@@ -44,6 +44,31 @@ final animeColorProvider = FutureProvider.autoDispose
       return argb == null ? null : Color(argb);
     });
 
+/// Extracts a one-off accent color for any artwork source (file, asset or URL)
+/// without persisting it. Used for cover-derived backdrops such as Manga
+/// Details where the model has no cached ambient field.
+final artworkColorProvider = FutureProvider.autoDispose.family<Color?, String>((
+  ref,
+  source,
+) async {
+  if (source.trim().isEmpty) return null;
+  try {
+    final argb = await _extractArtworkColor(ref, artworkSource(source));
+    final color = argb == null ? null : Color(argb);
+    _artworkColorCache[source] = color;
+    return color;
+  } catch (_) {
+    return null;
+  }
+});
+
+final _artworkColorCache = <String, Color?>{};
+
+bool hasCachedArtworkColor(String source) =>
+    _artworkColorCache.containsKey(source);
+
+Color? cachedArtworkColor(String source) => _artworkColorCache[source];
+
 Future<int?> _extractArtworkColor(Ref ref, ImageProvider image) async {
   final stream = ResizeImage(
     image,
@@ -66,13 +91,23 @@ Future<int?> _extractArtworkColor(Ref ref, ImageProvider image) async {
   );
   stream.addListener(listener);
   // Release this consumer without cancelling a download shared with a poster.
+  final timeout = Timer(const Duration(seconds: 15), () {
+    if (!ready.isCompleted) {
+      ready.completeError(
+        TimeoutException('Artwork palette extraction timed out'),
+        StackTrace.current,
+      );
+    }
+  });
   ref.onDispose(() {
+    timeout.cancel();
     if (!ready.isCompleted) ready.complete(null);
   });
   final ImageInfo? info;
   try {
-    info = await ready.future.timeout(const Duration(seconds: 15));
+    info = await ready.future;
   } finally {
+    timeout.cancel();
     stream.removeListener(listener);
   }
   if (info == null) return null;

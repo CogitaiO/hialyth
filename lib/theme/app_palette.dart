@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_surfaces.dart';
 
 /// Fixed colors for UI outside the semantic dark theme: accent presets,
 /// player markers, and poster effects.
 /// Updated to match design contract: Iris fallback, no red in presets.
 abstract final class AppPalette {
-  /// Fallback accent when no user preference or poster color is available.
-  /// Iris #8B7CF6 — not red.
+  /// Fallback accent used when a user/artwork accent is unavailable.
   static const Color fallbackAccent = Color(0xFF8B7CF6);
+
+  /// Neutral accent used for title surfaces without usable poster color.
+  static const Color neutralAccent = Color(0xFF8B9195);
 
   /// Accent presets shown in Settings — curated, no red.
   static const List<Color> accentPresets = [
