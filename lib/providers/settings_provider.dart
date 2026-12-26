@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/services/preferences_store.dart';
+import '../theme/app_theme_preset.dart';
 import 'library_provider.dart';
 import 'standalone_notifier.dart';
 
@@ -58,7 +59,10 @@ class AppSettings {
   final bool reduceTransparency;
   final bool reduceMotion;
   final int accentColorValue;
+  final String themePresetId;
   final double playerVolume;
+
+  AppThemePreset get themePreset => AppThemePresets.resolve(themePresetId);
 
   AppSettings({
     required this.audioLanguage,
@@ -69,6 +73,7 @@ class AppSettings {
     required this.reduceTransparency,
     this.reduceMotion = false,
     required this.accentColorValue,
+    this.themePresetId = AppThemePreset.classicDarkId,
     this.playerVolume = 100.0,
   });
 
@@ -81,6 +86,7 @@ class AppSettings {
     reduceTransparency: store.readReduceTransparency(),
     reduceMotion: store.readReduceMotion(),
     accentColorValue: store.readAccentColorValue(),
+    themePresetId: store.readThemePresetId(),
     playerVolume: store.readPlayerVolume(),
   );
 
@@ -93,6 +99,7 @@ class AppSettings {
     bool? reduceTransparency,
     bool? reduceMotion,
     int? accentColorValue,
+    String? themePresetId,
     double? playerVolume,
   }) {
     return AppSettings(
@@ -104,6 +111,7 @@ class AppSettings {
       reduceTransparency: reduceTransparency ?? this.reduceTransparency,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       accentColorValue: accentColorValue ?? this.accentColorValue,
+      themePresetId: themePresetId ?? this.themePresetId,
       playerVolume: playerVolume ?? this.playerVolume,
     );
   }
@@ -180,5 +188,11 @@ class AppSettingsNotifier extends StandaloneNotifier<AppSettings> {
     final value = PreferencesStore.normalizeAccentColorValue(color.toARGB32());
     state = state.copyWith(accentColorValue: value);
     _store.writeAccentColorValue(value);
+  }
+
+  void updateThemePreset(String presetId) {
+    final normalized = PreferencesStore.normalizeThemePresetId(presetId);
+    state = state.copyWith(themePresetId: normalized);
+    _store.writeThemePresetId(normalized);
   }
 }

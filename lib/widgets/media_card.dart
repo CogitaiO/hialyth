@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_surfaces.dart';
 import '../widgets/artwork_theme_scope.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,10 +156,9 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final swatch = widget.anime.ambientColorValue;
-    final progressInk = AppSurfaces.accentInk(
-      swatch == null ? scheme.primary : Color(swatch),
+    final progressInk = tokens.accentInkFor(
+      swatch == null ? tokens.accent : Color(swatch),
     );
     final titleStyle = theme.textTheme.titleMedium!.copyWith(
       color: tokens.textPrimary,
@@ -220,7 +218,7 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
               decoration: BoxDecoration(
                 color: active ? tokens.container : tokens.cardSurface,
                 borderRadius: BorderRadius.circular(AppRadii.xl),
-                border: _isFocused ? Border.all(color: scheme.primary) : null,
+                border: _isFocused ? Border.all(color: tokens.accent) : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_sheet.dart';
 import '../../widgets/current_row_highlight.dart';
@@ -274,9 +273,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                   final duplicate = chapter.isDuplicate;
                   final assembled = chapter.isAssembled;
                   final theme = Theme.of(sheetContext);
-                  final accentInk = AppSurfaces.accentInk(
-                    theme.colorScheme.primary,
-                  );
+                  final accentInk = tokens.accentInk;
                   final displayTitle = chapter.title.trim().isNotEmpty
                       ? chapter.title.trim()
                       : l10n.mangaChapterNumber(index + 1);
@@ -290,7 +287,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                   );
                   final tile = CurrentRowHighlight(
                     selected: selected,
-                    accentColor: theme.colorScheme.primary,
+                    accentColor: tokens.accent,
                     borderRadius: BorderRadius.circular(AppRadii.lg),
                     child: ListTile(
                       key: ValueKey(
