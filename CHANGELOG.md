@@ -2,6 +2,12 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.4] - 2026-12-27
+
+- Theme: centralized visual theme resolution into replaceable presets and palette/surface tokens; app accent, neutral title, and artwork-tinted contexts now resolve through one theme architecture, with legacy screen-level theme branching and the unused alternate theme path removed.
+- Theme: preserved the existing dark styling, accent presets, dialog/menu/glass surfaces, and all existing golden screenshots; added a validated appearance preference for future visual presets with safe fallback and Appearance reset.
+- Theme: artwork-tinted details, reader, and dialog themes now inherit the active preset and platform through shared scopes instead of screen-level theme overrides.
+
 ## [0.7.4-beta.3] - 2026-12-26
 
 - Settings: replaced the single Clear Database action with explicit scoped operations — clear caches, remove anime library, remove manga library, reset settings by category or all settings, and reset all app data — each confirmed explicitly and never deleting user media files.
