@@ -2,6 +2,14 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.3] - 2026-12-26
+
+Hialyth 0.7.3 — Anime Library Polish: resume-first phone layout and tighter anime library hierarchy.
+
+- Moved Continue Watching above the quick-filter strip on compact screens, stretched single-item Continue Watching cards to full width while preserving horizontal peeks for multiple titles, and gave the resume action button higher-contrast accent styling.
+- Slimmed the Anime/Manga mode switch pill (36 dp inside 48 dp touch targets) with tighter spacing and overflow-safe label sizing, and compacted filter chip pills (36 dp visual height, 48 dp touch targets) directly above the anime grid/list.
+- Refined anime grid cards with 16 dp corners, 12 dp row spacing, and tight placement of the episode counter directly beneath single-line titles.
+
 ## [0.7.2] - 2026-12-26
 
 Stable release consolidating the 0.7.2 UI/UX pass, including the player secondary surfaces, Settings tabs, and poster/neutral title themes.
