@@ -106,9 +106,8 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           navigatorObservers: [observer],
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
           home: details
@@ -195,8 +194,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ListTile).evaluate().length, lessThan(20));
     expect(find.text('Collection 999'), findsNothing);
+    expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
     await tester.tap(find.text('Collection 0'));
-    expect(tester.widget<TextField>(field).controller!.text, 'Collection 0');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    final selectedOption = find.byKey(
+      const ValueKey('collection-option-Collection 0'),
+    );
+    expect(tester.widget<ListTile>(selectedOption).selected, isTrue);
+    expect(
+      find.byKey(const ValueKey('collection-selected-Collection 0')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: save, matching: find.text('Add')),
+      findsOneWidget,
+    );
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
@@ -205,6 +218,123 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(repository.saved, ['Collection 0']);
+  });
+
+  testWidgets(
+    'new-name creation and existing selection are visually separated and labelled',
+    (tester) async {
+      final repository = _Repository();
+      await mount(
+        tester,
+        repository,
+        collections: const ['Favourites', 'Later'],
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
+      expect(
+        find.descendant(of: save, matching: find.text('Create')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(field, '   ');
+      await tester.pump();
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
+
+      await tester.enterText(field, 'Road Trip');
+      await tester.pump();
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNotNull);
+      expect(
+        find.descendant(of: save, matching: find.text('Create')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('collection-selected-Favourites')),
+        findsNothing,
+      );
+
+      final favourites = find.byKey(
+        const ValueKey('collection-option-Favourites'),
+      );
+      final later = find.byKey(const ValueKey('collection-option-Later'));
+      final laterMaterial = tester.widget<Material>(
+        find.ancestor(of: later, matching: find.byType(Material)).first,
+      );
+      await tester.tap(favourites);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(tester.widget<ListTile>(favourites).selected, isTrue);
+      expect(tester.widget<ListTile>(later).selected, isFalse);
+      expect(
+        find.byKey(const ValueKey('collection-selected-Favourites')),
+        findsOneWidget,
+      );
+      final selectedMaterial = tester.widget<Material>(
+        find.ancestor(of: favourites, matching: find.byType(Material)).first,
+      );
+      expect(selectedMaterial.color, isNot(laterMaterial.color));
+      expect(
+        find.descendant(of: save, matching: find.text('Add')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(field, 'Other');
+      await tester.pump();
+      expect(tester.widget<ListTile>(favourites).selected, isFalse);
+      expect(
+        find.byKey(const ValueKey('collection-selected-Favourites')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: save, matching: find.text('Create')),
+        findsOneWidget,
+      );
+
+      await tester.tap(later);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(tester.widget<ListTile>(favourites).selected, isFalse);
+      expect(tester.widget<ListTile>(later).selected, isTrue);
+      expect(
+        find.descendant(of: save, matching: find.text('Add')),
+        findsOneWidget,
+      );
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repository.saved, ['Later']);
+      expect(find.byType(CollectionDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('failed save of a chosen collection keeps the selection', (
+    tester,
+  ) async {
+    final repository = _Repository()..fail = true;
+    await mount(tester, repository, collections: const ['Favourites']);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final option = find.byKey(const ValueKey('collection-option-Favourites'));
+    await tester.tap(option);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CollectionDialog), findsOneWidget);
+    expect(tester.widget<ListTile>(option).selected, isTrue);
+    expect(
+      find.byKey(const ValueKey('collection-selected-Favourites')),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(field).decoration!.errorText, isNotNull);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    repository.fail = false;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repository.saved, ['Favourites', 'Favourites']);
+    expect(find.byType(CollectionDialog), findsNothing);
   });
 
   testWidgets('save trims the name and prevents overlapping submissions', (
@@ -406,6 +536,54 @@ void main() {
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(repository.saved, ['Favourites']);
+      expect(find.byType(CollectionDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact landscape with keyboard selects an existing collection and confirms',
+    (tester) async {
+      final repository = _Repository();
+      await mount(
+        tester,
+        repository,
+        collections: List.generate(1000, (i) => 'Collection $i'),
+        size: const Size(800, 360),
+        textScale: 1.3,
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ElevatedButton>(save).onPressed, isNull);
+      final dialogScroll = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      );
+      for (
+        var i = 0;
+        i < 4 && find.text('Collection 0').hitTestable().evaluate().isEmpty;
+        i++
+      ) {
+        await tester.drag(dialogScroll, const Offset(0, -80));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Collection 0').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Collection 0'));
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(
+        find.byKey(const ValueKey('collection-selected-Collection 0')),
+        findsOneWidget,
+      );
+      expect(save.hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repository.saved, ['Collection 0']);
       expect(find.byType(CollectionDialog), findsNothing);
       expect(tester.takeException(), isNull);
     },

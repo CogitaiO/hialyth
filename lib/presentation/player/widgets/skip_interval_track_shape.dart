@@ -1,5 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../../../domain/anime.dart';
+import '../../../../theme/player_tokens.dart';
+
+@immutable
+class TrackPiece {
+  const TrackPiece({
+    required this.isSkip,
+    required this.left,
+    required this.right,
+  });
+
+  final bool isSkip;
+  final double left;
+  final double right;
+}
 
 class SkipIntervalTrackShape extends RoundedRectSliderTrackShape {
   final List<SkipIntervalDb>? intervals;
@@ -7,7 +24,8 @@ class SkipIntervalTrackShape extends RoundedRectSliderTrackShape {
   final Color skipColor;
   final Color activeFallbackColor;
   final Color inactiveFallbackColor;
-  final double gapWidth;
+  final bool inlineSegments;
+  final double segmentGap;
 
   SkipIntervalTrackShape({
     required this.intervals,
@@ -15,8 +33,79 @@ class SkipIntervalTrackShape extends RoundedRectSliderTrackShape {
     required this.skipColor,
     required this.activeFallbackColor,
     required this.inactiveFallbackColor,
-    this.gapWidth = 3.0,
+    this.inlineSegments = false,
+    this.segmentGap = PlayerTokens.mobileSegmentGap,
   });
+
+  /// Partitions `[trackLeft, trackRight]` into normal and skip pieces with
+  /// [segmentGap] transparent gaps at both ends of each non-edge segment.
+  static List<TrackPiece> computeInlinePieces({
+    required double trackLeft,
+    required double trackRight,
+    required double durationInSeconds,
+    required List<SkipIntervalDb>? intervals,
+    required double segmentGap,
+  }) {
+    final trackWidth = trackRight - trackLeft;
+    if (trackWidth <= 0 || durationInSeconds <= 0) return const [];
+    final raw = <({double start, double end})>[];
+    for (final interval in intervals ?? const <SkipIntervalDb>[]) {
+      final s = interval.startTime;
+      final e = interval.endTime;
+      if (s == null || e == null) continue;
+      final start = s.clamp(0.0, durationInSeconds);
+      final end = e.clamp(0.0, durationInSeconds);
+      if (end <= start) continue;
+      raw.add((start: start, end: end));
+    }
+    if (raw.isEmpty) {
+      return [TrackPiece(isSkip: false, left: trackLeft, right: trackRight)];
+    }
+    raw.sort((a, b) => a.start.compareTo(b.start));
+    final merged = <({double start, double end})>[raw.first];
+    for (var i = 1; i < raw.length; i++) {
+      final next = raw[i];
+      final prev = merged.last;
+      if (next.start <= prev.end) {
+        merged[merged.length - 1] = (
+          start: prev.start,
+          end: math.max(prev.end, next.end),
+        );
+      } else {
+        merged.add(next);
+      }
+    }
+
+    final pieces = <TrackPiece>[];
+    final halfGap = segmentGap / 2;
+    var cursor = trackLeft;
+    for (final seg in merged) {
+      final rawStart = trackLeft + trackWidth * (seg.start / durationInSeconds);
+      final rawEnd = trackLeft + trackWidth * (seg.end / durationInSeconds);
+      final flushLeft = rawStart <= trackLeft + 0.5;
+      final flushRight = rawEnd >= trackRight - 0.5;
+      final segLeft = flushLeft
+          ? trackLeft
+          : math.max(cursor, rawStart + halfGap);
+      final segRight = flushRight
+          ? trackRight
+          : math.min(trackRight, rawEnd - halfGap);
+      if (segRight - segLeft < 1.0) continue;
+
+      if (!flushLeft) {
+        final normRight = segLeft - segmentGap;
+        if (normRight > cursor + 0.5) {
+          pieces.add(TrackPiece(isSkip: false, left: cursor, right: normRight));
+        }
+      }
+      pieces.add(TrackPiece(isSkip: true, left: segLeft, right: segRight));
+      cursor = flushRight ? trackRight : segRight + segmentGap;
+    }
+    if (cursor < trackRight - 0.5) {
+      pieces.add(TrackPiece(isSkip: false, left: cursor, right: trackRight));
+    }
+    return pieces;
+  }
 
   @override
   void paint(
@@ -30,106 +119,114 @@ class SkipIntervalTrackShape extends RoundedRectSliderTrackShape {
     bool isEnabled = false,
     bool isDiscrete = false,
     required TextDirection textDirection,
-    double additionalActiveTrackHeight =
-        2.0,
+    double additionalActiveTrackHeight = 2.0,
   }) {
     // Nothing to draw until the duration is known.
     if (durationInSeconds <= 0) return;
 
-    final Rect trackRect = getPreferredRect(
+    final trackRect = getPreferredRect(
       parentBox: parentBox,
       offset: offset,
       sliderTheme: sliderTheme,
       isEnabled: isEnabled,
       isDiscrete: isDiscrete,
     );
-
-    final Canvas canvas = context.canvas;
-
-    // Prefer the slider theme, then the caller's fallbacks.
-    final Color activeColor =
-        sliderTheme.activeTrackColor ?? activeFallbackColor;
-    final Color inactiveColor =
+    final canvas = context.canvas;
+    final activeColor = sliderTheme.activeTrackColor ?? activeFallbackColor;
+    final inactiveColor =
         sliderTheme.inactiveTrackColor ?? inactiveFallbackColor;
+    final radius = Radius.circular(trackRect.height / 2);
+    final activeRight = thumbCenter.dx.clamp(trackRect.left, trackRect.right);
 
-    // No skip intervals: draw a normal track.
-    if (intervals == null || intervals!.isEmpty) {
-      _drawSegment(canvas, trackRect.left, trackRect.right, trackRect,
-          thumbCenter.dx, activeColor, inactiveColor);
+    if (inlineSegments) {
+      final pieces = computeInlinePieces(
+        trackLeft: trackRect.left,
+        trackRight: trackRect.right,
+        durationInSeconds: durationInSeconds,
+        intervals: intervals,
+        segmentGap: segmentGap,
+      );
+      canvas.save();
+      canvas.clipRRect(RRect.fromRectAndRadius(trackRect, radius));
+      for (final piece in pieces) {
+        final playedColor = piece.isSkip ? skipColor : activeColor;
+        final unplayedColor = piece.isSkip
+            ? skipColor.withValues(alpha: 0.60)
+            : inactiveColor;
+        if (activeRight > piece.left) {
+          final playedEnd = math.min(piece.right, activeRight);
+          canvas.drawRect(
+            Rect.fromLTRB(
+              piece.left,
+              trackRect.top,
+              playedEnd,
+              trackRect.bottom,
+            ),
+            Paint()..color = playedColor,
+          );
+        }
+        if (activeRight < piece.right) {
+          final unplayedStart = math.max(piece.left, activeRight);
+          canvas.drawRect(
+            Rect.fromLTRB(
+              unplayedStart,
+              trackRect.top,
+              piece.right,
+              trackRect.bottom,
+            ),
+            Paint()..color = unplayedColor,
+          );
+        }
+      }
+      canvas.restore();
       return;
     }
 
-    double currentX = trackRect.left;
+    // One continuous inactive track, then the active portion up to the thumb.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, radius),
+      Paint()..color = inactiveColor,
+    );
+    if (activeRight > trackRect.left) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          trackRect.left,
+          trackRect.top,
+          activeRight,
+          trackRect.bottom,
+          radius,
+        ),
+        Paint()..color = activeColor,
+      );
+    }
 
-    final sortedIntervals = List<SkipIntervalDb>.from(intervals!)
+    final sorted = List<SkipIntervalDb>.from(intervals ?? const [])
       ..sort((a, b) => (a.startTime ?? 0).compareTo(b.startTime ?? 0));
-
-    for (var interval in sortedIntervals) {
-      if (interval.startTime == null || interval.endTime == null) continue;
-
-      double startPercent =
-          (interval.startTime! / durationInSeconds).clamp(0.0, 1.0);
-      double endPercent =
-          (interval.endTime! / durationInSeconds).clamp(0.0, 1.0);
-
-      double skipStartX = (trackRect.left + trackRect.width * startPercent)
-          .clamp(trackRect.left, trackRect.right);
-      double skipEndX = (trackRect.left + trackRect.width * endPercent)
-          .clamp(trackRect.left, trackRect.right);
-
-      // Leave a gap before the OP/ED segment.
-      if (skipStartX - (gapWidth / 2) > currentX) {
-        _drawSegment(canvas, currentX, skipStartX - (gapWidth / 2), trackRect,
-            thumbCenter.dx, activeColor, inactiveColor);
-      }
-
-      // Draw the OP/ED segment with a gap on both sides.
-      if (skipEndX - (gapWidth / 2) > skipStartX + (gapWidth / 2)) {
-        _drawSegment(
-            canvas,
-            skipStartX + (gapWidth / 2),
-            skipEndX - (gapWidth / 2),
-            trackRect,
-            thumbCenter.dx,
-            activeColor,
-            skipColor,
-            );
-      }
-
-      currentX = skipEndX + (gapWidth / 2);
-    }
-
-    if (currentX < trackRect.right) {
-      _drawSegment(canvas, currentX, trackRect.right, trackRect, thumbCenter.dx,
-          activeColor, inactiveColor);
-    }
-  }
-
-  // Draws one track segment, split at the thumb.
-  void _drawSegment(Canvas canvas, double left, double right, Rect trackRect,
-      double thumbX, Color activeCol, Color inactiveCol) {
-    if (left >= right) return;
-
-    final double radius = trackRect.height / 2;
-
-    // Watched part.
-    double activeRight =
-        left < thumbX ? (right < thumbX ? right : thumbX) : left;
-
-    if (activeRight > left) {
-      final RRect activeRRect = RRect.fromLTRBR(left, trackRect.top,
-          activeRight, trackRect.bottom, Radius.circular(radius));
-      canvas.drawRRect(activeRRect, Paint()..color = activeCol);
-    }
-
-    // Unwatched part.
-    double inactiveLeft =
-        right > thumbX ? (left > thumbX ? left : thumbX) : right;
-
-    if (inactiveLeft < right) {
-      final RRect inactiveRRect = RRect.fromLTRBR(inactiveLeft, trackRect.top,
-          right, trackRect.bottom, Radius.circular(radius));
-      canvas.drawRRect(inactiveRRect, Paint()..color = inactiveCol);
+    for (final interval in sorted) {
+      final start = interval.startTime;
+      final end = interval.endTime;
+      if (start == null || end == null) continue;
+      final startX =
+          (trackRect.left +
+                  trackRect.width * (start / durationInSeconds).clamp(0.0, 1.0))
+              .clamp(trackRect.left, trackRect.right);
+      final endX =
+          (trackRect.left +
+                  trackRect.width * (end / durationInSeconds).clamp(0.0, 1.0))
+              .clamp(trackRect.left, trackRect.right);
+      final rail = Rect.fromLTRB(
+        startX + PlayerTokens.skipRailInset,
+        trackRect.bottom + PlayerTokens.skipRailGap,
+        endX - PlayerTokens.skipRailInset,
+        trackRect.bottom +
+            PlayerTokens.skipRailGap +
+            PlayerTokens.skipRailHeight,
+      );
+      if (rail.width < 4) continue;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rail, const Radius.circular(1.5)),
+        Paint()..color = skipColor,
+      );
     }
   }
 }

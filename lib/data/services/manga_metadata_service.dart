@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'metadata_sanitizer.dart';
+
 class MangaMetadataException implements Exception {
   const MangaMetadataException(this.message);
 
@@ -149,7 +151,7 @@ class MangaMetadataService {
     final russian = (map['russian'] as String? ?? '').trim();
     final title = russian.isNotEmpty ? russian : name;
     if (title.isEmpty) return null;
-    final description = _cleanBbCode(
+    final description = MetadataSanitizer.cleanDescription(
       (map['description'] as String? ?? '').trim(),
     );
     final genres = <String>[];
@@ -334,18 +336,4 @@ class MangaMetadataService {
       .toLowerCase()
       .replaceAll(RegExp(r'[^a-z0-9а-яё]+', caseSensitive: false), ' ')
       .trim();
-
-  String _cleanBbCode(String text) {
-    var cleaned = text
-        .replaceAll(RegExp(r'\[url=[^\]]*\](.*?)\[/url\]'), r'$1')
-        .replaceAll(RegExp(r'\[/?[a-zA-Z][^\]]*\]'), '')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>');
-    cleaned = cleaned.replaceAll(RegExp(r'[ \t]+\n'), '\n').trim();
-    return cleaned;
-  }
 }

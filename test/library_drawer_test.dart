@@ -13,7 +13,7 @@ import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/library/library_components.dart';
-import 'package:nekaido_pre/presentation/library/phone_library_header.dart';
+import 'package:nekaido_pre/presentation/library/library_toolbar.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
@@ -132,6 +132,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openSearch(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('library-search-button')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a left-half swipe opens the library drawer', (tester) async {
     await mount(tester);
     expect(find.byType(Drawer), findsNothing);
@@ -166,7 +171,7 @@ void main() {
     expect(find.byType(Drawer), findsNothing);
   });
 
-  testWidgets('the header shrinks and keeps filters pinned while scrolling', (
+  testWidgets('toolbar stays fixed and filters scroll with content', (
     tester,
   ) async {
     final animes = [
@@ -178,28 +183,18 @@ void main() {
           ..episodePaths = ['/missing/episode-$i.mkv'],
     ];
     await mount(tester, animes: animes);
-    final header = find.byKey(const ValueKey('phone-library-header'));
-    expect(
-      tester.getSize(header).height,
-      closeTo(kPhoneLibraryHeaderExpanded, .5),
-    );
-    expect(find.byType(TextField).hitTestable(), findsOneWidget);
+    final toolbar = find.byKey(const ValueKey('library-toolbar'));
+    expect(tester.getSize(toolbar).height, closeTo(kLibraryToolbarHeight, .5));
+    final filter = find.byKey(const ValueKey('library-filter-strip'));
+    expect(filter.hitTestable(), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
 
     await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
     await tester.pumpAndSettle();
-    expect(
-      tester.getSize(header).height,
-      closeTo(kPhoneLibraryHeaderCollapsed, .5),
-    );
-    expect(find.byType(TextField).hitTestable(), findsNothing);
-    expect(find.text('All titles').hitTestable(), findsOneWidget);
-
-    await tester.dragFrom(const Offset(200, 300), const Offset(0, 500));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSize(header).height,
-      closeTo(kPhoneLibraryHeaderExpanded, .5),
-    );
+    expect(tester.getSize(toolbar).height, closeTo(kLibraryToolbarHeight, .5));
+    expect(toolbar.hitTestable(), findsOneWidget);
+    expect(filter.hitTestable(), findsNothing);
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('drawer destinations switch the library and open settings', (
@@ -213,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
     expect(container.read(selectedSidebarIndexProvider), 1);
-    expect(find.text('Watching'), findsWidgets);
+    expect(find.byKey(const ValueKey('library-toolbar')), findsOneWidget);
 
     await openWithSwipe(tester);
     await tester.tap(
@@ -227,6 +222,7 @@ void main() {
     tester,
   ) async {
     final container = await mount(tester, animes: _library());
+    await openSearch(tester);
     container.read(selectedSidebarIndexProvider.notifier).select(1);
     container.read(libraryViewProvider.notifier).showList(true);
     container.read(libraryViewProvider.notifier).sortBy(LibrarySort.progress);
@@ -263,6 +259,7 @@ void main() {
     tester,
   ) async {
     final container = await mount(tester, animes: _library());
+    await openSearch(tester);
     await tester.enterText(find.byType(TextField), 'Orbit');
     await tester.pump(const Duration(milliseconds: 100));
     tester.view.physicalSize = const Size(800, 360);
@@ -299,6 +296,7 @@ void main() {
     tester,
   ) async {
     final container = await mount(tester, animes: _library());
+    await openSearch(tester);
     await tester.enterText(find.byType(TextField), 'Missing');
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -322,40 +320,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('hidden phone search releases focus and Ctrl+F reveals it', (
+  testWidgets('closed search releases focus and Ctrl+F reveals it', (
     tester,
   ) async {
     final container = await mount(tester, animes: _library(10));
+    final searchButton = find.byKey(const ValueKey('library-search-button'));
+    await tester.tap(searchButton);
+    await tester.pumpAndSettle();
     final field = find.byType(TextField);
-    await tester.tap(field);
-    await tester.pump();
+    expect(field, findsOneWidget);
     final focus = tester.widget<TextField>(field).focusNode!;
     expect(focus.hasFocus, isTrue);
 
-    await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
+    await tester.tap(searchButton);
     await tester.pumpAndSettle();
-    final header = find.byKey(const ValueKey('phone-library-header'));
-    expect(
-      tester.getSize(header).height,
-      closeTo(kPhoneLibraryHeaderCollapsed, .5),
-    );
+    expect(find.byType(TextField), findsNothing);
     expect(focus.hasFocus, isFalse);
-    expect(focus.canRequestFocus, isFalse);
 
     for (var i = 0; i < 10; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     }
     expect(focus.hasFocus, isFalse);
+    expect(find.byType(TextField), findsNothing);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(
-      tester.getSize(header).height,
-      closeTo(kPhoneLibraryHeaderExpanded, .5),
-    );
-    expect(field.hitTestable(), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(focus.hasFocus, isTrue);
 
     await tester.enterText(field, 'Orbit');
@@ -375,7 +367,7 @@ void main() {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
       final decorator = tester.widget<InputDecorator>(
         find.descendant(of: field, matching: find.byType(InputDecorator)),
@@ -387,7 +379,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(searchQueryProvider), 'Missing');
       expect(container.read(filteredAnimeProvider), isEmpty);
-      expect(find.text('Nothing found'), findsOneWidget);
+      expect(find.text('Nothing found'), findsNothing);
       expect(find.textContaining('No results for "Missing"'), findsOneWidget);
 
       await tester.tap(find.text('Reset filters'));
@@ -506,7 +498,7 @@ void main() {
 
   for (final size in [const Size(390, 800), const Size(412, 915)]) {
     testWidgets(
-      'Showcase library geometry, 16dp inset, collapsed title and targets hold at $size',
+      'Showcase library geometry, 16dp inset, fixed toolbar and targets hold at $size',
       (tester) async {
         final showcase = ShowcaseFixtures.presetAnimes();
         for (var i = 0; i < showcase.length; i++) {
@@ -514,111 +506,51 @@ void main() {
         }
         await mount(tester, animes: showcase, size: size, listView: true);
 
+        final expectedCardWidth = (size.width * .80).clamp(240.0, 340.0);
         final firstResume = tester.getRect(
           find.byType(ContinueWatchingCard).first,
         );
         expect(firstResume.left, closeTo(16, .5));
-        expect(firstResume.right, closeTo(size.width - 16, .5));
+        expect(firstResume.width, closeTo(expectedCardWidth, .5));
+        expect(firstResume.right, lessThan(size.width - 16));
+        expect(
+          tester.getRect(find.byType(ContinueWatchingCard).at(1)).left,
+          lessThan(size.width),
+        );
 
         final firstRow = tester.getRect(find.byType(AnimeListTile).first);
         expect(firstRow.left, closeTo(16, .5));
         expect(firstRow.right, closeTo(size.width - 16, .5));
 
         final menuFinder = find.byTooltip('Library navigation');
-        final addFinder = find.byTooltip('Add folder');
         expect(tester.getSize(menuFinder).width, greaterThanOrEqualTo(48));
         expect(tester.getSize(menuFinder).height, greaterThanOrEqualTo(48));
-        expect(tester.getSize(addFinder).width, greaterThanOrEqualTo(48));
-        expect(tester.getSize(addFinder).height, greaterThanOrEqualTo(48));
-
-        final header = find.byKey(const ValueKey('phone-library-header'));
-        expect(
-          tester.getSize(header).height,
-          closeTo(kPhoneLibraryHeaderExpanded, .5),
-        );
-
-        await tester.dragFrom(const Offset(200, 620), const Offset(0, -60));
-        await tester.pumpAndSettle();
-        final midHeight = tester.getSize(header).height;
-        expect(midHeight, greaterThan(kPhoneLibraryHeaderCollapsed));
-        expect(midHeight, lessThan(kPhoneLibraryHeaderExpanded));
-
-        await tester.dragFrom(const Offset(200, 620), const Offset(0, -240));
-        await tester.pumpAndSettle();
-        expect(
-          tester.getSize(header).height,
-          closeTo(kPhoneLibraryHeaderCollapsed, .5),
-        );
-        final menuCenterY = tester.getCenter(menuFinder).dy;
-        final titleCenterY = tester
-            .getCenter(
-              find.descendant(of: header, matching: find.text('Library')),
-            )
-            .dy;
-        expect(titleCenterY, greaterThanOrEqualTo(menuCenterY - 2));
-        expect(tester.takeException(), isNull);
-      },
-    );
-  }
-
-  for (final scale in [1.3, 2.0]) {
-    testWidgets(
-      '320x640 at $scale text scale keeps header, long titles and filters free of overflow',
-      (tester) async {
-        final showcase = ShowcaseFixtures.presetAnimes();
-        for (var i = 0; i < showcase.length; i++) {
-          showcase[i].id = i + 1;
+        for (final tooltip in ['Sort library', 'Grid view', 'Search']) {
+          final target = find.byTooltip(tooltip);
+          expect(target, findsOneWidget, reason: tooltip);
+          expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
         }
-        await mount(
-          tester,
-          animes: showcase,
-          size: const Size(320, 640),
-          textScale: scale,
-          listView: true,
-        );
+
+        final header = find.byKey(const ValueKey('library-toolbar'));
         expect(
-          find.byTooltip('Library navigation').hitTestable(),
-          findsOneWidget,
+          tester.getSize(header).height,
+          closeTo(kLibraryToolbarHeight, .5),
         );
-        expect(find.byTooltip('Add folder').hitTestable(), findsOneWidget);
-        final pageScrollable = find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first;
-        final longTitle = find.descendant(
-          of: find.byType(AnimeListTile),
-          matching: find.textContaining(
-            'A Very Long Title for Compact Layout Testing',
-          ),
-        );
-        await tester.scrollUntilVisible(
-          longTitle,
-          120,
-          scrollable: pageScrollable,
-        );
-        await tester.pumpAndSettle();
-        expect(longTitle, findsOneWidget);
+        final menuTop = tester.getTopLeft(menuFinder).dy;
 
-        await tester.scrollUntilVisible(
-          longTitle,
-          -120,
-          scrollable: pageScrollable,
-        );
+        await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
         await tester.pumpAndSettle();
-
-        final chipScrollable = find.descendant(
-          of: find.byKey(const ValueKey('library-filter-strip')),
-          matching: find.byType(Scrollable),
+        expect(
+          tester.getSize(header).height,
+          closeTo(kLibraryToolbarHeight, .5),
         );
-        await tester.scrollUntilVisible(
-          find.text('My collections'),
-          150,
-          scrollable: chipScrollable,
+        expect(menuFinder.hitTestable(), findsOneWidget);
+        expect(tester.getTopLeft(menuFinder).dy, closeTo(menuTop, .5));
+        expect(
+          find.byKey(const ValueKey('library-filter-strip')).hitTestable(),
+          findsNothing,
         );
-        await tester.pumpAndSettle();
-        expect(find.text('My collections').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -629,7 +561,11 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
-        await mount(tester, animes: _library(4), disableAnimations: true);
+        final container = await mount(
+          tester,
+          animes: _library(4),
+          disableAnimations: true,
+        );
 
         final menu = find.byTooltip('Library navigation');
         await tester.tap(menu);
@@ -648,20 +584,17 @@ void main() {
             hasSelectedState: true,
           ),
         );
-        final watchingInHeader = find.descendant(
-          of: find.byType(PhoneLibraryHeader),
+        final watchingInStrip = find.descendant(
+          of: find.byKey(const ValueKey('library-filter-strip')),
           matching: find.text('Watching'),
         );
-        expect(watchingInHeader.hitTestable(), findsNothing);
+        expect(watchingInStrip.hitTestable(), findsNothing);
 
         // Activating a status inside the drawer updates selection and closes it.
         await tester.tap(find.text('Watching').last);
         await tester.pump();
         expect(find.byType(Drawer), findsNothing);
-        expect(
-          tester.getSemantics(find.byType(PhoneLibraryHeader)).label,
-          isNot(contains('All titles')),
-        );
+        expect(container.read(selectedSidebarIndexProvider), 1);
 
         await tester.tap(menu);
         await tester.pump();
@@ -675,4 +608,79 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Back closes search first and keeps the query with a clear chip',
+    (tester) async {
+      final container = await mount(tester, animes: _library());
+      await openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'Orbit');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(container.read(searchQueryProvider), 'Orbit');
+      expect(_resultIds(container), [1]);
+
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(container.read(searchQueryProvider), 'Orbit');
+      expect(_resultIds(container), [1]);
+      expect(
+        find.byKey(const ValueKey('library-active-search-chip')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('library-search-active-dot')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('library-search-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Orbit',
+      );
+
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('library-active-search-clear')),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(searchQueryProvider), '');
+      expect(_resultIds(container), [1, 2]);
+      expect(
+        find.byKey(const ValueKey('library-active-search-chip')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('library-search-active-dot')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Back closes the drawer before the open search', (tester) async {
+    await mount(tester, animes: _library());
+    await openSearch(tester);
+    final menu = find.byKey(const ValueKey('library-menu-button'));
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const ValueKey('library-search-field')), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-search-field')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

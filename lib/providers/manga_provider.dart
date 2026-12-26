@@ -7,9 +7,8 @@ import '../core/logger.dart';
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_content_hash.dart';
 import '../data/services/manga_cover_cache.dart';
-import '../data/services/library_folder_picker.dart';
-import '../data/services/manga_documents.dart';
 import '../data/services/manga_duplicates.dart';
+import '../data/services/library_folder_picker.dart';
 import '../data/services/manga_fingerprints.dart';
 import '../data/services/manga_index_models.dart';
 import '../data/services/manga_preferences.dart';
@@ -17,6 +16,7 @@ import '../data/services/manga_scan_metrics.dart';
 import '../data/services/manga_scanner.dart';
 import '../domain/manga.dart';
 import '../presentation/manga_reader/reader_behavior.dart';
+import '../utils/media_label_formatter.dart';
 import 'library_provider.dart';
 import 'standalone_notifier.dart';
 
@@ -203,35 +203,6 @@ class MangaIgnoredEntriesNotifier
   Future<void> remove(String key) async {
     await _preferences.removeIgnoredEntry(key);
     reload();
-  }
-}
-
-final mangaDuplicateHintDismissedProvider =
-    NotifierProvider<MangaDuplicateHintDismissedNotifier, bool>(
-      MangaDuplicateHintDismissedNotifier.fromProvider,
-    );
-
-class MangaDuplicateHintDismissedNotifier extends StandaloneNotifier<bool> {
-  MangaDuplicateHintDismissedNotifier(MangaPreferences preferences)
-    : _preferences = preferences {
-    initDetached(preferences.readDuplicateHintSeen());
-  }
-
-  MangaDuplicateHintDismissedNotifier.fromProvider();
-
-  late MangaPreferences _preferences;
-
-  @override
-  bool build() {
-    final preferences = ref.watch(mangaPreferencesProvider);
-    _preferences = preferences;
-    return attach(preferences.readDuplicateHintSeen());
-  }
-
-  Future<void> dismiss() async {
-    if (state) return;
-    state = true;
-    await _preferences.writeDuplicateHintSeen(true);
   }
 }
 
@@ -1299,27 +1270,8 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   static String _displayName(String root) => mangaDisplayName(root);
 }
 
-String mangaDisplayName(String location) {
-  if (MangaDocuments.isDocumentUri(location)) {
-    final uri = Uri.tryParse(location);
-    if (uri != null && uri.pathSegments.isNotEmpty) {
-      final raw = uri.pathSegments.last;
-      String decoded;
-      try {
-        decoded = Uri.decodeComponent(raw);
-      } catch (_) {
-        decoded = raw;
-      }
-      final leaf = decoded.split('/').last;
-      if (leaf.isNotEmpty) return leaf;
-    }
-  }
-  final normalized = location
-      .replaceAll('\\', '/')
-      .replaceFirst(RegExp(r'/+$'), '');
-  final parts = normalized.split('/');
-  return parts.isEmpty || parts.last.isEmpty ? normalized : parts.last;
-}
+String mangaDisplayName(String location) =>
+    MediaLabelFormatter.displayName(location);
 
 enum MediaLibraryMode { anime, manga }
 

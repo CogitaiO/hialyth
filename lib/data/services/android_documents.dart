@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../utils/media_label_formatter.dart';
 import 'document_access.dart';
 
 class AndroidDocuments {
@@ -23,9 +24,6 @@ class AndroidDocuments {
     }
   }
 
-  static String displayName(String path) {
-    if (!isDocumentUri(path)) return File(path).uri.pathSegments.last;
-    final segments = Uri.parse(path).pathSegments;
-    return segments.isEmpty ? path : segments.last.split('/').last;
-  }
+  static String displayName(String path) =>
+      MediaLabelFormatter.displayName(path);
 }

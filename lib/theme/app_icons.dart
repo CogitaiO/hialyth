@@ -33,8 +33,11 @@ abstract final class AppIcons {
   static const movie = Iconsax.video_copy;
   static const appLogo = Iconsax.video_play;
   static const videoLibrary = Iconsax.video_square_copy;
+  static const videoLibrarySelected = Iconsax.video_square;
   static const playlist = Iconsax.music_playlist_copy;
+  static const chapters = Iconsax.book_1_copy;
   static const image = Iconsax.image_copy;
+  static const imageSelected = Iconsax.image;
   static const imageSearch = Iconsax.search_normal_copy;
   static const imageMissing = Iconsax.gallery_slash_copy;
   static const imageBroken = Iconsax.gallery_slash_copy;
@@ -42,9 +45,12 @@ abstract final class AppIcons {
 
   static const play = Iconsax.play;
   static const pause = Iconsax.pause;
-  // Simple rounded silhouettes keep transport fades visually quiet.
-  static const transportPlay = Icons.play_arrow_rounded;
-  static const transportPause = Icons.pause_rounded;
+  // Iconsax transport glyphs keep the whole player in one icon family.
+  static const transportPlay = Iconsax.play;
+  static const transportPause = Iconsax.pause;
+  static const previous = Iconsax.previous;
+  static const collapse = Iconsax.arrow_down_1_copy;
+  static const speed = Iconsax.speedometer_copy;
   static const replay = Iconsax.repeat_circle;
   static const next = Iconsax.next;
   static const skipForward = Iconsax.forward;

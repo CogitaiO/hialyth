@@ -3,23 +3,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/l10n.dart';
 import '../../../providers/player/player_provider.dart';
-import '../../../theme/app_theme.dart';
+import '../../../providers/settings_provider.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_typography.dart';
-import '../../../theme/app_motion.dart';
-import '../../../widgets/animated_state_icon.dart';
-import '../../../widgets/play_pause_button.dart';
+import '../../../theme/player_tokens.dart';
+import '../../../widgets/animated_play_pause_icon.dart';
+import 'player_chrome_metrics.dart';
+import 'player_control_fade.dart';
+import 'player_controls.dart';
+import 'player_identity.dart';
 import 'player_progress_bar.dart';
 import 'track_selector_dialog.dart';
-import 'player_control_fade.dart';
 
 enum _PlayerSetting { audio, speed, episodes }
 
-/// Touch controls: actions at the top, transport in the centre, timeline below.
+/// Touch controls: actions at the top, transport in the centre, one dock below.
 class MobilePlayerOverlay extends ConsumerWidget {
-  const MobilePlayerOverlay({super.key, required this.title});
+  const MobilePlayerOverlay({
+    super.key,
+    required this.title,
+    this.episodeLabel,
+    this.artwork,
+  });
 
   final String title;
+  final String? episodeLabel;
+  final String? artwork;
 
   Future<void> _tracks(BuildContext context, WidgetRef ref, int index) async {
     final notifier = ref.read(playerProvider.notifier);
@@ -27,10 +38,7 @@ class MobilePlayerOverlay extends ConsumerWidget {
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) => Theme(
-          data: AppTheme.dark(accent: Colors.white),
-          child: TrackSelectorDialog(initialIndex: index),
-        ),
+        builder: (_) => TrackSelectorDialog(initialIndex: index),
       );
     } finally {
       notifier.endUiInteraction();
@@ -40,38 +48,44 @@ class MobilePlayerOverlay extends ConsumerWidget {
 
   Future<void> _settings(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(playerProvider.notifier);
-    final neutralTheme = AppTheme.dark(accent: Colors.white);
     notifier.beginUiInteraction();
     try {
       final action = await showModalBottomSheet<_PlayerSetting>(
         context: context,
         useSafeArea: true,
-        backgroundColor: context.appTheme.cardSurface,
-        builder: (sheetContext) => Theme(
-          data: neutralTheme,
-          child: SafeArea(
+        showDragHandle: true,
+        builder: (sheetContext) {
+          final tokens = sheetContext.appTheme;
+          final speed = ref.read(playerProvider).playbackSpeed;
+          return SafeArea(
             top: false,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.audiotrack_outlined),
+                    minTileHeight: 48,
+                    leading: const Icon(AppIcons.audio),
                     title: Text(context.l10n.playerAudioTracks),
                     onTap: () =>
                         Navigator.pop(sheetContext, _PlayerSetting.audio),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.speed),
+                    minTileHeight: 48,
+                    leading: const Icon(AppIcons.speed),
                     title: Text(context.l10n.playerSpeed),
                     trailing: Text(
-                      '${ref.read(playerProvider).playbackSpeed}x',
+                      formatPlayerSpeed(speed),
+                      style: AppTypography.monoSmall.copyWith(
+                        color: tokens.textSecondary,
+                      ),
                     ),
                     onTap: () =>
                         Navigator.pop(sheetContext, _PlayerSetting.speed),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.playlist_play),
+                    minTileHeight: 48,
+                    leading: const Icon(AppIcons.playlist),
                     title: Text(context.l10n.playerEpisodesNotes),
                     onTap: () =>
                         Navigator.pop(sheetContext, _PlayerSetting.episodes),
@@ -79,8 +93,8 @@ class MobilePlayerOverlay extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
-        ),
+          );
+        },
       );
       if (!context.mounted) return;
       switch (action) {
@@ -90,10 +104,11 @@ class MobilePlayerOverlay extends ConsumerWidget {
           final speed = await showModalBottomSheet<double>(
             context: context,
             useSafeArea: true,
-            backgroundColor: context.appTheme.cardSurface,
-            builder: (sheetContext) => Theme(
-              data: neutralTheme,
-              child: SafeArea(
+            showDragHandle: true,
+            builder: (sheetContext) {
+              final current = ref.read(playerProvider).playbackSpeed;
+              final accent = Theme.of(sheetContext).colorScheme.primary;
+              return SafeArea(
                 top: false,
                 child: SingleChildScrollView(
                   child: Column(
@@ -101,18 +116,18 @@ class MobilePlayerOverlay extends ConsumerWidget {
                     children: [
                       for (final speed in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
                         ListTile(
-                          title: Text('${speed}x'),
-                          trailing:
-                              speed == ref.read(playerProvider).playbackSpeed
-                              ? const Icon(Icons.check)
+                          minTileHeight: 48,
+                          title: Text(formatPlayerSpeed(speed)),
+                          trailing: speed == current
+                              ? Icon(AppIcons.check, color: accent)
                               : null,
                           onTap: () => Navigator.pop(sheetContext, speed),
                         ),
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           );
           if (!context.mounted) return;
           if (speed != null) notifier.setPlaybackSpeed(speed);
@@ -135,6 +150,10 @@ class MobilePlayerOverlay extends ConsumerWidget {
       playerProvider.select((s) => !s.isLoading && s.errorCode == null),
     );
     final skip = ref.watch(playerProvider.select((s) => s.activeSkip));
+    final sidebarOpen = ref.watch(
+      playerProvider.select((s) => s.isSidebarOpen),
+    );
+    if (sidebarOpen) return const SizedBox.shrink();
     final episode = ref.watch(
       playerProvider.select((s) {
         final index = s.playlist.indexOf(s.videoPath ?? '');
@@ -145,245 +164,290 @@ class MobilePlayerOverlay extends ConsumerWidget {
         );
       }),
     );
-    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final reduceTransparency = ref.watch(
+      settingsProvider.select((s) => s.reduceTransparency),
+    );
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
+    final wide = width >= 600;
+    final textScaler = media.textScaler;
+    final tokens = context.appTheme;
+    final l10n = context.l10n;
     final notifier = ref.read(playerProvider.notifier);
+    final info = PlayerMediaInfo(
+      title: title,
+      episodeLabel: episodeLabel,
+      artwork: artwork,
+    );
+    final horizontalPadding = wide
+        ? PlayerChromeMetrics.mobileOuterHorizontalPaddingWide
+        : PlayerChromeMetrics.mobileOuterHorizontalPaddingCompact;
+    final hasPrevious = episode.animeId != null && episode.previous != null;
+    final hasNext = episode.animeId != null && episode.hasNext;
     return PlayerControlFade(
       visible: visible,
-      duration: AppMotion.resolveDuration(
-        context,
-        const Duration(milliseconds: 140),
-      ),
-      child: IconButtonTheme(
-        data: IconButtonThemeData(
-          style: IconButton.styleFrom(
-            foregroundColor: Colors.white,
-            minimumSize: const Size.square(48),
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Decoration must not consume taps intended for the video.
-            const Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xB3000000),
-                        Color(0x40000000),
-                        Color(0x40000000),
-                        Color(0xB3000000),
-                      ],
-                      stops: [0, 0.3, 0.65, 1],
-                    ),
+      duration: AppMotion.resolveDuration(context, AppMotion.medium),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      tokens.scrim(.75),
+                      tokens.scrim(.32),
+                      tokens.scrim(0),
+                      tokens.scrim(0),
+                      tokens.scrim(.36),
+                      tokens.scrim(.80),
+                    ],
+                    stops: const [0.0, 0.16, 0.34, 0.64, 0.82, 1.0],
                   ),
                 ),
               ),
             ),
-            SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  wide ? 28 : 8,
-                  8,
-                  wide ? 28 : 8,
-                  8,
-                ),
-                child: Stack(
-                  children: [
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            key: const ValueKey('mobile-player-back'),
-                            tooltip: context.l10n.playerBack,
-                            icon: const Icon(
-                              Icons.keyboard_arrow_down,
-                              size: 32,
-                            ),
-                            onPressed: () => Navigator.pop(context),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: wide ? 20 : 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('mobile-player-subtitles'),
-                            tooltip: context.l10n.playerSubtitleTracks,
-                            icon: const Icon(
-                              Icons.closed_caption_outlined,
-                              size: 28,
-                            ),
-                            onPressed: () => _tracks(context, ref, 1),
-                          ),
-                          IconButton(
-                            key: const ValueKey('mobile-player-settings'),
-                            tooltip: context.l10n.settingsTitle,
-                            icon: const Icon(Icons.settings_outlined, size: 28),
-                            onPressed: () => _settings(context, ref),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (ready)
-                      Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 56,
-                              height: 56,
-                              child:
-                                  episode.animeId != null &&
-                                      episode.previous != null
-                                  ? _TransportButton(
-                                      controlKey: const ValueKey(
-                                        'mobile-player-previous',
-                                      ),
-                                      tooltip:
-                                          context.l10n.playerPreviousEpisode,
-                                      icon: Icons.skip_previous,
-                                      onPressed: () => notifier.loadVideo(
-                                        episode.animeId!,
-                                        episode.previous!,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            SizedBox(width: wide ? 40 : 24),
-                            PlayPauseButton(
-                              key: const ValueKey('mobile-player-play'),
-                              tooltip: context.l10n.playerPlayPause,
-                              playing: playing,
-                              size: 80,
-                              iconSize: 52,
-                              onPressed: notifier.togglePlay,
-                            ),
-                            SizedBox(width: wide ? 40 : 24),
-                            SizedBox(
-                              width: 56,
-                              height: 56,
-                              child: episode.animeId != null && episode.hasNext
-                                  ? _TransportButton(
-                                      controlKey: const ValueKey(
-                                        'mobile-player-next',
-                                      ),
-                                      tooltip: context.l10n.playerNextEpisode,
-                                      icon: Icons.skip_next,
-                                      onPressed: notifier.playNext,
-                                    )
-                                  : null,
-                            ),
-                          ],
+          ),
+          SafeArea(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: PlayerChromeMetrics.mobileOuterVerticalPadding,
+                    left: 0,
+                    right: 0,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        PlayerControlButton(
+                          key: const ValueKey('mobile-player-back'),
+                          icon: const Icon(AppIcons.collapse),
+                          tooltip: l10n.playerBack,
+                          size: PlayerTokens.controlTouchSize,
+                          onPressed: () => Navigator.pop(context),
                         ),
-                      ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (skip != null)
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TextButton(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.white,
+                        const SizedBox(
+                          width: PlayerChromeMetrics.mobileBackGap,
+                        ),
+                        Expanded(
+                          child: PlayerIdentity(
+                            info: info,
+                            compact: true,
+                            showArtwork:
+                                width >= 360 && textScaler.scale(14) <= 18,
+                          ),
+                        ),
+                        PlayerControlButton(
+                          key: const ValueKey('mobile-player-subtitles'),
+                          icon: const Icon(AppIcons.subtitles),
+                          tooltip: l10n.playerSubtitleTracks,
+                          size: PlayerTokens.controlTouchSize,
+                          onPressed: () => _tracks(context, ref, 1),
+                        ),
+                        PlayerControlButton(
+                          key: const ValueKey('mobile-player-settings'),
+                          icon: const Icon(AppIcons.settings),
+                          tooltip: l10n.settingsTitle,
+                          size: PlayerTokens.controlTouchSize,
+                          onPressed: () => _settings(context, ref),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AnimatedSwitcher(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            const Duration(milliseconds: 300),
+                          ),
+                          switchInCurve: AppMotion.enter,
+                          switchOutCurve: AppMotion.exit,
+                          layoutBuilder: (currentChild, previousChildren) =>
+                              currentChild ?? const SizedBox.shrink(),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(opacity: animation, child: child),
+                          child: skip == null
+                              ? const SizedBox.shrink(
+                                  key: ValueKey('empty_mobile_skip'),
+                                )
+                              : SizedBox(
+                                  key: const ValueKey('mobile-skip-row'),
+                                  width: double.infinity,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: PlayerSkipButton(
+                                          key: const ValueKey(
+                                            'mobile-player-skip',
+                                          ),
+                                          label: skip.type == 'op'
+                                              ? l10n.playerSkipOpening
+                                              : l10n.playerSkipEnding,
+                                          reduceTransparency:
+                                              reduceTransparency || sidebarOpen,
+                                          onPressed: () => notifier.seek(
+                                            Duration(
+                                              milliseconds:
+                                                  (skip.endTime * 1000).toInt(),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(
+                                        height:
+                                            PlayerChromeMetrics.mobileSkipGap,
+                                      ),
+                                    ],
                                   ),
-                                  onPressed: () => notifier.seek(
-                                    Duration(
-                                      milliseconds: (skip.endTime * 1000)
-                                          .toInt(),
+                                ),
+                        ),
+                        SizedBox(
+                          height: PlayerChromeMetrics.mobileTimelineAreaHeight(
+                            context,
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              const Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: PlayerProgressBar(
+                                  timelineOnly: true,
+                                  mobileStyle: true,
+                                ),
+                              ),
+                              Positioned(
+                                left: 0,
+                                bottom:
+                                    PlayerChromeMetrics.mobileTimeLabelBottom,
+                                child: IgnorePointer(
+                                  child: PlayerTimeLabel(
+                                    style: AppTypography.monoSmall.copyWith(
+                                      color: Colors.white,
+                                      shadows: const [
+                                        Shadow(
+                                          color: Color(0x99000000),
+                                          blurRadius: 4,
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  child: Text(
-                                    skip.type == 'op'
-                                        ? context.l10n.playerSkipOpening
-                                        : context.l10n.playerSkipEnding,
-                                  ),
                                 ),
                               ),
-                            Container(
-                              margin: const EdgeInsets.only(
-                                left: 12,
-                                bottom: 2,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black38,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: PlayerTimeLabel(
-                                style: AppTypography.mono.copyWith(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const PlayerProgressBar(
-                              timelineOnly: true,
-                              mobileStyle: true,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+          if (ready)
+            SafeArea(
+              left: false,
+              right: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final availableHeight = constraints.maxHeight;
+                  final topHeight = PlayerChromeMetrics.mobileTopChromeHeight(
+                    context,
+                  );
+                  final bottomHeight =
+                      PlayerChromeMetrics.mobileBottomChromeHeight(
+                        context,
+                        hasSkip: skip != null,
+                      );
+                  final safeCenter = availableHeight / 2;
+                  final minCenter =
+                      topHeight + 8 + PlayerTokens.mobilePlaySize / 2;
+                  final maxCenter =
+                      availableHeight -
+                      bottomHeight -
+                      8 -
+                      PlayerTokens.mobilePlaySize / 2;
+                  var transportCenter = safeCenter;
+                  if (minCenter <= maxCenter) {
+                    transportCenter = transportCenter.clamp(
+                      minCenter,
+                      maxCenter,
+                    );
+                  }
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: transportCenter - PlayerTokens.mobilePlaySize / 2,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PlayerCircleButton(
+                                key: const ValueKey('mobile-player-previous'),
+                                icon: const Icon(AppIcons.previous),
+                                tooltip: l10n.playerPreviousEpisode,
+                                size: PlayerTokens.mobileStepSize,
+                                iconSize: PlayerTokens.mobileStepIconSize,
+                                onPressed: hasPrevious
+                                    ? () => notifier.loadVideo(
+                                        episode.animeId!,
+                                        episode.previous!,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(
+                                width: PlayerChromeMetrics.mobileTransportGap,
+                              ),
+                              PlayerCircleButton(
+                                key: const ValueKey('mobile-player-play'),
+                                icon: AnimatedPlayPauseIcon(
+                                  playing: playing,
+                                  size: PlayerTokens.mobilePlayIconSize,
+                                  color: Colors.white,
+                                ),
+                                tooltip: l10n.playerPlayPause,
+                                size: PlayerTokens.mobilePlaySize,
+                                iconSize: PlayerTokens.mobilePlayIconSize,
+                                onPressed: notifier.togglePlay,
+                              ),
+                              const SizedBox(
+                                width: PlayerChromeMetrics.mobileTransportGap,
+                              ),
+                              PlayerCircleButton(
+                                key: const ValueKey('mobile-player-next'),
+                                icon: const Icon(AppIcons.next),
+                                tooltip: l10n.playerNextEpisode,
+                                size: PlayerTokens.mobileStepSize,
+                                iconSize: PlayerTokens.mobileStepIconSize,
+                                onPressed: hasNext ? notifier.playNext : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+        ],
       ),
-    );
-  }
-}
-
-class _TransportButton extends StatelessWidget {
-  const _TransportButton({
-    required this.controlKey,
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final Key controlKey;
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.appTheme;
-    return IconButton(
-      key: controlKey,
-      tooltip: tooltip,
-      onPressed: onPressed,
-      iconSize: 32,
-      style: IconButton.styleFrom(
-        fixedSize: const Size.square(56),
-        backgroundColor: tokens.scrim(.38),
-        foregroundColor: Colors.white,
-        shape: const CircleBorder(),
-      ),
-      icon: AnimatedStateIcon(icon),
     );
   }
 }

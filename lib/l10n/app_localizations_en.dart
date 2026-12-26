@@ -122,6 +122,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsCollection => 'Collection';
 
   @override
+  String get detailsAddToCollection => 'Add to collection';
+
+  @override
   String get detailsInformation => 'Information';
 
   @override
@@ -146,7 +149,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsNewCollection => 'New collection';
 
   @override
-  String get detailsChooseCollection => 'Or choose an existing collection';
+  String get detailsCollectionNameHint => 'Collection name';
+
+  @override
+  String get detailsChooseCollection => 'Existing collections';
 
   @override
   String get detailsChooseImage => 'Select from computer';
@@ -184,6 +190,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dialogAdd => 'Add';
+
+  @override
+  String get dialogCreate => 'Create';
 
   @override
   String get detailsPlayFromStart => 'Start from episode 1';
@@ -323,7 +332,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get playerNoNotes => 'There are no notes for this series';
+  String get playerNoNotes => 'No notes for this episode yet';
 
   @override
   String get playerNoTracks => 'No tracks available';
@@ -333,6 +342,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerTrackOff => 'Off';
+
+  @override
+  String playerTrackFallback(int number) {
+    return 'Track $number';
+  }
+
+  @override
+  String get playerNotesScopeHint =>
+      'Notes are saved at the current moment of this episode.';
+
+  @override
+  String playerNotesAtTime(String time) {
+    return 'Note at $time';
+  }
+
+  @override
+  String get playerSaveNote => 'Save note';
+
+  @override
+  String get playerDeleteNote => 'Delete note';
 
   @override
   String get playerBack => 'Back';
@@ -709,6 +738,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dialogRemove => 'Remove';
 
   @override
+  String get dialogHide => 'Hide';
+
+  @override
   String get dialogSave => 'Save';
 
   @override
@@ -861,6 +893,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryContinueWatching => 'Continue watching';
 
   @override
+  String libraryResumePoint(int episode, String time) {
+    return 'Ep. $episode · $time';
+  }
+
+  @override
   String get detailsReadLess => 'Show less';
 
   @override
@@ -936,7 +973,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryMediaManga => 'Manga';
 
   @override
+  String get librarySearch => 'Search';
+
+  @override
+  String get libraryDrawerBrowse => 'Browse';
+
+  @override
+  String get libraryDrawerStatus => 'Status';
+
+  @override
   String get mangaLibraryTitle => 'Manga library';
+
+  @override
+  String mangaTitleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count manga',
+      one: '1 manga',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get mangaEmptyTitle => 'Your manga library is empty';
@@ -1003,6 +1060,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaChapterSheetTitle => 'Chapters';
 
   @override
+  String mangaChapterNumber(int number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String mangaReaderChapterPosition(int chapter, int count) {
+    return 'Chapter $chapter of $count';
+  }
+
+  @override
   String mangaChapterPageCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1029,6 +1096,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaCoverError => 'Could not load this cover';
+
+  @override
+  String get mangaCoverLoading => 'Loading cover';
+
+  @override
+  String get mangaCoverMissing => 'No cover';
+
+  @override
+  String get mangaCoverUnavailable => 'Cover unavailable';
+
+  @override
+  String get mangaCoverFocus => 'Spread crop';
+
+  @override
+  String get mangaCoverFocusHint => 'Used for two-page spread covers';
+
+  @override
+  String get mangaCoverFocusLeft => 'Left';
+
+  @override
+  String get mangaCoverFocusCenter => 'Center';
+
+  @override
+  String get mangaCoverFocusRight => 'Right';
 
   @override
   String get mangaReaderImageError => 'Page failed to load';
@@ -1135,18 +1226,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaRemoveFromLibrary => 'Remove from library';
 
   @override
-  String get mangaRemoveTitleConfirmTitle => 'Remove from library?';
+  String get mangaDetailsRemoveShort => 'Remove';
+
+  @override
+  String mangaRemoveTitleConfirmTitle(String title) {
+    return 'Remove \"$title\" from library?';
+  }
 
   @override
   String get mangaRemoveTitleConfirmBody =>
       'This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.';
 
   @override
-  String get mangaRemoveChapterConfirmTitle => 'Remove chapter / source?';
+  String mangaRemoveChapterConfirmTitle(String chapter) {
+    return 'Remove \"$chapter\" from library?';
+  }
 
   @override
   String get mangaRemoveChapterConfirmBody =>
       'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.';
+
+  @override
+  String mangaRemoveAssembledChapterConfirmBody(int count) {
+    return 'This assembled chapter and its $count sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.';
+  }
+
+  @override
+  String mangaHideChapterConfirmTitle(String chapter) {
+    return 'Hide \"$chapter\"?';
+  }
+
+  @override
+  String get mangaHideChapterConfirmBody =>
+      'This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.';
 
   @override
   String get mangaChaptersButton => 'Chapters';
@@ -1211,10 +1323,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'No metadata yet. Lookup uses Shikimori and works offline once cached.';
 
   @override
-  String get mangaMetadataFetch => 'Fetch metadata';
+  String get mangaMetadataFetch => 'Fetch automatically';
 
   @override
-  String get mangaMetadataSearch => 'Search metadata';
+  String get mangaMetadataFetchHint => 'Find and apply the best match';
+
+  @override
+  String get mangaMetadataSearch => 'Search manually';
+
+  @override
+  String get mangaMetadataSearchOptionHint =>
+      'Pick a match from Shikimori results';
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';

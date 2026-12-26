@@ -27,7 +27,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ## Highlights
 
 - **Local-first.** Hialyth indexes the anime and manga folders you choose and never uploads or deletes your media. Libraries, metadata, progress, collections, and settings live in local Isar databases.
-- **Made for a phone.** True-black surfaces, a collapsing library header, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
+- **Made for a phone.** True-black surfaces, a compact shared library toolbar, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
 - **Artwork-led.** Accent colors are drawn from the current poster. When a poster is missing, Hialyth creates a deterministic tinted placeholder from the title.
 - **A player, not a launcher.** MediaKit / libmpv playback with audio and subtitle tracks, resumable progress, next-episode flow, picture-in-picture, and automatic OP/ED skipping through AniSkip.
 - **A poster you can pick up.** On mobile, drag a corner of the title poster to lift, rotate, and settle it back into place. The gesture is disabled on desktop and when Reduce motion is on.
@@ -47,8 +47,8 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ### Playback
 
 - Local playback through MediaKit / libmpv.
-- Audio and subtitle track selection.
-- Episode notes and progress saved back to Isar.
+- Audio and subtitle track selection with language and release metadata, selected-track visibility, and persisted per-title choices.
+- Episode notes and progress saved back to Isar; the player sidebar shows a compact header, and notes show a live timecode with keyboard-aware scrolling.
 - Automatic opening/ending skip when AniSkip returns timestamps.
 - Next-episode prompt and picture-in-picture.
 
@@ -64,7 +64,15 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ### Interface
 
 - AMOLED-friendly black surfaces with artwork-derived accents.
-- Collapsing library header with pinned status filters.
+- Compact shared library toolbar with expandable search, fixed Anime/Manga switch, and scrollable quick filters.
+- Readable file, folder, and episode labels with full paths available in tooltips.
+- Shared 48 dp back controls, book-style chapter icons, tonal current-row markers, and sanitized descriptions.
+- Manga covers with distinct loading/error/monogram states, 2:3 spread cropping with Left/Center/Right focus, and list actions inside the card surface.
+- Chapter sheet header with manga title and numbered fallbacks, danger-styled removal with named targets, high-contrast current chapter rows, and a single chapter label in the reader header.
+- Unified anime and manga details with cover-derived backdrop, exact 2:3 covers, one primary Read/Continue action, flat metadata tags and episode rows, shared expandable descriptions, and long-press cover/title action sheets with danger-styled removal.
+- Collection dialog separates creating a new collection from selecting an existing one with checkmarks, Create/Add labels, and compact-landscape keyboard scrolling; Planned titles auto-promote to Watching on saved progress without overriding manual Completed/Dropped, filter counts stay aligned, and Continue Watching shows the exact resume point (`Ep. N · M:SS`).
+- Title surfaces, dropdown menus, dialogs, sheets, manga chapter lists, and collection menus use the poster/cover color when available; global chrome uses the selected accent, and titles without a usable poster switch to the neutral theme.
+- Compact Settings tabs scroll with fade cues and auto-reveal the active tab, with accessible 48 dp targets and large-text fit.
 - Left navigation drawer with a wide swipe zone; Android's system Back edge stays free.
 - Grid and list layouts, search, sorting, and reduced-motion support.
 
@@ -80,7 +88,7 @@ Download the [latest stable Android release](https://github.com/CogitaiO/hialyth
 
 CBZ archives and image folders work on all three Android builds. CBR/RAR reading requires the `arm64-v8a` build, which includes `libarchive`.
 
-The release app uses `com.example.nekaido_pre`; debug builds use `com.example.nekaido_pre.debug` and keep separate data. Installing a release build will not pick up the debug library. Back up app data before upgrading.
+Current development builds use `com.cogitaio.hialyth`; debug builds use `com.cogitaio.hialyth.debug` and keep separate data. Released builds through `0.7.0` used `com.example.nekaido_pre` and install side-by-side as a separate app — back up app data and re-add folders when migrating. Installing a release build will not pick up the debug library.
 
 ## Project status
 
