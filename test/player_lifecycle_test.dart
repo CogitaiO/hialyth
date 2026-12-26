@@ -97,7 +97,7 @@ void main() {
       );
 
       lifecycle.start();
-      lifecycle.scheduleUiHide(
+      lifecycle.scheduleNextEpisode(
         const Duration(milliseconds: 20),
         () => timerCalled = true,
       );
@@ -205,14 +205,6 @@ void main() {
         ),
       );
 
-      lifecycle.scheduleUiHide(
-        const Duration(milliseconds: 10),
-        () => events.add('first-hide'),
-      );
-      lifecycle.scheduleUiHide(
-        const Duration(milliseconds: 25),
-        () => events.add('second-hide'),
-      );
       lifecycle.scheduleNextEpisode(
         const Duration(milliseconds: 10),
         () => events.add('first-next'),
@@ -223,7 +215,7 @@ void main() {
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(events, unorderedEquals(['second-hide', 'second-next']));
+      expect(events, ['second-next']);
 
       lifecycle.dispose();
       lifecycle.dispose();

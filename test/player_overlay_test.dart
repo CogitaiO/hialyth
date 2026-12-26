@@ -649,6 +649,58 @@ void main() {
       notifier.dispose();
     },
   );
+
+  testWidgets('opening the speed menu keeps controls visible past auto-hide', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final prefs = await SharedPreferences.getInstance();
+    final notifier = PlayerNotifier(
+      player_fakes.Repository(),
+      prefs,
+      engine: player_fakes.Backend(),
+      discordService: player_fakes.Presence(),
+    );
+    addTearDown(() {
+      if (notifier.mounted) notifier.dispose();
+    });
+    notifier.state = notifier.state.copyWith(
+      playback: notifier.state.playback.copyWith(
+        videoPath: '/episode.mkv',
+        isLoading: false,
+        isPlaying: true,
+        position: const Duration(seconds: 10),
+        duration: const Duration(seconds: 100),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerProvider.overrideWith(() => notifier),
+          sharedPrefsProvider.overrideWithValue(prefs),
+        ],
+        child: _app(const Scaffold(body: PlayerOverlay())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Speed'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<double>), findsWidgets);
+    expect(notifier.state.isUiVisible, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    expect(notifier.state.isUiVisible, isTrue);
+
+    await tester.tapAt(const Offset(4, 600));
+    await tester.pumpAndSettle();
+    expect(notifier.state.isUiVisible, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(notifier.state.isUiVisible, isFalse);
+  });
 }
 
 class _AutoNextBackend extends player_fakes.Backend {

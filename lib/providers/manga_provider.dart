@@ -1385,42 +1385,6 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
 String mangaDisplayName(String location) =>
     MediaLabelFormatter.displayName(location);
 
-enum MediaLibraryMode { anime, manga }
-
-final mediaLibraryModeProvider =
-    NotifierProvider<MediaLibraryModeNotifier, MediaLibraryMode>(
-      MediaLibraryModeNotifier.fromProvider,
-    );
-
-class MediaLibraryModeNotifier extends StandaloneNotifier<MediaLibraryMode> {
-  MediaLibraryModeNotifier(MangaPreferences preferences)
-    : _preferences = preferences {
-    initDetached(_modeFrom(preferences));
-  }
-
-  MediaLibraryModeNotifier.fromProvider();
-
-  late MangaPreferences _preferences;
-
-  static MediaLibraryMode _modeFrom(MangaPreferences preferences) =>
-      preferences.readMediaMode() == MediaLibraryMode.manga.name
-      ? MediaLibraryMode.manga
-      : MediaLibraryMode.anime;
-
-  @override
-  MediaLibraryMode build() {
-    final preferences = ref.watch(mangaPreferencesProvider);
-    _preferences = preferences;
-    return attach(_modeFrom(preferences));
-  }
-
-  void setMode(MediaLibraryMode mode) {
-    if (state == mode) return;
-    state = mode;
-    _preferences.writeMediaMode(mode.name);
-  }
-}
-
 final mangaReaderModeProvider =
     NotifierProvider<MangaReaderModeNotifier, ReadingMode>(
       MangaReaderModeNotifier.fromProvider,
