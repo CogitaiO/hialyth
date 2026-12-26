@@ -42,7 +42,7 @@ final mangaPreferencesProvider = Provider<MangaPreferences>((ref) {
   return MangaPreferences(ref.watch(sharedPrefsProvider));
 });
 
-final mangaLibraryProvider = StreamProvider<List<Manga>>((ref) {
+final mangaLibraryProvider = StreamProvider.autoDispose<List<Manga>>((ref) {
   return ref.watch(mangaRepoProvider).watchLibrary();
 });
 

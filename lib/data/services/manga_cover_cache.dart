@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -116,6 +117,9 @@ class MangaCoverCache {
   final Directory directory;
 
   static const int _probeBytes = 128 * 1024;
+  static const int _probeCacheLimit = 256;
+  static final LinkedHashMap<String, _CoverProbeCacheEntry> _probeCache =
+      LinkedHashMap<String, _CoverProbeCacheEntry>();
 
   String pathFor(String key) =>
       '${directory.path}${Platform.pathSeparator}${mangaStableHash(key)}.cover';
@@ -158,6 +162,47 @@ class MangaCoverCache {
     } finally {
       handle.closeSync();
     }
+  }
+
+  /// Reads the image header without blocking the UI isolate and memoizes the
+  /// result against the file's size/modified time in a bounded LRU cache.
+  /// Throws [FileSystemException] when the file cannot be read; returns null
+  /// when the header is unsupported or malformed.
+  static Future<MangaImageDimensions?> probeDimensionsAsync(String path) async {
+    final file = File(path);
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.notFound) {
+      throw FileSystemException('Cannot open file', path);
+    }
+    final cached = _probeCache[path];
+    if (cached != null &&
+        cached.length == stat.size &&
+        cached.modifiedMilliseconds == stat.modified.millisecondsSinceEpoch) {
+      _probeCache
+        ..remove(path)
+        ..[path] = cached;
+      return cached.dimensions;
+    }
+    final handle = await file.open();
+    final MangaImageDimensions? dimensions;
+    try {
+      final bytes = await handle.read(_probeBytes);
+      dimensions = MangaImageDimensions.parse(bytes);
+    } finally {
+      await handle.close();
+    }
+    final entry = _CoverProbeCacheEntry(
+      length: stat.size,
+      modifiedMilliseconds: stat.modified.millisecondsSinceEpoch,
+      dimensions: dimensions,
+    );
+    _probeCache
+      ..remove(path)
+      ..[path] = entry;
+    while (_probeCache.length > _probeCacheLimit) {
+      _probeCache.remove(_probeCache.keys.first);
+    }
+    return dimensions;
   }
 
   static bool isManualCoverSourceKey(String? sourceKey) =>
@@ -217,4 +262,16 @@ class MangaCoverCache {
       origin: MangaCoverOrigin.metadata,
     );
   }
+}
+
+class _CoverProbeCacheEntry {
+  const _CoverProbeCacheEntry({
+    required this.length,
+    required this.modifiedMilliseconds,
+    required this.dimensions,
+  });
+
+  final int length;
+  final int modifiedMilliseconds;
+  final MangaImageDimensions? dimensions;
 }

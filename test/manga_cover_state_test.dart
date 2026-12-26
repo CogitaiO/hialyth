@@ -125,6 +125,66 @@ void main() {
     );
   });
 
+  test(
+    'async cover probe matches sync parsing, caches by stat and refreshes',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('hialyth_cover_async_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/cover.png')
+        ..writeAsBytesSync(buildPng(width: 120, height: 180));
+      final sync = MangaCoverCache.probeDimensionsSync(file.path)!;
+      final first = await MangaCoverCache.probeDimensionsAsync(file.path);
+      expect(first!.width, sync.width);
+      expect(first.height, sync.height);
+      final cached = await MangaCoverCache.probeDimensionsAsync(file.path);
+      expect(cached!.width, 120);
+      expect(cached.height, 180);
+
+      file
+        ..writeAsBytesSync(buildPng(width: 240, height: 360))
+        ..setLastModifiedSync(DateTime.utc(2026, 2, 2));
+      final refreshed = await MangaCoverCache.probeDimensionsAsync(file.path);
+      expect(refreshed!.width, 240);
+      expect(refreshed.height, 360);
+
+      file.writeAsBytesSync([1, 2, 3, 4]);
+      expect(await MangaCoverCache.probeDimensionsAsync(file.path), isNull);
+      await expectLater(
+        MangaCoverCache.probeDimensionsAsync('${dir.path}/gone.png'),
+        throwsA(isA<FileSystemException>()),
+      );
+    },
+  );
+
+  testWidgets(
+    'cached cover reports loading before asynchronous dimensions resolve',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync(
+        'hialyth_cover_async_ui_',
+      );
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/cover.png')
+        ..writeAsBytesSync(buildPng(width: 300, height: 200));
+      final states = <MangaCoverState>[];
+      await tester.pumpWidget(
+        _host(
+          MangaCover(
+            manga: _manga(coverPath: file.path, sourceKey: 'image:cover.png'),
+            onStateChanged: states.add,
+          ),
+        ),
+      );
+      expect(states, isNotEmpty);
+      expect(states.first.status, MangaCoverStatus.loading);
+      expect(states.first.dimensions, isNull);
+
+      await _waitForImage(tester);
+      expect(states.last.status, MangaCoverStatus.ready);
+      expect(states.last.dimensions?.width, 300);
+      expect(states.last.dimensions?.height, 200);
+    },
+  );
+
   test('decodes enough resolution for landscape front-half crops', () {
     const frame = BoxConstraints.tightFor(width: 120, height: 180);
     final spread = coverDecodeBoxForAspect(frame, 1, 1.5);
