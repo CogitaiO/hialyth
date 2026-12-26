@@ -58,6 +58,8 @@ class AppSettings {
   final String audioLanguage;
   final String subLanguage;
   final String hwdec;
+  bool get hardwareAccelerationEnabled => hwdec != 'no';
+
   final bool discordRpcEnabled;
   final bool autoSkipEnabled;
   final bool reduceTransparency;
