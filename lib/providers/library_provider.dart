@@ -5,6 +5,7 @@ import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/debouncer.dart';
+import '../data/services/preferences_store.dart';
 import 'repositories_provider.dart';
 import 'standalone_notifier.dart';
 import '../domain/anime.dart';
@@ -273,38 +274,38 @@ final libraryViewProvider =
     );
 
 class LibraryViewController extends StandaloneNotifier<LibraryView> {
-  LibraryViewController(SharedPreferences prefs) : _prefs = prefs {
-    initDetached(_viewFrom(prefs));
+  LibraryViewController(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs) {
+    initDetached(_viewFrom(_store));
   }
 
   LibraryViewController.fromProvider();
 
-  late SharedPreferences _prefs;
+  late PreferencesStore _store;
 
-  static LibraryView _viewFrom(SharedPreferences prefs) => LibraryView(
+  static LibraryView _viewFrom(PreferencesStore store) => LibraryView(
     sort:
         LibrarySort.values
-            .where((s) => s.name == prefs.getString('library_sort'))
+            .where((s) => s.name == store.readLibrarySort())
             .firstOrNull ??
         LibrarySort.title,
-    list: prefs.getBool('library_list') ?? false,
+    list: store.readLibraryList(),
   );
 
   @override
   LibraryView build() {
-    final prefs = ref.watch(sharedPrefsProvider);
-    _prefs = prefs;
-    return attach(_viewFrom(prefs));
+    _store = PreferencesStore(ref.watch(sharedPrefsProvider));
+    return attach(_viewFrom(_store));
   }
 
   void sortBy(LibrarySort value) {
     state = LibraryView(sort: value, list: state.list);
-    _prefs.setString('library_sort', value.name);
+    _store.writeLibrarySort(value.name);
   }
 
   void showList(bool value) {
     state = LibraryView(sort: state.sort, list: value);
-    _prefs.setBool('library_list', value);
+    _store.writeLibraryList(value);
   }
 }
 

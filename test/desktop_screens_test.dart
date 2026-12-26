@@ -137,11 +137,17 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final prefs = await SharedPreferences.getInstance();
         final repo = _UnusedRepository();
+        final coverDir = Directory.systemTemp.createTempSync(
+          'hialyth_reset_cov_',
+        );
+        addTearDown(() => coverDir.deleteSync(recursive: true));
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               sharedPrefsProvider.overrideWithValue(prefs),
               animeRepoProvider.overrideWithValue(repo),
+              mangaRepoProvider.overrideWithValue(MemoryMangaRepository()),
+              mangaCoverDirectoryProvider.overrideWithValue(coverDir),
             ],
             child: MaterialApp(
               theme: AppTheme.dark(),

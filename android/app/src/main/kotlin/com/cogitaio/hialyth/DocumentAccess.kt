@@ -40,11 +40,11 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         val method = call.method
         val worker = when (method) {
             "scan", "exists", "checkPermission", "releasePermission" -> videoWorker
-            "scanTree", "materialize", "readBytes", "setCachePins", "trimCache" -> cacheWorker
+            "scanTree", "materialize", "readBytes", "setCachePins", "trimCache", "clearCache" -> cacheWorker
             else -> return result.notImplemented()
         }
         val raw = call.argument<String>("uri")
-        if (method != "setCachePins" && method != "trimCache" && raw == null) {
+        if (method != "setCachePins" && method != "trimCache" && method != "clearCache" && raw == null) {
             result.error("invalid_uri", "Missing document URI", null)
             return
         }
@@ -82,6 +82,10 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                         trimCacheUnpinned(null)
                         null
                     }
+                    "clearCache" -> {
+                        clearCache()
+                        null
+                    }
                     else -> null
                 }
                 main.post { result.success(value) }
@@ -107,6 +111,14 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                 file.delete()
             }
         }
+    }
+
+    private fun clearCache() {
+        val directory = File(context.cacheDir, "manga_cache")
+        if (directory.exists()) {
+            directory.listFiles()?.forEach { it.deleteRecursively() }
+        }
+        activeCacheKeys.clear()
     }
 
     private fun trimCacheUnpinned(protectedKey: String?) {

@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 
+import '../../data/services/preferences_store.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/media_library_mode.dart';
 import '../../providers/settings_provider.dart';
@@ -505,8 +506,8 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
   }
 
   Future<void> _checkAndShowVpnWarning() async {
-    final prefs = ref.read(sharedPrefsProvider);
-    final hasSeenWarning = prefs.getBool('has_seen_vpn_warning') ?? false;
+    final prefs = PreferencesStore(ref.read(sharedPrefsProvider));
+    final hasSeenWarning = prefs.readSeenVpnWarning();
 
     if (!hasSeenWarning) {
       if (!mounted) return;
@@ -549,7 +550,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                 foregroundColor: Theme.of(context).colorScheme.onPrimary,
               ),
               onPressed: () {
-                prefs.setBool('has_seen_vpn_warning', true);
+                prefs.writeSeenVpnWarning(true);
                 Navigator.pop(ctx);
               },
               child: Text(

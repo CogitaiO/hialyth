@@ -1,10 +1,8 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../theme/app_palette.dart';
+import '../data/services/preferences_store.dart';
 import 'library_provider.dart';
 import 'standalone_notifier.dart';
 
@@ -14,46 +12,41 @@ final savedFoldersProvider =
     );
 
 class SavedFoldersNotifier extends StandaloneNotifier<List<String>> {
-  static const _key = 'library_folders';
-
-  SavedFoldersNotifier(SharedPreferences prefs) : _prefs = prefs {
-    initDetached(prefs.getStringList(_key) ?? []);
+  SavedFoldersNotifier(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs) {
+    initDetached(_store.readLibraryFolders());
   }
 
   SavedFoldersNotifier.fromProvider();
 
-  late SharedPreferences _prefs;
+  late PreferencesStore _store;
 
   @override
   List<String> build() {
-    final prefs = ref.watch(sharedPrefsProvider);
-    _prefs = prefs;
-    return attach(prefs.getStringList(_key) ?? []);
+    _store = PreferencesStore(ref.watch(sharedPrefsProvider));
+    return attach(_store.readLibraryFolders());
   }
 
   void addFolder(String path) {
     if (!state.contains(path)) {
       state = [...state, path];
-      _prefs.setStringList(_key, state);
+      _store.writeLibraryFolders(state);
     }
   }
 
   void removeFolder(String path) {
     state = state.where((p) => p != path).toList();
-    _prefs.setStringList(_key, state);
+    _store.writeLibraryFolders(state);
   }
 }
 
 class AppSettings {
-  static const defaultAudioLanguage = 'jpn,jp,eng,en,rus,ru';
-  static const defaultSubtitleLanguage = 'eng,en,rus,ru';
-  static String decoderForPlatform(String? mode) {
-    if (!{'auto', 'auto-safe', 'no', 'd3d11va'}.contains(mode)) {
-      return 'auto-safe';
-    }
-    if (mode == 'd3d11va' && !Platform.isWindows) return 'auto-safe';
-    return mode!;
-  }
+  static const defaultAudioLanguage = PreferencesStore.defaultAudioLanguage;
+  static const defaultSubtitleLanguage =
+      PreferencesStore.defaultSubtitleLanguage;
+
+  static String decoderForPlatform(String? mode) =>
+      PreferencesStore.normalizeHardwareDecoder(mode);
 
   final String audioLanguage;
   final String subLanguage;
@@ -65,6 +58,7 @@ class AppSettings {
   final bool reduceTransparency;
   final bool reduceMotion;
   final int accentColorValue;
+  final double playerVolume;
 
   AppSettings({
     required this.audioLanguage,
@@ -75,7 +69,20 @@ class AppSettings {
     required this.reduceTransparency,
     this.reduceMotion = false,
     required this.accentColorValue,
+    this.playerVolume = 100.0,
   });
+
+  factory AppSettings.fromPreferences(PreferencesStore store) => AppSettings(
+    audioLanguage: store.readAudioLanguage(),
+    subLanguage: store.readSubtitleLanguage(),
+    hwdec: store.readHardwareDecoder(),
+    discordRpcEnabled: store.readDiscordRpcEnabled(),
+    autoSkipEnabled: store.readAutoSkip(),
+    reduceTransparency: store.readReduceTransparency(),
+    reduceMotion: store.readReduceMotion(),
+    accentColorValue: store.readAccentColorValue(),
+    playerVolume: store.readPlayerVolume(),
+  );
 
   AppSettings copyWith({
     String? audioLanguage,
@@ -86,6 +93,7 @@ class AppSettings {
     bool? reduceTransparency,
     bool? reduceMotion,
     int? accentColorValue,
+    double? playerVolume,
   }) {
     return AppSettings(
       audioLanguage: audioLanguage ?? this.audioLanguage,
@@ -96,6 +104,7 @@ class AppSettings {
       reduceTransparency: reduceTransparency ?? this.reduceTransparency,
       reduceMotion: reduceMotion ?? this.reduceMotion,
       accentColorValue: accentColorValue ?? this.accentColorValue,
+      playerVolume: playerVolume ?? this.playerVolume,
     );
   }
 }
@@ -105,72 +114,71 @@ final settingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
 );
 
 class AppSettingsNotifier extends StandaloneNotifier<AppSettings> {
-  AppSettingsNotifier(SharedPreferences prefs) : _prefs = prefs {
-    initDetached(_read(prefs));
+  AppSettingsNotifier(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs) {
+    initDetached(_read(_store));
   }
 
   AppSettingsNotifier.fromProvider();
 
-  late SharedPreferences _prefs;
+  late PreferencesStore _store;
 
-  static AppSettings _read(SharedPreferences prefs) => AppSettings(
-    audioLanguage:
-        prefs.getString('pref_alang') ?? AppSettings.defaultAudioLanguage,
-    subLanguage:
-        prefs.getString('pref_slang') ?? AppSettings.defaultSubtitleLanguage,
-    hwdec: AppSettings.decoderForPlatform(prefs.getString('pref_hwdec')),
-    discordRpcEnabled: prefs.getBool('pref_discord') ?? true,
-    autoSkipEnabled: prefs.getBool('pref_autoskip') ?? false,
-    reduceMotion: prefs.getBool('pref_reduce_motion') ?? false,
-    reduceTransparency: prefs.getBool('pref_reduce_transparency') ?? false,
-    accentColorValue:
-        prefs.getInt('pref_color') ?? AppPalette.fallbackAccent.toARGB32(),
-  );
+  static AppSettings _read(PreferencesStore store) =>
+      AppSettings.fromPreferences(store);
 
   @override
   AppSettings build() {
-    final prefs = ref.watch(sharedPrefsProvider);
-    _prefs = prefs;
-    return attach(_read(prefs));
+    _store = PreferencesStore(ref.watch(sharedPrefsProvider));
+    return attach(_read(_store));
   }
 
   void updateAudioLang(String langCode) {
-    state = state.copyWith(audioLanguage: langCode);
-    _prefs.setString('pref_alang', langCode);
+    final normalized = PreferencesStore.normalizeLanguageList(
+      langCode,
+      AppSettings.defaultAudioLanguage,
+    );
+    state = state.copyWith(audioLanguage: normalized);
+    _store.writeAudioLanguage(normalized);
   }
 
   void updateSubLang(String subLang) {
-    state = state.copyWith(subLanguage: subLang);
-    _prefs.setString('pref_slang', subLang);
+    final normalized = PreferencesStore.normalizeLanguageList(
+      subLang,
+      AppSettings.defaultSubtitleLanguage,
+    );
+    state = state.copyWith(subLanguage: normalized);
+    _store.writeSubtitleLanguage(normalized);
   }
 
   void updateHwdec(String mode) {
-    state = state.copyWith(hwdec: mode);
-    _prefs.setString('pref_hwdec', mode);
+    final normalized = PreferencesStore.normalizeHardwareDecoder(mode);
+    state = state.copyWith(hwdec: normalized);
+    _store.writeHardwareDecoder(normalized);
   }
 
   void toggleDiscordRpc(bool value) {
     state = state.copyWith(discordRpcEnabled: value);
-    _prefs.setBool('pref_discord', value);
+    _store.writeDiscordRpcEnabled(value);
   }
 
   void toggleAutoSkip(bool value) {
     state = state.copyWith(autoSkipEnabled: value);
-    _prefs.setBool('pref_autoskip', value);
+    _store.writeAutoSkip(value);
   }
 
   void toggleReduceTransparency(bool value) {
     state = state.copyWith(reduceTransparency: value);
-    _prefs.setBool('pref_reduce_transparency', value);
+    _store.writeReduceTransparency(value);
   }
 
   void toggleReduceMotion(bool value) {
     state = state.copyWith(reduceMotion: value);
-    _prefs.setBool('pref_reduce_motion', value);
+    _store.writeReduceMotion(value);
   }
 
   void updateAccentColor(Color color) {
-    state = state.copyWith(accentColorValue: color.toARGB32());
-    _prefs.setInt('pref_color', color.toARGB32());
+    final value = PreferencesStore.normalizeAccentColorValue(color.toARGB32());
+    state = state.copyWith(accentColorValue: value);
+    _store.writeAccentColorValue(value);
   }
 }
