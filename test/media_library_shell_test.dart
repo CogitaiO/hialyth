@@ -275,6 +275,70 @@ void main() {
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
   });
 
+  testWidgets(
+    'bottom mode tiles are equal-width, inset and sit above library content',
+    (tester) async {
+      await _mountShell(tester, size: const Size(390, 800));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('library-toolbar')),
+          matching: find.byKey(const ValueKey('media-mode-anime')),
+        ),
+        findsNothing,
+      );
+      final anime = tester.getRect(
+        find.byKey(const ValueKey('media-mode-anime')),
+      );
+      final manga = tester.getRect(
+        find.byKey(const ValueKey('media-mode-manga')),
+      );
+      expect(anime.left, closeTo(16, .5));
+      expect(manga.right, closeTo(390 - 16, .5));
+      expect(manga.left - anime.right, closeTo(12, .5));
+      expect(anime.width, closeTo(manga.width, .5));
+      expect(anime.height, greaterThanOrEqualTo(48));
+      expect(anime.top, closeTo(manga.top, .5));
+      expect(anime.bottom, closeTo(800 - 16, .5));
+      final content = tester.getRect(find.byType(CustomScrollView));
+      expect(content.bottom, lessThanOrEqualTo(anime.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('bottom mode tiles hide while the keyboard is open', (
+    tester,
+  ) async {
+    await _mountShell(tester);
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsNothing);
+    expect(find.byKey(const ValueKey('media-mode-manga')), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-mode-manga')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bottom mode tiles stay centered on wide screens', (
+    tester,
+  ) async {
+    await _mountShell(tester, size: const Size(1280, 720));
+    final anime = tester.getRect(
+      find.byKey(const ValueKey('media-mode-anime')),
+    );
+    final manga = tester.getRect(
+      find.byKey(const ValueKey('media-mode-manga')),
+    );
+    expect(manga.right - anime.left, closeTo(480, .5));
+    expect(anime.left, closeTo((1280 - 480) / 2, .5));
+    expect(manga.right, closeTo((1280 + 480) / 2, .5));
+    expect(anime.bottom, closeTo(720 - 16, .5));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in const [Size(320, 640), Size(390, 800), Size(800, 360)]) {
     testWidgets(
       'media switch fits and stays 48 dp at ${size.width.toInt()}x${size.height.toInt()}',

@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../providers/library_provider.dart';
-import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 import 'library_drawer_host.dart';
 
@@ -32,8 +30,9 @@ void closeLibrarySearch(WidgetRef ref) {
 
 /// Shared library toolbar used by both Anime and Manga libraries.
 ///
-/// Left side: menu button (when a drawer or no sidebar is available) and the
-/// Anime/Manga switch in a fixed position. Right side: per-library actions.
+/// Left side: menu button (when a drawer or no sidebar is available).
+/// Right side: per-library actions. The Anime/Manga switch lives in the
+/// shared bottom [LibraryModeTiles] bar owned by the shell.
 class LibraryToolbar extends StatelessWidget {
   const LibraryToolbar({
     super.key,
@@ -60,15 +59,7 @@ class LibraryToolbar extends StatelessWidget {
                 tooltip: context.l10n.libraryNavigation,
                 onTap: () => LibraryDrawerHost.open(context),
               ),
-            if (showMenu) const SizedBox(width: AppSpacing.xxs),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => Align(
-                  alignment: Alignment.centerLeft,
-                  child: _MediaModeSwitch(maxWidth: constraints.maxWidth),
-                ),
-              ),
-            ),
+            const Spacer(),
             ...actions,
           ],
         ),
@@ -212,218 +203,6 @@ class LibrarySearchField extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _MediaModeSwitch extends ConsumerWidget {
-  const _MediaModeSwitch({required this.maxWidth});
-
-  final double maxWidth;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(mediaLibraryModeProvider);
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final labelStyle = theme.textTheme.labelLarge!.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    final measureStyle = labelStyle.copyWith(fontWeight: FontWeight.w700);
-    double measure(String text) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: measureStyle),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width;
-      painter.dispose();
-      return width;
-    }
-
-    final animeLabel = l10n.libraryMediaAnime;
-    final mangaLabel = l10n.libraryMediaManga;
-    final animeWidth = measure(animeLabel);
-    final mangaWidth = measure(mangaLabel);
-    const segmentGap = AppSpacing.xxs;
-    double widthForLabel(double labelWidth) =>
-        (18 + AppSpacing.xxs + labelWidth + AppSpacing.xs * 2 + 4).clamp(
-          48.0,
-          double.infinity,
-        );
-    final animeSegmentWidth = widthForLabel(animeWidth);
-    final mangaSegmentWidth = widthForLabel(mangaWidth);
-    final showLabels =
-        maxWidth >= animeSegmentWidth + mangaSegmentWidth + segmentGap;
-    final selectedIconColor = theme.colorScheme.primary;
-    final unselectedIconColor = context.appTheme.textSecondary;
-
-    if (maxWidth < 96) {
-      final isAnime = mode == MediaLibraryMode.anime;
-      return SizedBox(
-        width: 48,
-        height: 48,
-        child: PopupMenuButton<MediaLibraryMode>(
-          key: const ValueKey('media-mode-compact'),
-          tooltip: l10n.libraryMediaSwitchLabel,
-          initialValue: mode,
-          padding: EdgeInsets.zero,
-          iconSize: 22,
-          icon: Icon(
-            isAnime ? AppIcons.videoLibrarySelected : AppIcons.imageSelected,
-            color: theme.colorScheme.primary,
-          ),
-          onSelected: (next) =>
-              ref.read(mediaLibraryModeProvider.notifier).setMode(next),
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: MediaLibraryMode.anime,
-              child: Row(
-                children: [
-                  const Icon(AppIcons.videoLibrary, size: 18),
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(l10n.libraryMediaAnime),
-                ],
-              ),
-            ),
-            PopupMenuItem(
-              value: MediaLibraryMode.manga,
-              child: Row(
-                children: [
-                  const Icon(AppIcons.image, size: 18),
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(l10n.libraryMediaManga),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Widget button({
-      required Key key,
-      required String label,
-      required double width,
-      required IconData icon,
-      required IconData selectedIcon,
-      required bool selected,
-      required VoidCallback onTap,
-    }) {
-      final duration = AppMotion.resolveDuration(context, AppMotion.normal);
-      final scheme = theme.colorScheme;
-      final tokens = context.appTheme;
-      return SizedBox(
-        key: key,
-        width: width,
-        height: 48,
-        child: Semantics(
-          button: true,
-          enabled: true,
-          selected: selected,
-          label: label,
-          onTap: onTap,
-          child: ExcludeSemantics(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                onTap: onTap,
-                child: Center(
-                  child: AnimatedContainer(
-                    duration: duration,
-                    curve: AppMotion.enter,
-                    height: 36,
-                    width: width,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: showLabels ? AppSpacing.xs : 0,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? scheme.primaryContainer
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
-                      border: Border.all(
-                        color: selected
-                            ? scheme.primary.withValues(alpha: .7)
-                            : Colors.transparent,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          selected ? selectedIcon : icon,
-                          size: 18,
-                          color: selected
-                              ? selectedIconColor
-                              : unselectedIconColor,
-                        ),
-                        if (showLabels) ...[
-                          const SizedBox(width: AppSpacing.xxs),
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: labelStyle.copyWith(
-                                color: selected
-                                    ? tokens.textPrimary
-                                    : tokens.textSecondary,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        button(
-          key: const ValueKey('media-mode-anime'),
-          label: animeLabel,
-          width: showLabels ? animeSegmentWidth : 48.0,
-          icon: AppIcons.videoLibrary,
-          selectedIcon: AppIcons.videoLibrarySelected,
-          selected: mode == MediaLibraryMode.anime,
-          onTap: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-            ref
-                .read(mediaLibraryModeProvider.notifier)
-                .setMode(MediaLibraryMode.anime);
-          },
-        ),
-        const SizedBox(width: segmentGap),
-        button(
-          key: const ValueKey('media-mode-manga'),
-          label: mangaLabel,
-          width: showLabels ? mangaSegmentWidth : 48.0,
-          icon: AppIcons.image,
-          selectedIcon: AppIcons.imageSelected,
-          selected: mode == MediaLibraryMode.manga,
-          onTap: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-            ref
-                .read(mediaLibraryModeProvider.notifier)
-                .setMode(MediaLibraryMode.manga);
-          },
-        ),
-      ],
     );
   }
 }

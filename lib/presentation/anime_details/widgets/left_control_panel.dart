@@ -46,10 +46,14 @@ class LeftControlPanel extends ConsumerWidget {
             aspectRatio: 2 / 3,
             child: Hero(
               tag: heroTag,
+              flightShuttleBuilder: AnimePosterFlightShuttle.builder(
+                cover: anime.coverUrl,
+                title: anime.title,
+              ),
               child: AnimeArtwork(
                 cover: anime.coverUrl,
                 title: anime.title,
-                radius: 16,
+                radius: AppRadii.xl,
               ),
             ),
           ),

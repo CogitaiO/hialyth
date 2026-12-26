@@ -2,6 +2,11 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.1] - 2026-12-26
+
+- Moved the Anime/Manga switcher from the shared top toolbar into a persistent bottom bar of two equal rounded tiles with an accent-tinted selected state, 48+ dp targets, centered 480 dp layout on wide screens, bottom safe-area handling, and hiding while the on-screen keyboard is open.
+- Fixed the anime poster briefly losing its rounded corners when returning from Details by keeping a 16 dp rounded clip in the shared Hero flight shuttle on both library and details posters; aligned the compact details poster radius to 16 dp.
+
 ## [0.7.3] - 2026-12-26
 
 Hialyth 0.7.3 — Anime Library Polish: resume-first phone layout and tighter anime library hierarchy.

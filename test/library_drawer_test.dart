@@ -185,6 +185,8 @@ void main() {
     await mount(tester, animes: animes);
     final toolbar = find.byKey(const ValueKey('library-toolbar'));
     expect(tester.getSize(toolbar).height, closeTo(kLibraryToolbarHeight, .5));
+    final search = find.byKey(const ValueKey('library-search-button'));
+    final searchTop = tester.getTopLeft(search).dy;
     final filter = find.byKey(const ValueKey('library-filter-strip'));
     expect(filter.hitTestable(), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
@@ -192,7 +194,8 @@ void main() {
     await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
     await tester.pumpAndSettle();
     expect(tester.getSize(toolbar).height, closeTo(kLibraryToolbarHeight, .5));
-    expect(toolbar.hitTestable(), findsOneWidget);
+    expect(search.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(search).dy, closeTo(searchTop, .5));
     expect(filter.hitTestable(), findsNothing);
     expect(find.byType(TextField), findsNothing);
   });

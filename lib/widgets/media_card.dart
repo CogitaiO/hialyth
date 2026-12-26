@@ -230,6 +230,10 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
                     aspectRatio: AppBreakpoints.posterAspect,
                     child: Hero(
                       tag: 'poster_${widget.anime.id}_library',
+                      flightShuttleBuilder: AnimePosterFlightShuttle.builder(
+                        cover: widget.anime.coverUrl,
+                        title: widget.anime.title,
+                      ),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
