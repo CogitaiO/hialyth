@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+
 import '../repositories/anime_repository.dart';
 import 'anime_filename_parser.dart';
 import 'android_documents.dart';
@@ -21,18 +22,39 @@ class ScanResult {
 
 typedef MetadataLookup = Future<Map<String, String>?> Function(String title);
 typedef DirectoryScanWorker = void Function((String, SendPort));
+typedef AndroidScanGroupWorker = Future<Map<String, List<String>>> Function(
+  List<Map<String, String>> files,
+);
+
+Future<Map<String, List<String>>> _groupAndroidFilesInIsolate(
+  List<Map<String, String>> files,
+) => Isolate.run(() => _groupAndroidFiles(files));
+
+Map<String, List<String>> _groupAndroidFiles(List<Map<String, String>> files) {
+  final grouped = <String, List<String>>{};
+  for (final file in files) {
+    final title = AnimeFilenameParser.parseTitle(file['name']!);
+    if (title.isNotEmpty) {
+      grouped.putIfAbsent(title, () => []).add(file['uri']!);
+    }
+  }
+  return grouped;
+}
 
 class FileDiscoveryService {
   FileDiscoveryService(
     this._repository, {
     MetadataLookup? metadataLookup,
     DirectoryScanWorker? scanWorker,
+    AndroidScanGroupWorker? androidScanWorker,
     this.scanTimeout = const Duration(minutes: 2),
   }) : _lookup = metadataLookup ?? ShikimoriService().fetchAnimeDetails,
-       _scanWorker = scanWorker ?? _runScan;
+       _scanWorker = scanWorker ?? _runScan,
+       _androidScanWorker = androidScanWorker ?? _groupAndroidFilesInIsolate;
   final AnimeRepository _repository;
   final MetadataLookup _lookup;
   final DirectoryScanWorker _scanWorker;
+  final AndroidScanGroupWorker _androidScanWorker;
   final Duration scanTimeout;
 
   Future<ScanResult> scanAndGroupFiles(
@@ -44,19 +66,14 @@ class FileDiscoveryService {
     if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
     if (Platform.isAndroid && !AndroidDocuments.isDocumentUri(root)) {
       throw const FileSystemException(
-          'Select this folder again to grant Android document access');
+        'Select this folder again to grant Android document access',
+      );
     }
     final Map<String, List<String>>? grouped;
     if (AndroidDocuments.isDocumentUri(root)) {
       final files = await AndroidDocuments.scan(root).timeout(scanTimeout);
       if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
-      grouped = <String, List<String>>{};
-      for (final file in files) {
-        final title = AnimeFilenameParser.parseTitle(file['name']!);
-        if (title.isNotEmpty) {
-          grouped.putIfAbsent(title, () => []).add(file['uri']!);
-        }
-      }
+      grouped = await _androidScanWorker(files).timeout(scanTimeout);
     } else {
       grouped = await _scan(root, cancellation);
     }
@@ -81,9 +98,8 @@ class FileDiscoveryService {
         continue;
       }
       try {
-        final metadata = await _lookup(
-          anime.scanTitle ?? anime.title,
-        ).timeout(const Duration(seconds: 18));
+        final metadata = await _lookup(anime.scanTitle ?? anime.title)
+            .timeout(const Duration(seconds: 18));
         if (isCancelled?.call() == true) break;
         if (metadata == null) {
           warnings.add(anime.title);

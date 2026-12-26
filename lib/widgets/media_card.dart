@@ -4,13 +4,13 @@ import '../theme/app_surfaces.dart';
 import '../widgets/artwork_theme_scope.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:nekaido_pre/data/services/shikimori_service.dart';
 
 import '../domain/anime.dart';
 import '../presentation/anime_details/anime_details_screen.dart';
+import '../../providers/anime_metadata_provider.dart';
 import '../../providers/repositories_provider.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
+import '../presentation/anime_details/dialogs/edit_anime_dialog.dart';
 import '../theme/app_icons.dart';
 import 'anime_artwork.dart';
 import '../theme/app_breakpoints.dart';
@@ -121,7 +121,6 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
           label: l10n.detailsEditPoster,
           onSelected: () => _showEditDialog(
             context,
-            ref,
             artworkColor: hints.color,
             artworkSource: hints.source,
           ),
@@ -474,113 +473,15 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
   }
 
   void _showEditDialog(
-    BuildContext context,
-    WidgetRef ref, {
+    BuildContext context, {
     Color? artworkColor,
     String? artworkSource,
   }) {
-    final titleController = TextEditingController(text: widget.anime.title);
-    final coverController = TextEditingController(
-      text: widget.anime.coverUrl ?? '',
-    );
-
-    showDialog(
-      context: context,
-      builder: (_) => ArtworkThemeScope(
-        artworkColor: artworkColor,
-        artworkSource: artworkSource,
-        builder: (dialogContext) {
-          final tokens = dialogContext.appTheme;
-          final l10n = dialogContext.l10n;
-          final primary = Theme.of(dialogContext).colorScheme.primary;
-          final onPrimary = Theme.of(dialogContext).colorScheme.onPrimary;
-          return AlertDialog(
-            backgroundColor: tokens.containerHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.xl),
-            ),
-            title: Text(
-              l10n.dialogEdit,
-              style: TextStyle(color: tokens.textPrimary),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleController,
-                  style: TextStyle(color: tokens.textPrimary),
-                  decoration: InputDecoration(
-                    labelText: l10n.detailsTitleField,
-                    labelStyle: TextStyle(color: primary),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: coverController,
-                  style: TextStyle(color: tokens.textPrimary),
-                  decoration: InputDecoration(
-                    labelText: l10n.detailsPosterUrl,
-                    labelStyle: TextStyle(color: primary),
-                    suffixIcon: IconButton(
-                      icon: Icon(AppIcons.folderOpen, color: primary),
-                      tooltip: l10n.detailsChooseImage,
-                      onPressed: () async {
-                        final result = await FilePicker.pickFile(
-                          type: FileType.image,
-                        );
-                        if (result?.path != null) {
-                          coverController.text = result!.path!;
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(
-                  l10n.dialogCancel,
-                  style: TextStyle(color: tokens.textMuted),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primary,
-                  foregroundColor: onPrimary,
-                ),
-                onPressed: () async {
-                  try {
-                    await ref
-                        .read(animeRepoProvider)
-                        .editAnimeDetails(
-                          widget.anime,
-                          titleController.text,
-                          coverController.text.isNotEmpty
-                              ? coverController.text
-                              : '',
-                        );
-                    if (dialogContext.mounted) {
-                      Navigator.pop(dialogContext);
-                    }
-                  } catch (_) {
-                    if (dialogContext.mounted) {
-                      ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        SnackBar(content: Text(l10n.commonSaveFailed)),
-                      );
-                    }
-                  }
-                },
-                child: Text(
-                  l10n.dialogSave,
-                  style: TextStyle(color: onPrimary),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+    showEditAnimeDialog(
+      context,
+      widget.anime,
+      artworkColor: artworkColor,
+      artworkSource: artworkSource,
     );
   }
 
@@ -590,8 +491,8 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
         content: Text(context.l10n.detailsSyncingMetadata(widget.anime.title)),
       ),
     );
-    final shikimori = ShikimoriService();
-    final meta = await shikimori.fetchAnimeDetails(widget.anime.title);
+    final fetchMetadata = ref.read(animeMetadataFetcherProvider);
+    final meta = await fetchMetadata(widget.anime.title);
 
     if (meta != null) {
       await ref

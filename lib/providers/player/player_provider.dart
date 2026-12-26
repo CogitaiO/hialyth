@@ -3,9 +3,7 @@ import 'dart:io';
 
 import '../../data/services/android_documents.dart';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/anime.dart';
@@ -14,6 +12,7 @@ import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
 import '../../data/services/playback_progress_service.dart';
 import '../../providers/repositories_provider.dart';
+import 'desktop_window_controller.dart';
 import 'playback_backend.dart';
 import 'playback_engine.dart';
 import 'playback_types.dart';
@@ -21,6 +20,7 @@ import 'playback_video.dart';
 import 'external_media_discovery.dart';
 import 'playback_progress_tracker.dart';
 import 'player_lifecycle.dart';
+import 'player_overlay_controller.dart';
 import 'player_state.dart';
 import 'anime_track_preferences.dart';
 import '../../core/logger.dart';
@@ -29,11 +29,41 @@ import '../settings_provider.dart';
 import '../standalone_notifier.dart';
 import '../../data/services/discord_service.dart';
 
+final playbackBackendProvider = Provider<PlaybackBackend>(
+  (ref) => PlaybackEngine(),
+);
+
+final desktopWindowControllerProvider = Provider<DesktopWindowController>(
+  (ref) => WindowManagerDesktopWindowController(),
+);
+
+final aniSkipServiceProvider = Provider<AniSkipService>(
+  (ref) => AniSkipService(),
+);
+
+final discordServiceProvider = Provider<DiscordService>(
+  (ref) => DiscordService(),
+);
+
+final externalMediaDiscoveryProvider = Provider<ExternalMediaDiscovery>(
+  (ref) => ExternalMediaDiscovery(),
+);
+
 final playerProvider =
     NotifierProvider.autoDispose<PlayerNotifier, AppPlayerState>(
       PlayerNotifier.fromProvider,
     );
 
+/// Owns one playback session: load cancellation and ordering, episode
+/// identity, track selection, progress writes ([PlaybackProgressTracker]) and
+/// engine lifecycle.
+///
+/// Responsibilities delegated to focused collaborators:
+/// - [PlayerOverlayController]: visibility, auto-hide timer, interaction lock,
+///   sidebar and scrub state (disposed with the session).
+/// - [DesktopWindowController]: desktop fullscreen/PiP window calls.
+/// - [PlayerLifecycle]: backend stream subscriptions and next-episode timer
+///   (disposed with the session).
 class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   /// Serializes dispose/finalize work across notifier instances that share a
   /// repository (for example rapid close and reopen of the player screen).
@@ -44,7 +74,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   late PlaybackProgressTracker _progress;
   late PlaybackBackend _engine;
   late PlayerLifecycle _lifecycle;
+  late PlayerOverlayController _overlay;
+  late DesktopWindowController _desktopWindow;
   late DiscordService _discordService;
+  late AniSkipService _aniSkipService;
   late ExternalMediaDiscovery _externalMedia;
   late bool _rpcEnabled;
   bool _initialized = false;
@@ -68,11 +101,6 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   int _lastStateSeconds = -1; // Throttle UI updates to one per second.
   bool _isAutoSkipping = false;
-  int _activeUiInteractions = 0;
-  bool _wasFullScreen = false;
-  bool _wasMaximized = false;
-  Size _previousSize = const Size(1280, 720);
-  Offset _previousPosition = Offset.zero;
   double _lastVolume = 100.0;
 
   Stream<Duration> get positionStream => _engine.positionStream;
@@ -115,6 +143,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     PlaybackBackend? engine,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
+    DesktopWindowController? desktopWindow,
+    AniSkipService? aniSkipService,
   }) : _providerCreated = false {
     _configure(
       repository,
@@ -123,6 +153,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       engine: engine,
       discordService: discordService,
       externalMedia: externalMedia,
+      desktopWindow: desktopWindow,
+      aniSkipService: aniSkipService,
     );
     initDetached(_initialState(prefs));
     _startPlayer();
@@ -144,6 +176,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     PlaybackBackend? engine,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
+    DesktopWindowController? desktopWindow,
+    AniSkipService? aniSkipService,
   }) {
     _repository = repository;
     _prefs = prefs;
@@ -153,6 +187,16 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _engine = engine ?? PlaybackEngine();
     _discordService = discordService ?? DiscordService();
     _externalMedia = externalMedia ?? ExternalMediaDiscovery();
+    _desktopWindow = desktopWindow ?? WindowManagerDesktopWindowController();
+    _aniSkipService = aniSkipService ?? AniSkipService();
+    _overlay = PlayerOverlayController(
+      readState: () => state.ui,
+      writeState: (ui) {
+        if (!mounted) return;
+        state = state.copyWith(ui: ui);
+      },
+      isPlaying: () => state.isPlaying,
+    );
   }
 
   void _startPlayer() {
@@ -187,7 +231,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       if (!_initialized || _disposed) {
         if (_initialized) _resetForRebuild();
         _disposed = false;
-        _configure(repository, prefs);
+        _configure(
+          repository,
+          prefs,
+          engine: ref.read(playbackBackendProvider),
+          desktopWindow: ref.read(desktopWindowControllerProvider),
+          aniSkipService: ref.read(aniSkipServiceProvider),
+          discordService: ref.read(discordServiceProvider),
+          externalMedia: ref.read(externalMediaDiscoveryProvider),
+        );
         initDetached(_initialState(prefs));
         _startPlayer();
         _initialized = true;
@@ -210,6 +262,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _resetForRebuild() {
+    _lifecycle.dispose();
+    _overlay.dispose();
     _loadGeneration++;
     _loadQueue = Future.value();
     _durationWaitCancelled = null;
@@ -223,9 +277,6 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _sessionConfirmed = true;
     _lastStateSeconds = -1;
     _isAutoSkipping = false;
-    _activeUiInteractions = 0;
-    _wasFullScreen = false;
-    _wasMaximized = false;
     _lastVolume = 100.0;
   }
 
@@ -322,8 +373,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       playback: state.playback.copyWith(isPlaying: playing),
     );
     if (playing) {
-      _startUiHider();
+      _overlay.notifyPlayingChanged(true);
     } else {
+      _overlay.notifyPlayingChanged(false);
       unawaited(
         _progress.saveNow(
           animeId: state.animeId,
@@ -641,7 +693,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           duration: state.duration == Duration.zero ? duration : state.duration,
         ),
       );
-      _startUiHider();
+      _overlay.notifyPlayingChanged(true);
       _updatePresence(
         title: anime?.title ?? 'Anime',
         episode: 'Watching',
@@ -675,7 +727,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
     if (episode == null) return;
     try {
-      final skips = await AniSkipService().getSkipTimes(
+      final skips = await _aniSkipService.getSkipTimes(
         anime.shikimoriId!,
         episode,
       );
@@ -794,21 +846,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void seek(Duration position) {
-    if (state.ui.scrubPosition != null) {
-      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
-    }
+    _overlay.clearScrubPosition();
     _engine.seek(position);
     showUi();
   }
 
   void setScrubPosition(Duration? position) {
     if (!mounted) return;
-    if (position == null) {
-      if (state.ui.scrubPosition == null) return;
-      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
-      return;
-    }
-    state = state.copyWith(ui: state.ui.copyWith(scrubPosition: position));
+    _overlay.setScrubPosition(position);
   }
 
   /// Persists the current in-memory position when Android backgrounds the
@@ -832,50 +877,29 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void toggleUi() {
-    state = state.copyWith(
-      ui: state.ui.copyWith(isUiVisible: !state.isUiVisible),
-    );
+    _overlay.toggleVisibility();
 
     _runOptionalEngineOperation(
       'setSubtitlesPosition',
       () => _engine.setSubtitlesPosition(controlsVisible: state.isUiVisible),
     );
-
-    if (state.isUiVisible) _startUiHider();
   }
 
   void showUi() {
-    if (!state.isUiVisible) {
-      state = state.copyWith(ui: state.ui.copyWith(isUiVisible: true));
-    }
-    _startUiHider();
-  }
-
-  void _startUiHider() {
-    _lifecycle.cancelUiHide();
-    if (!state.isUiVisible || _activeUiInteractions > 0) return;
-
-    _lifecycle.scheduleUiHide(const Duration(seconds: 3), () {
-      if (mounted && state.isPlaying && !state.isSidebarOpen) {
-        state = state.copyWith(ui: state.ui.copyWith(isUiVisible: false));
-      }
-    });
+    _overlay.show();
   }
 
   /// Keeps controls visible while a continuous control such as the timeline
-  /// is actively being dragged.
+  /// or an open menu is active.
   void beginUiInteraction() {
     if (!mounted) return;
-    _activeUiInteractions++;
-    showUi();
+    _overlay.beginInteraction();
   }
 
   /// Resumes the normal hide delay after a continuous interaction ends.
   void endUiInteraction() {
     if (!mounted) return;
-    if (_activeUiInteractions == 0) return;
-    _activeUiInteractions--;
-    if (_activeUiInteractions == 0) _startUiHider();
+    _overlay.endInteraction();
   }
 
   void setAudioTrack(PlaybackAudioTrack track) {
@@ -948,6 +972,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   void _cleanup() {
     cancelPendingLoad();
     _saveVolume();
+    _overlay.dispose();
     _lifecycle.dispose();
     _discordService.dispose();
     final finalState = latestState;
@@ -965,10 +990,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
 
     if (finalState.isPiP) {
-      windowManager.setAlwaysOnTop(false);
-      windowManager.setMinimumSize(const Size(840, 560));
-      windowManager.setSize(_previousSize);
-      windowManager.setPosition(_previousPosition);
+      unawaited(_desktopWindow.restoreAfterPiP());
     }
 
     final previousCleanup =
@@ -1030,69 +1052,41 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   Future<void> toggleFullscreen() async {
     showUi();
-    // windowManager is desktop-only; calling it on mobile would crash.
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      final isFull = await windowManager.isFullScreen();
-      await windowManager.setFullScreen(!isFull);
-    }
+    if (!_desktopWindow.isDesktop) return;
+    await _desktopWindow.toggleFullscreen();
+  }
+
+  /// Exits native fullscreen if it is active; returns whether it was closed.
+  Future<bool> exitFullScreenIfActive() {
+    if (!_desktopWindow.isDesktop) return Future.value(false);
+    return _desktopWindow.exitFullScreenIfActive();
   }
 
   void toggleSideBar() {
-    state = state.copyWith(
-      ui: state.ui.copyWith(isSidebarOpen: !state.isSidebarOpen),
-    );
-    if (state.isSidebarOpen) {
-      showUi();
-    } else {
-      _startUiHider();
-    }
+    _overlay.toggleSidebar();
   }
 
   Future<void> togglePiP() async {
     showUi();
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (!_desktopWindow.isDesktop) return;
+    try {
       if (state.isPiP) {
-        // Exit PiP.
-        await windowManager.setAlwaysOnTop(false);
-        // Restore the default minimum window size.
-        await windowManager.setMinimumSize(const Size(840, 560));
-
-        if (_wasFullScreen) {
-          await windowManager.setFullScreen(true);
-        } else if (_wasMaximized) {
-          await windowManager.maximize();
-        } else {
-          await windowManager.setSize(_previousSize);
-          await windowManager.setPosition(_previousPosition);
-        }
+        await _desktopWindow.exitPiP();
+        if (!mounted) return;
         state = state.copyWith(ui: state.ui.copyWith(isPiP: false));
         talker.info('Exiting PiP mode');
       } else {
-        // Enter PiP.
-        _wasFullScreen = await windowManager.isFullScreen();
-        _wasMaximized = await windowManager.isMaximized();
-        _previousSize = await windowManager.getSize();
-        _previousPosition = await windowManager.getPosition();
-
-        if (_wasFullScreen) {
-          await windowManager.setFullScreen(false);
-        }
-
-        state = state.copyWith(
-          ui: state.ui.copyWith(isPiP: true),
-        ); // Update the UI before resizing to avoid RenderFlex errors.
-        await Future.delayed(
-          const Duration(milliseconds: 50),
-        ); // Let the UI rebuild.
-
-        await windowManager.setAlwaysOnTop(true);
-        // Allow resizing the PiP window down to 320x180.
-        await windowManager.setMinimumSize(const Size(320, 180));
-        await windowManager.setSize(const Size(400, 225));
-        await windowManager.setAlignment(Alignment.bottomRight);
-
+        await _desktopWindow.enterPiP(
+          onPiPChanged: () {
+            if (!mounted) return;
+            // Update the UI before resizing to avoid RenderFlex errors.
+            state = state.copyWith(ui: state.ui.copyWith(isPiP: true));
+          },
+        );
         talker.info('Entering PiP mode');
       }
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to toggle PiP mode');
     }
   }
 }

@@ -22,6 +22,8 @@ import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/app_theme_extension.dart';
+import 'package:nekaido_pre/widgets/custom_title_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talker_flutter/talker_flutter.dart' show TalkerScreen;
 
@@ -265,6 +267,39 @@ void main() {
       expect(find.byType(MangaLibraryScreen), findsOneWidget);
     },
   );
+
+  testWidgets('desktop manga tab keeps the shared window title bar chrome', (
+    tester,
+  ) async {
+    await _mountShell(
+      tester,
+      size: const Size(1280, 720),
+      prefValues: {'library_media_mode': 'manga'},
+    );
+    expect(find.byType(MangaLibraryScreen), findsOneWidget);
+    final titleBar = find.descendant(
+      of: find.byType(MangaLibraryScreen),
+      matching: find.byType(CustomTitleBar),
+    );
+    expect(titleBar, findsOneWidget);
+    expect(tester.getSize(titleBar).height, AppSpacing.s40);
+    final toolbar = find.byKey(const ValueKey('library-toolbar'));
+    expect(
+      tester.getRect(titleBar).bottom,
+      lessThanOrEqualTo(tester.getRect(toolbar).top),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byType(CustomTitleBar), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MangaLibraryScreen), findsOneWidget);
+    expect(titleBar, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('saved library_media_mode=manga opens the manga tab directly', (
     tester,
