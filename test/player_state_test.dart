@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/services/aniskip_service.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_state.dart';
 
 void main() {
@@ -46,8 +46,8 @@ void main() {
         ui: state.ui.copyWith(isUiVisible: false, isSidebarOpen: true),
         tracks: state.tracks.copyWith(
           volume: 65,
-          audioTracks: const [AudioTrack('jpn', null, null)],
-          subtitleTracks: const [SubtitleTrack('rus', null, null)],
+          audioTracks: const [PlaybackAudioTrack('jpn', null, null)],
+          subtitleTracks: const [PlaybackSubtitleTrack('rus', null, null)],
         ),
       );
 
@@ -64,8 +64,14 @@ void main() {
       expect(updated.isPiP, isFalse);
 
       expect(updated.volume, 65);
-      expect(updated.audioTracks, const [AudioTrack('jpn', null, null)]);
-      expect(updated.subtitleTracks, const [SubtitleTrack('rus', null, null)]);
+      expect(
+        updated.audioTracks,
+        const [PlaybackAudioTrack('jpn', null, null)],
+      );
+      expect(
+        updated.subtitleTracks,
+        const [PlaybackSubtitleTrack('rus', null, null)],
+      );
     });
 
     test('keeps flat getters in sync with grouped state', () {
@@ -119,7 +125,7 @@ void main() {
   group('PlayerTrackMetadata', () {
     test('keeps language and title metadata separate', () {
       final audio = PlayerTrackMetadata.fromAudio(
-        const AudioTrack('2', 'Crunchyroll Dub', 'eng'),
+        const PlaybackAudioTrack('2', 'Crunchyroll Dub', 'eng'),
       );
       expect(audio.kind, PlayerTrackKind.audio);
       expect(audio.title, 'Crunchyroll Dub');
@@ -128,7 +134,7 @@ void main() {
       expect(audio.release, isNull);
 
       final bare = PlayerTrackMetadata.fromAudio(
-        const AudioTrack('3', null, null),
+        const PlaybackAudioTrack('3', null, null),
       );
       expect(bare.title, isNull);
       expect(bare.language, isNull);
@@ -138,10 +144,10 @@ void main() {
     test('resolves external subtitle release metadata and duplicates', () {
       final resolved = PlayerTrackMetadata.resolveSubtitles(
         const [
-          SubtitleTrack('s1', '02.ass', 'rus'),
-          SubtitleTrack('s2', '02.ass', 'rus'),
-          SubtitleTrack('s3', 'Signs.ass', null),
-          SubtitleTrack('s4', '03.srt', 'eng'),
+          PlaybackSubtitleTrack('s1', '02.ass', 'rus'),
+          PlaybackSubtitleTrack('s2', '02.ass', 'rus'),
+          PlaybackSubtitleTrack('s3', 'Signs.ass', null),
+          PlaybackSubtitleTrack('s4', '03.srt', 'eng'),
         ],
         externalSubsMap: const {
           '02.ass': ['Crunchyroll', 'Надписи'],

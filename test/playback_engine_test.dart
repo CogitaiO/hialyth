@@ -10,6 +10,7 @@ import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/player_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/player/playback_engine.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +46,23 @@ class _PlayerEvents extends PlatformPlayer {
     state = state.copyWith(completed: completed);
     completedController.add(completed);
   }
+
+  void publishTracks(Tracks tracks) {
+    state = state.copyWith(tracks: tracks);
+    tracksController.add(tracks);
+  }
+
+  void publishTrack(Track track) {
+    state = state.copyWith(track: track);
+    trackController.add(track);
+  }
+
+  void publishLog(PlayerLog event) => logController.add(event);
+
+  void publishSubtitle(List<String> lines) {
+    state = state.copyWith(subtitle: lines);
+    subtitleController.add(lines);
+  }
 }
 
 class _NativePlayback extends Fake implements NativePlayer {
@@ -77,6 +95,10 @@ class _NativePlayback extends Fake implements NativePlayer {
   void publishPlaying(bool playing) => _events.publishPlaying(playing);
   void publishCompleted(bool completed) =>
       _events.publishCompleted(completed);
+  void publishTracks(Tracks tracks) => _events.publishTracks(tracks);
+  void publishTrack(Track track) => _events.publishTrack(track);
+  void publishLog(PlayerLog event) => _events.publishLog(event);
+  void publishSubtitle(List<String> lines) => _events.publishSubtitle(lines);
 
   @override
   Future<String> getProperty(
@@ -131,7 +153,10 @@ class _NativePlayback extends Fake implements NativePlayer {
 
 class _PlaybackFixture {
   final native = _NativePlayback();
-  late final engine = PlaybackEngine(player: Player(platformPlayer: native));
+  late final engine = PlaybackEngine(
+    player: Player(platformPlayer: native),
+    videoOutputFactory: (_) => fakes.FakeVideoOutput(),
+  );
   final repository = fakes.Repository()
     ..records[1] = (Anime()
       ..id = 1
@@ -180,6 +205,80 @@ void main() {
     expect(received, _duration);
     await wait;
   });
+
+  testWidgets(
+    'PlaybackEngine maps engine tracks, selections, logs and subtitles to Hialyth types',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      final engine = fixture.engine;
+      addTearDown(engine.dispose);
+      PlaybackTracks? tracks;
+      PlaybackTrackSelection? selection;
+      PlaybackLogEvent? log;
+      List<String>? subtitles;
+      final subscriptions = <StreamSubscription<dynamic>>[
+        engine.tracksStream.listen((value) => tracks = value),
+        engine.trackStream.listen((value) => selection = value),
+        engine.logStream.listen((value) => log = value),
+        engine.subtitleStream.listen((value) => subtitles = value),
+      ];
+      addTearDown(() async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+      });
+
+      fixture.native.publishTracks(
+        const Tracks(
+          audio: [AudioTrack('2', 'Dub', 'rus', uri: true)],
+          subtitle: [SubtitleTrack('s1', 'Episode.ass', 'eng')],
+        ),
+      );
+      fixture.native.publishTrack(
+        const Track(
+          audio: AudioTrack('2', 'Dub', 'rus', uri: true),
+          subtitle: SubtitleTrack('s1', 'Episode.ass', 'eng'),
+        ),
+      );
+      fixture.native.publishLog(
+        const PlayerLog(prefix: 'mpv', level: 'warn', text: 'slow frame'),
+      );
+      fixture.native.publishSubtitle(const ['Hello', 'World']);
+      await tester.pump();
+
+      expect(
+        tracks,
+        const PlaybackTracks(
+          audio: [
+            PlaybackAudioTrack(
+              '2',
+              'Dub',
+              'rus',
+              source: PlaybackTrackSource.uri,
+            ),
+          ],
+          subtitle: [PlaybackSubtitleTrack('s1', 'Episode.ass', 'eng')],
+        ),
+      );
+      expect(
+        selection,
+        const PlaybackTrackSelection(
+          audio: PlaybackAudioTrack(
+            '2',
+            'Dub',
+            'rus',
+            source: PlaybackTrackSource.uri,
+          ),
+          subtitle: PlaybackSubtitleTrack('s1', 'Episode.ass', 'eng'),
+        ),
+      );
+      expect(log?.prefix, 'mpv');
+      expect(log?.level, PlaybackLogLevel.warning);
+      expect(log?.text, 'slow frame');
+      expect(subtitles, ['Hello', 'World']);
+      expect(engine.currentSubtitleLines, ['Hello', 'World']);
+    },
+  );
 
   testWidgets('an unknown duration arrives after 300 ms, then Seek and Play', (
     tester,

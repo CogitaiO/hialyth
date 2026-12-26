@@ -1,6 +1,5 @@
-import 'package:media_kit/media_kit.dart';
-
 import '../../data/services/aniskip_service.dart';
+import 'playback_types.dart';
 
 /// Immutable state for the currently loaded playback session.
 class PlayerPlaybackState {
@@ -109,7 +108,7 @@ class PlayerUiState {
   }
 }
 
-/// Audio, subtitle and volume state exposed by media_kit.
+/// Audio, subtitle and volume state owned by Hialyth.
 class PlayerTracksState {
   const PlayerTracksState({
     this.volume = 100.0,
@@ -121,18 +120,18 @@ class PlayerTracksState {
   });
 
   final double volume;
-  final List<AudioTrack> audioTracks;
-  final List<SubtitleTrack> subtitleTracks;
-  final AudioTrack? currentAudio;
-  final SubtitleTrack? currentSubtitle;
+  final List<PlaybackAudioTrack> audioTracks;
+  final List<PlaybackSubtitleTrack> subtitleTracks;
+  final PlaybackAudioTrack? currentAudio;
+  final PlaybackSubtitleTrack? currentSubtitle;
   final Map<String, List<String>> externalSubsMap;
 
   PlayerTracksState copyWith({
     double? volume,
-    List<AudioTrack>? audioTracks,
-    List<SubtitleTrack>? subtitleTracks,
-    AudioTrack? currentAudio,
-    SubtitleTrack? currentSubtitle,
+    List<PlaybackAudioTrack>? audioTracks,
+    List<PlaybackSubtitleTrack>? subtitleTracks,
+    PlaybackAudioTrack? currentAudio,
+    PlaybackSubtitleTrack? currentSubtitle,
     Map<String, List<String>>? externalSubsMap,
   }) {
     return PlayerTracksState(
@@ -173,7 +172,7 @@ class PlayerTrackMetadata {
 
   String? get languageLabel => PlayerTrackLanguage.label(language);
 
-  factory PlayerTrackMetadata.fromAudio(AudioTrack track) =>
+  factory PlayerTrackMetadata.fromAudio(PlaybackAudioTrack track) =>
       PlayerTrackMetadata(
         kind: PlayerTrackKind.audio,
         id: track.id,
@@ -182,7 +181,7 @@ class PlayerTrackMetadata {
       );
 
   factory PlayerTrackMetadata.fromSubtitle(
-    SubtitleTrack track, {
+    PlaybackSubtitleTrack track, {
     Map<String, List<String>> externalSubsMap = const {},
     required Map<String, int> fileCounters,
   }) {
@@ -207,12 +206,12 @@ class PlayerTrackMetadata {
     );
   }
 
-  static List<PlayerTrackMetadata> resolveAudio(List<AudioTrack> tracks) => [
-    for (final track in tracks) PlayerTrackMetadata.fromAudio(track),
-  ];
+  static List<PlayerTrackMetadata> resolveAudio(
+    List<PlaybackAudioTrack> tracks,
+  ) => [for (final track in tracks) PlayerTrackMetadata.fromAudio(track)];
 
   static List<PlayerTrackMetadata> resolveSubtitles(
-    List<SubtitleTrack> tracks, {
+    List<PlaybackSubtitleTrack> tracks, {
     Map<String, List<String>> externalSubsMap = const {},
   }) {
     final fileCounters = <String, int>{};
@@ -241,7 +240,7 @@ class PlayerTrackMetadata {
       RegExp(r'\.(ass|ssa|srt|vtt|sub)$', caseSensitive: false).hasMatch(name);
 }
 
-/// Maps media_kit ISO language codes to readable language names.
+/// Maps ISO language codes to readable language names.
 abstract final class PlayerTrackLanguage {
   static const Map<String, String> _names = {
     'ar': 'Arabic',
@@ -376,10 +375,10 @@ class AppPlayerState {
   bool get isSidebarOpen => ui.isSidebarOpen;
 
   double get volume => tracks.volume;
-  List<AudioTrack> get audioTracks => tracks.audioTracks;
-  List<SubtitleTrack> get subtitleTracks => tracks.subtitleTracks;
-  AudioTrack? get currentAudio => tracks.currentAudio;
-  SubtitleTrack? get currentSubtitle => tracks.currentSubtitle;
+  List<PlaybackAudioTrack> get audioTracks => tracks.audioTracks;
+  List<PlaybackSubtitleTrack> get subtitleTracks => tracks.subtitleTracks;
+  PlaybackAudioTrack? get currentAudio => tracks.currentAudio;
+  PlaybackSubtitleTrack? get currentSubtitle => tracks.currentSubtitle;
   Map<String, List<String>> get externalSubsMap => tracks.externalSubsMap;
 
   AppPlayerState copyWith({

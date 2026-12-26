@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nekaido_pre/providers/settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/services.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
+import 'package:nekaido_pre/providers/player/playback_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../providers/player/player_provider.dart';
@@ -38,7 +38,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _playerUi = MethodChannel('hialyth/player_ui');
-  late final VideoController _videoController;
+  late final PlaybackVideoOutput _videoOutput;
   late final AppLifecycleListener _lifecycleListener;
   final FocusNode _playerFocusNode = FocusNode();
   int _seekAccumulator = 0;
@@ -54,24 +54,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
     talker.info('PlayerScreen: Initializing screen');
     final playerNotifier = ref.read(playerProvider.notifier);
-    final hwdecMode = ref.read(settingsProvider).hwdec;
-    final isHardwareDisabled = (hwdecMode == 'no');
+    final settings = ref.read(settingsProvider);
 
     talker.debug(
-      'PlayerScreen: Create VideoController (hwdec: $hwdecMode, enableHardwareAcceleration: ${!isHardwareDisabled})',
+      'PlayerScreen: Create video output (decoder profile: ${settings.hwdec})',
     );
 
-    _videoController = VideoController(
-      playerNotifier.player,
-      configuration: VideoControllerConfiguration(
-        hwdec: hwdecMode,
-        enableHardwareAcceleration: !isHardwareDisabled,
+    _videoOutput = playerNotifier.createVideoOutput(
+      PlaybackVideoConfig(
+        hardwareDecoderProfile: settings.hwdec,
+        hardwareAccelerationEnabled: settings.hardwareAccelerationEnabled,
       ),
-    );
-
-    (playerNotifier.player.platform as dynamic)?.setProperty(
-      'hwdec',
-      hwdecMode,
     );
 
     _lifecycleListener = AppLifecycleListener(
@@ -97,11 +90,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
     talker.info('PlayerScreen: Closing screen (dispose)');
     _lifecycleListener.dispose();
-    try {
-      talker.info('PlayerScreen: VideoController destroyed successfully');
-    } catch (e, st) {
-      talker.handle(e, st, 'PlayerScreen: Error destroying VideoController');
-    }
+    unawaited(_videoOutput.dispose());
     super.dispose();
     _playerFocusNode.dispose();
   }
@@ -296,23 +285,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           Positioned.fill(
                             child: Container(
                               color: tokens.videoSurface,
-                              child: Center(
-                                child: Video(
-                                  controller: _videoController,
-                                  controls: NoVideoControls,
-                                  fit: BoxFit.contain,
-                                  subtitleViewConfiguration:
-                                      const SubtitleViewConfiguration(
-                                        visible: false,
-                                      ),
-                                ),
-                              ),
+                              child: Center(child: _videoOutput.buildView()),
                             ),
                           ),
                           Positioned.fill(
                             child: PlayerSubtitleLayer(
-                              subtitleStream: notifier.player.stream.subtitle,
-                              initialSubtitle: notifier.player.state.subtitle,
+                              subtitleStream: notifier.subtitleStream,
+                              initialSubtitle: notifier.currentSubtitleLines,
                               sidebarOpen: playerState.isSidebarOpen,
                               hasSkip: playerState.hasActiveSkip,
                               visible: !statusVisible,

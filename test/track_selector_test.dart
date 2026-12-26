@@ -1,36 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/widgets/track_selector_dialog.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as player_fakes;
 
-class _TrackBackend extends player_fakes.Backend {
-  final selectedAudio = <AudioTrack>[];
-  final selectedSubtitles = <SubtitleTrack>[];
-
-  @override
-  Future<void> setAudioTrack(AudioTrack track) async =>
-      selectedAudio.add(track);
-
-  @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async =>
-      selectedSubtitles.add(track);
-}
+class _TrackBackend extends player_fakes.Backend {}
 
 PlayerNotifier _seedNotifier(
   _TrackBackend backend,
   SharedPreferences prefs, {
-  List<AudioTrack> audio = const [],
-  List<SubtitleTrack> subtitle = const [],
-  AudioTrack? currentAudio,
-  SubtitleTrack? currentSubtitle,
+  List<PlaybackAudioTrack> audio = const [],
+  List<PlaybackSubtitleTrack> subtitle = const [],
+  PlaybackAudioTrack? currentAudio,
+  PlaybackSubtitleTrack? currentSubtitle,
   Map<String, List<String>> externalSubsMap = const {},
 }) {
   final notifier = PlayerNotifier(
@@ -123,7 +112,7 @@ void main() {
         final backend = _TrackBackend();
         final tracks = [
           for (var i = 0; i < 10; i++)
-            SubtitleTrack('sub-$i', 'Show $i.ass', i.isEven ? 'rus' : 'eng'),
+            PlaybackSubtitleTrack('sub-$i', 'Show $i.ass', i.isEven ? 'rus' : 'eng'),
         ];
         final selected = tracks[8];
         final notifier = _seedNotifier(
@@ -192,7 +181,7 @@ void main() {
     final backend = _TrackBackend();
     final audio = [
       for (var i = 0; i < 12; i++)
-        AudioTrack(
+        PlaybackAudioTrack(
           'aud-$i',
           i == 9 ? 'Crunchyroll Dub' : null,
           i.isEven ? 'eng' : 'jpn',
@@ -241,9 +230,9 @@ void main() {
       backend,
       prefs,
       audio: const [
-        AudioTrack('auto', null, null),
-        AudioTrack('no', null, null),
-        AudioTrack('1', null, null),
+        PlaybackAudioTrack('auto', null, null),
+        PlaybackAudioTrack('no', null, null),
+        PlaybackAudioTrack('1', null, null),
       ],
     );
     addTearDown(() {
@@ -274,8 +263,8 @@ void main() {
     (tester) async {
       final prefs = await SharedPreferences.getInstance();
       final backend = _TrackBackend();
-      const english = SubtitleTrack('1', 'English', 'eng');
-      const studio = SubtitleTrack('2', '02.ass', 'rus');
+      const english = PlaybackSubtitleTrack('1', 'English', 'eng');
+      const studio = PlaybackSubtitleTrack('2', '02.ass', 'rus');
       final notifier = _seedNotifier(
         backend,
         prefs,

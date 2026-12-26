@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:media_kit/media_kit.dart';
+import 'playback_types.dart';
 
 /// Event handlers invoked by [PlayerLifecycle].
 class PlayerLifecycleHandlers {
@@ -19,10 +19,10 @@ class PlayerLifecycleHandlers {
   final void Function(Duration duration) onDuration;
   final void Function(bool playing) onPlaying;
   final void Function(double volume) onVolume;
-  final void Function(Tracks tracks) onTracks;
-  final void Function(Track track) onTrack;
+  final void Function(PlaybackTracks tracks) onTracks;
+  final void Function(PlaybackTrackSelection track) onTrack;
   final void Function(bool completed) onCompleted;
-  final void Function(PlayerLog event) onLog;
+  final void Function(PlaybackLogEvent event) onLog;
 }
 
 /// Owns the player's stream subscriptions, timers and load lock.
@@ -46,10 +46,10 @@ class PlayerLifecycle {
   final Stream<Duration> _durationStream;
   final Stream<bool> _playingStream;
   final Stream<double> _volumeStream;
-  final Stream<Tracks> _tracksStream;
-  final Stream<Track> _trackStream;
+  final Stream<PlaybackTracks> _tracksStream;
+  final Stream<PlaybackTrackSelection> _trackStream;
   final Stream<bool> _completedStream;
-  final Stream<PlayerLog> _logStream;
+  final Stream<PlaybackLogEvent> _logStream;
 
   final PlayerLifecycleHandlers handlers;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
