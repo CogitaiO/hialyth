@@ -1,197 +1,30 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
+import '../../data/services/manga_cover_cache.dart';
+import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../theme/app_breakpoints.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
-import '../../widgets/cover_image.dart';
+import '../../widgets/artwork_theme_scope.dart';
+import '../../widgets/destructive_action.dart';
+import '../../widgets/manga_cover.dart';
+import '../../widgets/media_action_sheet.dart';
+import '../library/library_drawer.dart';
+import '../library/library_drawer_host.dart';
+import '../library/library_toolbar.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_details_screen.dart';
+import 'manga_folder_actions.dart';
 import 'manga_reader_host.dart';
 
 class MangaLibraryScreen extends ConsumerWidget {
   const MangaLibraryScreen({super.key});
-
-  Future<void> _addFolder(BuildContext context, WidgetRef ref) async {
-    if (ref.read(mangaScanProvider).running) return;
-    try {
-      final picker = ref.read(mangaFolderPickerProvider);
-      final path = await picker();
-      if (path == null || path.isEmpty || !context.mounted) return;
-      final ok = await ref.read(mangaScanProvider.notifier).addFolder(path);
-      if (!context.mounted) return;
-      final scan = ref.read(mangaScanProvider);
-      if (!ok && scan.cancelled) return;
-      final message = ok
-          ? scan.warnings.isNotEmpty
-                ? context.l10n.mangaScanWarnings(scan.warnings.length)
-                : context.l10n.mangaFolderAdded
-          : context.l10n.mangaScanFailed;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(context.l10n.mangaScanFailed)));
-      }
-    }
-  }
-
-  Future<bool> _confirmRemoveFolder(BuildContext context) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AlertDialog(
-          title: Text(l10n.mangaRemoveFolderTitle),
-          content: Text(l10n.mangaRemoveFolderBody),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.dialogCancel),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.dialogRemove),
-            ),
-          ],
-        );
-      },
-    );
-    return result ?? false;
-  }
-
-  Future<void> _showFoldersSheet(BuildContext context, WidgetRef ref) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final folders = ref.watch(mangaFoldersProvider);
-            final l10n = context.l10n;
-            final tokens = context.appTheme;
-            return SafeArea(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .7,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md,
-                        AppSpacing.md,
-                        AppSpacing.md,
-                        AppSpacing.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.mangaFolders,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: l10n.dialogClose,
-                            icon: const Icon(AppIcons.close),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 48,
-                              height: 48,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (folders.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Text(
-                          l10n.settingsNoFolders,
-                          style: TextStyle(color: tokens.textMuted),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: folders.length,
-                          itemBuilder: (context, index) {
-                            final root = folders[index];
-                            return ListTile(
-                              leading: const Icon(AppIcons.folder),
-                              title: Text(
-                                mangaDisplayName(root),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                root,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: tokens.textMuted),
-                              ),
-                              trailing: IconButton(
-                                tooltip: l10n.mangaRemoveFolder,
-                                icon: const Icon(AppIcons.delete),
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 48,
-                                  height: 48,
-                                ),
-                                padding: EdgeInsets.zero,
-                                onPressed: () async {
-                                  final confirmed = await _confirmRemoveFolder(
-                                    context,
-                                  );
-                                  if (!confirmed) return;
-                                  await ref
-                                      .read(mangaScanProvider.notifier)
-                                      .removeFolder(root);
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                          ),
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            _addFolder(context, ref);
-                          },
-                          icon: const Icon(AppIcons.addFolder),
-                          label: Text(l10n.mangaAddFolder),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
 
   void _openDetails(BuildContext context, Manga manga) {
     Navigator.of(context).push(
@@ -202,32 +35,45 @@ class MangaLibraryScreen extends ConsumerWidget {
     );
   }
 
+  String? _coverSource(Manga manga) {
+    final state = MangaCoverCache.resolveState(manga);
+    return state.isError ? null : state.path;
+  }
+
   Future<void> _confirmRemoveManga(
     BuildContext context,
     WidgetRef ref,
-    Manga manga,
-  ) async {
+    Manga manga, {
+    Color? artworkColor,
+    String? artworkSource,
+  }) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return AlertDialog(
-          title: Text(l10n.mangaRemoveTitleConfirmTitle),
-          content: Text(l10n.mangaRemoveTitleConfirmBody),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.dialogCancel),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.dialogRemove),
-            ),
-          ],
-        );
-      },
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: artworkColor,
+        artworkSource: artworkSource,
+        builder: (dialogContext) {
+          final l10n = dialogContext.l10n;
+          return AlertDialog(
+            key: const ValueKey('manga-remove-title-dialog'),
+            title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
+            content: Text(l10n.mangaRemoveTitleConfirmBody),
+            actions: [
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.dialogCancel),
+              ),
+              FilledButton(
+                key: const ValueKey('manga-remove-title-confirm'),
+                style: destructiveConfirmButtonStyle(dialogContext),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.dialogRemove),
+              ),
+            ],
+          );
+        },
+      ),
     );
     if (result != true) return;
     await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
@@ -261,11 +107,13 @@ class MangaLibraryScreen extends ConsumerWidget {
     WidgetRef ref,
     Manga manga,
   ) async {
+    final artworkSource = _coverSource(manga);
     final scan = ref.read(mangaScanProvider.notifier);
     final selected = await showMangaChapterSheet(
       context,
       manga,
       currentChapter: manga.resolvedChapterIndex ?? manga.clampedChapter,
+      artworkSource: artworkSource,
       notice: manga.isProgressUnresolved
           ? context.l10n.mangaProgressUnavailableBody
           : null,
@@ -283,6 +131,62 @@ class MangaLibraryScreen extends ConsumerWidget {
     await openMangaReader(context, manga, chapterIndex: selected);
   }
 
+  Future<void> _showMangaActionsSheet(
+    BuildContext context,
+    WidgetRef ref,
+    Manga manga,
+    List<Manga> library,
+  ) {
+    final l10n = context.l10n;
+    final artworkSource = _coverSource(manga);
+    return showMediaActionSheet(
+      context,
+      title: manga.title,
+      artworkSource: artworkSource,
+      cover: MangaCover(manga: manga),
+      actions: [
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-details-${manga.id}'),
+          icon: AppIcons.info,
+          label: l10n.mangaDetailsAction,
+          onSelected: () => _openDetails(context, manga),
+        ),
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-chapters-${manga.id}'),
+          icon: AppIcons.chapters,
+          label: l10n.mangaChaptersButton,
+          onSelected: () => _showChapterPicker(context, ref, manga),
+        ),
+        if (manga.isDuplicate) ...[
+          MediaActionSheetItem(
+            key: ValueKey('manga-action-merge-${manga.id}'),
+            icon: AppIcons.doneAll,
+            label: l10n.mangaMergeDuplicates,
+            onSelected: () => _mergeDuplicate(context, ref, manga, library),
+          ),
+          MediaActionSheetItem(
+            key: ValueKey('manga-action-hide-${manga.id}'),
+            icon: AppIcons.close,
+            label: l10n.mangaHideExtraCopy,
+            onSelected: () => _hideDuplicate(context, ref, manga),
+          ),
+        ],
+        MediaActionSheetItem(
+          key: ValueKey('manga-action-remove-${manga.id}'),
+          icon: AppIcons.delete,
+          label: l10n.mangaRemoveFromLibrary,
+          destructive: true,
+          onSelected: () => _confirmRemoveManga(
+            context,
+            ref,
+            manga,
+            artworkSource: artworkSource,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _openManga(
     BuildContext context,
     WidgetRef ref,
@@ -292,6 +196,7 @@ class MangaLibraryScreen extends ConsumerWidget {
       final selected = await showMangaChapterSheet(
         context,
         manga,
+        artworkSource: _coverSource(manga),
         notice: context.l10n.mangaProgressUnavailableBody,
       );
       if (selected == null || !context.mounted) return;
@@ -310,80 +215,28 @@ class MangaLibraryScreen extends ConsumerWidget {
     final library = ref.watch(mangaLibraryProvider);
     final list = ref.watch(mangaLibraryListProvider);
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: tokens.pageSurface,
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.xs,
-                AppSpacing.xs,
-                AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.mangaLibraryTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    key: const ValueKey('manga-add-folder'),
-                    tooltip: l10n.mangaAddFolder,
-                    icon: const Icon(AppIcons.addFolder),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: scan.running
-                        ? null
-                        : () => _addFolder(context, ref),
-                  ),
-                  IconButton(
-                    key: const ValueKey('manga-rescan'),
-                    tooltip: l10n.mangaRescan,
-                    icon: const Icon(AppIcons.rescan),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: folders.isEmpty || scan.running
-                        ? null
-                        : () =>
-                              ref.read(mangaScanProvider.notifier).rescanAll(),
-                  ),
-                  IconButton(
-                    key: const ValueKey('manga-view-toggle'),
-                    tooltip: list ? l10n.libraryGrid : l10n.libraryList,
-                    icon: Icon(list ? AppIcons.all : AppIcons.list),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: () =>
-                        ref.read(mangaLibraryListProvider.notifier).toggle(),
-                  ),
-                  IconButton(
-                    key: const ValueKey('manga-folders'),
-                    tooltip: l10n.mangaFolders,
-                    icon: const Icon(AppIcons.folder),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => _showFoldersSheet(context, ref),
-                  ),
-                ],
-              ),
+            LibraryToolbar(
+              showMenu: true,
+              actions: [
+                LibraryToolbarAction(
+                  key: const ValueKey('manga-view-toggle'),
+                  tooltip: list ? l10n.libraryGrid : l10n.libraryList,
+                  icon: Icon(list ? AppIcons.all : AppIcons.list),
+                  onTap: () =>
+                      ref.read(mangaLibraryListProvider.notifier).toggle(),
+                ),
+                LibraryToolbarAction(
+                  key: const ValueKey('manga-folders'),
+                  tooltip: l10n.mangaFolders,
+                  icon: const Icon(AppIcons.folder),
+                  onTap: () => openMangaFoldersSheet(context),
+                ),
+              ],
             ),
             if (scan.running || scan.cancelling)
               Column(
@@ -482,41 +335,71 @@ class MangaLibraryScreen extends ConsumerWidget {
                       hasFolders: folders.isNotEmpty,
                       onAddFolder: scan.running
                           ? null
-                          : () => _addFolder(context, ref),
+                          : () => addMangaFolder(context, ref),
                     );
                   }
-                  return list
+                  final content = list
                       ? _MangaList(
                           mangas: mangas,
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
-                          onDetails: (manga) => _openDetails(context, manga),
-                          onRemove: (manga) =>
-                              _confirmRemoveManga(context, ref, manga),
-                          onHideDuplicate: (manga) =>
-                              _hideDuplicate(context, ref, manga),
-                          onMergeDuplicate: (manga) =>
-                              _mergeDuplicate(context, ref, manga, mangas),
+                          onShowActions: (manga) => _showMangaActionsSheet(
+                            context,
+                            ref,
+                            manga,
+                            mangas,
+                          ),
                         )
                       : _MangaGrid(
                           mangas: mangas,
                           onOpen: (manga) => _openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
                               _showChapterPicker(context, ref, manga),
-                          onDetails: (manga) => _openDetails(context, manga),
-                          onRemove: (manga) =>
-                              _confirmRemoveManga(context, ref, manga),
-                          onHideDuplicate: (manga) =>
-                              _hideDuplicate(context, ref, manga),
-                          onMergeDuplicate: (manga) =>
-                              _mergeDuplicate(context, ref, manga, mangas),
+                          onShowActions: (manga) => _showMangaActionsSheet(
+                            context,
+                            ref,
+                            manga,
+                            mangas,
+                          ),
                         );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xxs,
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                        ),
+                        child: Text(
+                          l10n.mangaTitleCount(mangas.length),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: tokens.textMuted),
+                        ),
+                      ),
+                      Expanded(child: content),
+                    ],
+                  );
                 },
               ),
             ),
           ],
         ),
+      ),
+    );
+    if (LibraryDrawerHost.maybeOf(context) != null) return scaffold;
+    return LayoutBuilder(
+      builder: (context, constraints) => LibraryDrawerHost(
+        drawer: const LibraryDrawer(),
+        edgeDragWidth: constraints.maxWidth < AppBreakpoints.compact
+            ? constraints.maxWidth * .5
+            : null,
+        scrimColor: Colors.black.withValues(alpha: .62),
+        onDrawerChanged: (open) =>
+            ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
+        child: scaffold,
       ),
     );
   }
@@ -540,8 +423,6 @@ class _EmptyMangaState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(AppIcons.image, size: 48, color: tokens.textMuted),
-              const SizedBox(height: AppSpacing.md),
               Text(
                 l10n.mangaEmptyTitle,
                 textAlign: TextAlign.center,
@@ -554,15 +435,6 @@ class _EmptyMangaState extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: tokens.textSecondary),
               ),
-              if (hasFolders) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  l10n.mangaEmptyBody,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: tokens.textMuted),
-                ),
-              ],
               const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
                 key: const ValueKey('manga-empty-add-folder'),
@@ -664,47 +536,6 @@ String _mangaProgressText(BuildContext context, Manga manga) {
   return context.l10n.mangaContinueProgress(chapter + 1, manga.clampedPage + 1);
 }
 
-String? _coverPathFor(Manga manga) {
-  final cover = manga.coverCachePath;
-  if (cover != null && cover.isNotEmpty && File(cover).existsSync()) {
-    return cover;
-  }
-  final metadata = manga.metadataCoverCachePath;
-  if (metadata != null && metadata.isNotEmpty && File(metadata).existsSync()) {
-    return metadata;
-  }
-  return null;
-}
-
-Widget _mangaCover(
-  BuildContext context,
-  Manga manga, {
-  double? width,
-  double? height,
-}) {
-  final tokens = context.appTheme;
-  final placeholder = ColoredBox(
-    color: tokens.container,
-    child: Center(
-      child: Icon(AppIcons.image, color: tokens.textMuted, size: 30),
-    ),
-  );
-  final path = _coverPathFor(manga);
-  final Widget image = path == null || path.isEmpty
-      ? placeholder
-      : CoverImage(source: FileImage(File(path)), placeholder: placeholder);
-  return SizedBox(
-    width: width,
-    height: height,
-    child: ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppRadii.lg),
-      ),
-      child: image,
-    ),
-  );
-}
-
 const double _mangaGridCardPadding = AppSpacing.sm;
 const double _mangaGridTextTopPadding = AppSpacing.xs;
 const double _mangaGridTitleProgressGap = AppSpacing.xxs;
@@ -743,19 +574,13 @@ class _MangaGrid extends StatelessWidget {
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
-  final ValueChanged<Manga> onDetails;
-  final ValueChanged<Manga> onRemove;
-  final ValueChanged<Manga> onHideDuplicate;
-  final ValueChanged<Manga> onMergeDuplicate;
+  final ValueChanged<Manga> onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -828,10 +653,7 @@ class _MangaGrid extends StatelessWidget {
               coverHeight: coverHeight,
               onTap: () => onOpen(manga),
               onChooseChapter: () => onChooseChapter(manga),
-              onDetails: () => onDetails(manga),
-              onRemove: () => onRemove(manga),
-              onHideDuplicate: () => onHideDuplicate(manga),
-              onMergeDuplicate: () => onMergeDuplicate(manga),
+              onShowActions: () => onShowActions(manga),
             );
           },
         );
@@ -846,20 +668,14 @@ class _MangaGridCard extends StatelessWidget {
     required this.coverHeight,
     required this.onTap,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final Manga manga;
   final double coverHeight;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -872,7 +688,7 @@ class _MangaGridCard extends StatelessWidget {
       key: ValueKey('manga-grid-card-${manga.id}'),
       color: tokens.cardSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
+        borderRadius: BorderRadius.circular(AppRadii.card),
         side: BorderSide(color: tokens.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
@@ -891,12 +707,16 @@ class _MangaGridCard extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: InkWell(
                       onTap: onTap,
+                      onLongPress: onShowActions,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           SizedBox(
                             height: coverHeight,
-                            child: _mangaCover(context, manga),
+                            child: MangaCover(
+                              key: ValueKey('manga-cover-${manga.id}'),
+                              manga: manga,
+                            ),
                           ),
                           Expanded(
                             child: Padding(
@@ -955,7 +775,7 @@ class _MangaGridCard extends StatelessWidget {
                     child: IconButton(
                       key: ValueKey('manga-chapters-${manga.id}'),
                       tooltip: l10n.mangaChooseChapter,
-                      icon: const Icon(AppIcons.playlist),
+                      icon: const Icon(AppIcons.chapters),
                       constraints: const BoxConstraints.tightFor(
                         width: _mangaGridActionHeight,
                         height: _mangaGridActionHeight,
@@ -981,13 +801,7 @@ class _MangaGridCard extends StatelessWidget {
               color: AppSurfaces.overlay,
               shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
-              child: _MangaCardMenu(
-                manga: manga,
-                onDetails: onDetails,
-                onRemove: onRemove,
-                onHideDuplicate: onHideDuplicate,
-                onMergeDuplicate: onMergeDuplicate,
-              ),
+              child: _MangaCardMenu(manga: manga, onShowActions: onShowActions),
             ),
           ),
         ],
@@ -1024,63 +838,21 @@ class _MangaDuplicateBadge extends StatelessWidget {
   }
 }
 
-enum _MangaCardAction { details, mergeDuplicates, hideDuplicate, remove }
-
 class _MangaCardMenu extends StatelessWidget {
-  const _MangaCardMenu({
-    required this.manga,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
-  });
+  const _MangaCardMenu({required this.manga, required this.onShowActions});
 
   final Manga manga;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return PopupMenuButton<_MangaCardAction>(
+    return IconButton(
       key: ValueKey('manga-menu-${manga.id}'),
-      tooltip: l10n.detailsMoreOptions,
-      icon: const Icon(AppIcons.more),
+      tooltip: context.l10n.detailsMoreOptions,
+      icon: Icon(AppIcons.more, color: context.appTheme.textMuted),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,
-      onSelected: (action) {
-        switch (action) {
-          case _MangaCardAction.details:
-            onDetails();
-          case _MangaCardAction.mergeDuplicates:
-            onMergeDuplicate();
-          case _MangaCardAction.hideDuplicate:
-            onHideDuplicate();
-          case _MangaCardAction.remove:
-            onRemove();
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          value: _MangaCardAction.details,
-          child: Text(l10n.mangaDetailsAction),
-        ),
-        if (manga.isDuplicate) ...[
-          PopupMenuItem(
-            value: _MangaCardAction.mergeDuplicates,
-            child: Text(l10n.mangaMergeDuplicates),
-          ),
-          PopupMenuItem(
-            value: _MangaCardAction.hideDuplicate,
-            child: Text(l10n.mangaHideExtraCopy),
-          ),
-        ],
-        PopupMenuItem(
-          value: _MangaCardAction.remove,
-          child: Text(l10n.mangaRemoveFromLibrary),
-        ),
-      ],
+      onPressed: onShowActions,
     );
   }
 }
@@ -1090,19 +862,13 @@ class _MangaList extends StatelessWidget {
     required this.mangas,
     required this.onOpen,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final List<Manga> mangas;
   final ValueChanged<Manga> onOpen;
   final ValueChanged<Manga> onChooseChapter;
-  final ValueChanged<Manga> onDetails;
-  final ValueChanged<Manga> onRemove;
-  final ValueChanged<Manga> onHideDuplicate;
-  final ValueChanged<Manga> onMergeDuplicate;
+  final ValueChanged<Manga> onShowActions;
 
   @override
   Widget build(BuildContext context) {
@@ -1122,10 +888,7 @@ class _MangaList extends StatelessWidget {
           manga: manga,
           onTap: () => onOpen(manga),
           onChooseChapter: () => onChooseChapter(manga),
-          onDetails: () => onDetails(manga),
-          onRemove: () => onRemove(manga),
-          onHideDuplicate: () => onHideDuplicate(manga),
-          onMergeDuplicate: () => onMergeDuplicate(manga),
+          onShowActions: () => onShowActions(manga),
         );
       },
     );
@@ -1137,115 +900,121 @@ class _MangaListTile extends StatelessWidget {
     required this.manga,
     required this.onTap,
     required this.onChooseChapter,
-    required this.onDetails,
-    required this.onRemove,
-    required this.onHideDuplicate,
-    required this.onMergeDuplicate,
+    required this.onShowActions,
   });
 
   final Manga manga;
   final VoidCallback onTap;
   final VoidCallback onChooseChapter;
-  final VoidCallback onDetails;
-  final VoidCallback onRemove;
-  final VoidCallback onHideDuplicate;
-  final VoidCallback onMergeDuplicate;
+  final VoidCallback onShowActions;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
     final l10n = context.l10n;
     final progressText = _mangaProgressText(context, manga);
-    final card = Semantics(
-      button: true,
-      enabled: true,
-      label: '${manga.title}. $progressText',
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: Material(
-          color: tokens.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            side: BorderSide(color: tokens.borderSubtle),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 54,
-                    height: 76,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                      child: _mangaCover(context, manga),
+    return Material(
+      key: ValueKey('manga-list-card-${manga.id}'),
+      color: tokens.cardSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              enabled: true,
+              label: '${manga.title}. $progressText',
+              onTap: onTap,
+              child: ExcludeSemantics(
+                child: InkWell(
+                  onTap: onTap,
+                  onLongPress: onShowActions,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.sm,
+                      AppSpacing.sm,
+                      AppSpacing.xs,
+                      AppSpacing.sm,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          manga.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                        SizedBox(
+                          width: 54,
+                          height: 81,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                            child: MangaCover(
+                              key: ValueKey('manga-cover-${manga.id}'),
+                              manga: manga,
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          progressText,
-                          key: ValueKey('manga-list-progress-${manga.id}'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: tokens.textSecondary),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                manga.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                progressText,
+                                key: ValueKey(
+                                  'manga-list-progress-${manga.id}',
+                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: tokens.textSecondary),
+                              ),
+                              if (_hasDuplicateMarker(manga)) ...[
+                                const SizedBox(height: AppSpacing.xxs),
+                                const _MangaDuplicateBadge(),
+                              ],
+                            ],
+                          ),
                         ),
-                        if (_hasDuplicateMarker(manga)) ...[
-                          const SizedBox(height: AppSpacing.xxs),
-                          const _MangaDuplicateBadge(),
-                        ],
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.xxs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: ValueKey('manga-list-chapters-${manga.id}'),
+                  tooltip: l10n.mangaChooseChapter,
+                  icon: const Icon(AppIcons.chapters),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: onChooseChapter,
+                ),
+                SizedBox.square(
+                  dimension: 48,
+                  child: _MangaCardMenu(
+                    manga: manga,
+                    onShowActions: onShowActions,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-    );
-    return Row(
-      children: [
-        Expanded(child: card),
-        const SizedBox(width: AppSpacing.xs),
-        Material(
-          color: tokens.container,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: _MangaCardMenu(
-            manga: manga,
-            onDetails: onDetails,
-            onRemove: onRemove,
-            onHideDuplicate: onHideDuplicate,
-            onMergeDuplicate: onMergeDuplicate,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.xxs),
-        Material(
-          color: tokens.container,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: IconButton(
-            key: ValueKey('manga-list-chapters-${manga.id}'),
-            tooltip: l10n.mangaChooseChapter,
-            icon: const Icon(AppIcons.playlist),
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            padding: EdgeInsets.zero,
-            onPressed: onChooseChapter,
-          ),
-        ),
-      ],
     );
   }
 }

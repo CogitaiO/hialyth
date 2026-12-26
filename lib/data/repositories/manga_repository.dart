@@ -5,6 +5,7 @@ import 'package:isar_community/isar.dart';
 import '../../domain/manga.dart';
 import '../services/manga_archive_types.dart';
 import '../services/manga_content_hash.dart';
+import '../services/manga_cover_cache.dart';
 import '../services/manga_duplicates.dart';
 import '../services/manga_fingerprints.dart';
 
@@ -125,9 +126,9 @@ class MangaRepository {
 
   static String normalizeRoot(String path) {
     if (Uri.tryParse(path)?.scheme == 'content') return path;
-    final normalized = Directory(
-      path,
-    ).absolute.uri.normalizePath().toFilePath();
+    final normalized = Directory(path).absolute.uri
+        .normalizePath()
+        .toFilePath();
     return normalized == Platform.pathSeparator ||
             RegExp(r'^[A-Za-z]:[/\\]$').hasMatch(normalized)
         ? normalized
@@ -160,7 +161,6 @@ class MangaRepository {
 
   static const String _seriesMarker = '::series:';
   static const String _comicInfoSource = 'ComicInfo';
-  static const String _manualCoverSource = 'manual';
 
   static String _seriesBaseKey(String key) {
     final index = key.indexOf(_seriesMarker);
@@ -426,7 +426,7 @@ class MangaRepository {
   }
 
   static void _preserveMetadata(Manga updated, Manga previous) {
-    if (previous.coverSourceKey == _manualCoverSource &&
+    if (MangaCoverCache.isManualCoverSourceKey(previous.coverSourceKey) &&
         previous.coverCachePath != null) {
       updated
         ..coverCachePath = previous.coverCachePath
@@ -1460,7 +1460,11 @@ class MangaRepository {
 
   /// Selects a manual cover image for [id]. Passing null clears the manual
   /// cover so a subsequent scan can populate the scanner cover again.
-  Future<void> setManualCover(int id, String? path) => _writeTxn(() async {
+  Future<void> setManualCover(
+    int id,
+    String? path, {
+    MangaCoverFocus focus = MangaCoverFocus.left,
+  }) => _writeTxn(() async {
     final manga = await db.mangas.get(id);
     if (manga == null) return;
     if (path == null) {
@@ -1469,7 +1473,7 @@ class MangaRepository {
         ..coverCachePath = null;
     } else {
       manga
-        ..coverSourceKey = _manualCoverSource
+        ..coverSourceKey = MangaCoverCache.manualSourceKeyFor(focus)
         ..coverCachePath = path;
     }
     await db.mangas.put(manga);

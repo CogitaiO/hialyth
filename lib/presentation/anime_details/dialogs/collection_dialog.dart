@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/l10n.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_palette.dart';
+import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 
 class CollectionDialog extends StatefulWidget {
@@ -26,6 +29,7 @@ class _CollectionDialogState extends State<CollectionDialog> {
   bool _focusRequested = false;
   bool _saving = false;
   bool _saveFailed = false;
+  String? _selectedExisting;
 
   @override
   void didChangeDependencies() {
@@ -54,8 +58,26 @@ class _CollectionDialogState extends State<CollectionDialog> {
     });
   }
 
+  void _selectExisting(String name) {
+    if (_saving) return;
+    setState(() {
+      _selectedExisting = name;
+      _saveFailed = false;
+    });
+    _controller.clear();
+    _focusNode.unfocus();
+  }
+
+  void _onNameChanged(String value) {
+    if (_selectedExisting == null && !_saveFailed) return;
+    setState(() {
+      _selectedExisting = null;
+      _saveFailed = false;
+    });
+  }
+
   Future<void> _submit() async {
-    final name = _controller.text.trim();
+    final name = _selectedExisting ?? _controller.text.trim();
     if (_saving || name.isEmpty) return;
     final route = ModalRoute.of(context);
     setState(() {
@@ -93,13 +115,27 @@ class _CollectionDialogState extends State<CollectionDialog> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
+    final textTheme = Theme.of(context).textTheme;
+    final sectionStyle = textTheme.labelMedium?.copyWith(
+      color: tokens.textMuted,
+      fontWeight: FontWeight.w600,
+    );
+    final accentInk = AppSurfaces.accentInk(widget.accentColor);
+    final selectedSurface = AppSurfaces.controlSurface(
+      widget.accentColor,
+      tokens.containerHigh,
+    );
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    final optionsHeight = availableHeight < 520 ? 132.0 : 200.0;
     return PopScope(
       // While the write is in flight, the save owns dismissal: the scrim and
       // system Back must not close the dialog or the title beneath it.
       canPop: !_saving,
       child: AlertDialog(
         scrollable: true,
-        backgroundColor: tokens.cardSurface,
+        backgroundColor: tokens.containerHigh,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.xl),
         ),
@@ -108,49 +144,77 @@ class _CollectionDialogState extends State<CollectionDialog> {
           width: 300,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(context.l10n.detailsNewCollection, style: sectionStyle),
+              const SizedBox(height: AppSpacing.xs),
               TextField(
                 key: const ValueKey('collection-name'),
                 controller: _controller,
                 focusNode: _focusNode,
                 enabled: !_saving,
                 textInputAction: TextInputAction.done,
+                onChanged: _onNameChanged,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  hintText: context.l10n.detailsNewCollection,
+                  hintText: context.l10n.detailsCollectionNameHint,
                   errorText: _saveFailed ? context.l10n.commonSaveFailed : null,
                 ),
               ),
               if (widget.collections.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  context.l10n.detailsChooseCollection,
-                  style: TextStyle(color: tokens.textMuted, fontSize: 12),
-                ),
+                Text(context.l10n.detailsChooseCollection, style: sectionStyle),
                 const SizedBox(height: AppSpacing.xs),
                 SizedBox(
-                  height: 200,
+                  height: optionsHeight,
                   child: ListView.builder(
                     key: const ValueKey('collection-options'),
                     itemCount: widget.collections.length,
                     itemBuilder: (context, index) {
                       final name = widget.collections[index];
-                      return ListTile(
-                        dense: true,
-                        title: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: _saving
-                            ? null
-                            : () => _controller.value = TextEditingValue(
-                                text: name,
-                                selection: TextSelection.collapsed(
-                                  offset: name.length,
-                                ),
+                      final selected = _selectedExisting == name;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Material(
+                          color: selected ? selectedSurface : tokens.container,
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            key: ValueKey('collection-option-$name'),
+                            dense: true,
+                            selected: selected,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                            ),
+                            leading: Icon(
+                              AppIcons.folder,
+                              size: 18,
+                              color: selected ? accentInk : tokens.textMuted,
+                            ),
+                            title: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: selected
+                                    ? tokens.textPrimary
+                                    : tokens.textSecondary,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
                               ),
+                            ),
+                            trailing: selected
+                                ? Icon(
+                                    AppIcons.check,
+                                    key: ValueKey('collection-selected-$name'),
+                                    size: 18,
+                                    color: accentInk,
+                                  )
+                                : null,
+                            onTap: _saving ? null : () => _selectExisting(name),
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -161,19 +225,34 @@ class _CollectionDialogState extends State<CollectionDialog> {
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
             child: Text(context.l10n.dialogCancel),
           ),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,
-            builder: (context, value, _) => ElevatedButton(
-              key: const ValueKey('collection-save'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: widget.accentColor,
-              ),
-              onPressed: _saving || value.text.trim().isEmpty ? null : _submit,
-              child: Text(context.l10n.dialogAdd),
-            ),
+            builder: (context, value, _) {
+              final existing = _selectedExisting;
+              final canSubmit =
+                  !_saving &&
+                  (existing != null || value.text.trim().isNotEmpty);
+              return ElevatedButton(
+                key: const ValueKey('collection-save'),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                  backgroundColor: widget.accentColor,
+                  foregroundColor: AppPalette.onAccent(widget.accentColor),
+                  disabledBackgroundColor: tokens.containerHigh,
+                  disabledForegroundColor: tokens.textMuted,
+                ),
+                onPressed: canSubmit ? _submit : null,
+                child: Text(
+                  existing != null
+                      ? context.l10n.dialogAdd
+                      : context.l10n.dialogCreate,
+                ),
+              );
+            },
           ),
         ],
       ),

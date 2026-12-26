@@ -33,6 +33,7 @@
   "detailsEpisodesLabel": "Episodes",
   "detailsError": "Error: {error}",
   "detailsCollection": "Collection",
+  "detailsAddToCollection": "Add to collection",
   "detailsInformation": "Information",
   "detailsAdded": "Added:",
   "detailsWatchedLabel": "Watched:",
@@ -41,7 +42,8 @@
   "detailsTitleField": "Title",
   "detailsPosterUrl": "Poster URL",
   "detailsNewCollection": "New collection",
-  "detailsChooseCollection": "Or choose an existing collection",
+  "detailsCollectionNameHint": "Collection name",
+  "detailsChooseCollection": "Existing collections",
   "detailsChooseImage": "Select from computer",
   "detailsSyncingMetadata": "Looking up data for \"{title}\"...",
   "detailsMetadataUpdated": "Data updated successfully!",
@@ -53,6 +55,7 @@
   "detailsReplay": "Replay",
   "commonUnknown": "Unknown",
   "dialogAdd": "Add",
+  "dialogCreate": "Create",
   "detailsPlayFromStart": "Start from episode 1",
   "detailsRewatch": "Rewatch",
   "detailsStatus": "Status",
@@ -89,10 +92,21 @@
   "playerVideoRequiredForNotes": "Select a video to add notes",
   "playerAddNoteHint": "Add a note to the current frame...",
   "playerErrorDetail": "Error: {error}",
-  "playerNoNotes": "There are no notes for this series",
+  "playerNoNotes": "No notes for this episode yet",
   "playerNoTracks": "No tracks available",
   "playerTrackAuto": "Auto",
   "playerTrackOff": "Off",
+  "playerTrackFallback": "Track {number}",
+  "@playerTrackFallback": {
+    "placeholders": { "number": { "type": "int" } }
+  },
+  "playerNotesScopeHint": "Notes are saved at the current moment of this episode.",
+  "playerNotesAtTime": "Note at {time}",
+  "@playerNotesAtTime": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "playerSaveNote": "Save note",
+  "playerDeleteNote": "Delete note",
   "playerBack": "Back",
   "playerSpeedNormal": "Normal",
   "playerDubsSubs": "Dubs & Subs",
@@ -208,6 +222,7 @@
   "dialogConfirm": "Confirm",
   "dialogDelete": "Delete",
   "dialogRemove": "Remove",
+  "dialogHide": "Hide",
   "dialogSave": "Save",
   "settingsApply": "Apply",
   "dialogEdit": "Edit",
@@ -250,6 +265,13 @@
   "libraryGrid": "Grid view",
   "libraryList": "List view",
   "libraryContinueWatching": "Continue watching",
+  "libraryResumePoint": "Ep. {episode} · {time}",
+  "@libraryResumePoint": {
+    "placeholders": {
+      "episode": { "type": "int" },
+      "time": { "type": "String" }
+    }
+  },
   "detailsReadLess": "Show less",
   "detailsSavedPosition": "Resume at {time}",
   "settingsClearConfirmation": "Type DELETE to confirm",
@@ -281,7 +303,16 @@
   "libraryMediaSwitchLabel": "Switch library media",
   "libraryMediaAnime": "Anime",
   "libraryMediaManga": "Manga",
+  "librarySearch": "Search",
+  "libraryDrawerBrowse": "Browse",
+  "libraryDrawerStatus": "Status",
   "mangaLibraryTitle": "Manga library",
+  "mangaTitleCount": "{count, plural, =1{1 manga} other{{count} manga}}",
+  "@mangaTitleCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "mangaEmptyTitle": "Your manga library is empty",
   "mangaEmptyBody": "Add a folder with chapter images or .cbz/.cbr/.rar archives. Files stay on your device.",
   "mangaAddFolder": "Add manga folder",
@@ -310,6 +341,19 @@
   "mangaNotStarted": "Not started",
   "mangaChooseChapter": "Choose chapter",
   "mangaChapterSheetTitle": "Chapters",
+  "mangaChapterNumber": "Chapter {number}",
+  "@mangaChapterNumber": {
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "mangaReaderChapterPosition": "Chapter {chapter} of {count}",
+  "@mangaReaderChapterPosition": {
+    "placeholders": {
+      "chapter": { "type": "int" },
+      "count": { "type": "int" }
+    }
+  },
   "mangaChapterPageCount": "{count, plural, =1{1 page} other{{count} pages}}",
   "@mangaChapterPageCount": {
     "placeholders": {
@@ -326,6 +370,14 @@
   "mangaResetCover": "Reset cover",
   "mangaCoverPage": "Page number",
   "mangaCoverError": "Could not load this cover",
+  "mangaCoverLoading": "Loading cover",
+  "mangaCoverMissing": "No cover",
+  "mangaCoverUnavailable": "Cover unavailable",
+  "mangaCoverFocus": "Spread crop",
+  "mangaCoverFocusHint": "Used for two-page spread covers",
+  "mangaCoverFocusLeft": "Left",
+  "mangaCoverFocusCenter": "Center",
+  "mangaCoverFocusRight": "Right",
   "mangaReaderImageError": "Page failed to load",
   "mangaReaderLoading": "Loading page...",
   "mangaReaderRetry": "Retry",
@@ -369,10 +421,34 @@
     }
   },
   "mangaRemoveFromLibrary": "Remove from library",
-  "mangaRemoveTitleConfirmTitle": "Remove from library?",
+  "mangaDetailsRemoveShort": "Remove",
+  "mangaRemoveTitleConfirmTitle": "Remove \"{title}\" from library?",
+  "@mangaRemoveTitleConfirmTitle": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
   "mangaRemoveTitleConfirmBody": "This title will be ignored on rescans and its record, cached cover and progress will be removed. Files on disk are not deleted. Restore it from Settings → Indexing.",
-  "mangaRemoveChapterConfirmTitle": "Remove chapter / source?",
+  "mangaRemoveChapterConfirmTitle": "Remove \"{chapter}\" from library?",
+  "@mangaRemoveChapterConfirmTitle": {
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
   "mangaRemoveChapterConfirmBody": "This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.",
+  "mangaRemoveAssembledChapterConfirmBody": "This assembled chapter and its {count} sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.",
+  "@mangaRemoveAssembledChapterConfirmBody": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mangaHideChapterConfirmTitle": "Hide \"{chapter}\"?",
+  "@mangaHideChapterConfirmTitle": {
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
+  "mangaHideChapterConfirmBody": "This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.",
   "mangaChaptersButton": "Chapters",
   "mangaChapterActions": "Chapter actions",
   "mangaChapterPrevious": "Previous chapter",
@@ -403,8 +479,10 @@
     }
   },
   "mangaDetailsMetadataNone": "No metadata yet. Lookup uses Shikimori and works offline once cached.",
-  "mangaMetadataFetch": "Fetch metadata",
-  "mangaMetadataSearch": "Search metadata",
+  "mangaMetadataFetch": "Fetch automatically",
+  "mangaMetadataFetchHint": "Find and apply the best match",
+  "mangaMetadataSearch": "Search manually",
+  "mangaMetadataSearchOptionHint": "Pick a match from Shikimori results",
   "mangaMetadataSearchTitle": "Search Shikimori",
   "mangaMetadataSearchHint": "Manga title",
   "mangaMetadataSearchAction": "Search",

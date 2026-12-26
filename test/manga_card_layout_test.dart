@@ -11,8 +11,11 @@ import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/manga/manga_library_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
+import 'package:nekaido_pre/theme/app_icons.dart';
+import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
+import 'package:nekaido_pre/widgets/manga_cover.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _testRoot = '/tmp/hialyth_manga_card_layout_test';
@@ -240,16 +243,35 @@ void main() {
     expect(tester.takeException(), isNull);
 
     for (final manga in mangas) {
+      final cardFinder = find.byKey(ValueKey('manga-list-card-${manga.id}'));
       final progressFinder = find.byKey(
         ValueKey('manga-list-progress-${manga.id}'),
       );
       final buttonFinder = find.byKey(
         ValueKey('manga-list-chapters-${manga.id}'),
       );
+      final menuFinder = find.byKey(ValueKey('manga-menu-${manga.id}'));
+      expect(cardFinder, findsOneWidget, reason: manga.title);
       expect(progressFinder, findsOneWidget, reason: manga.title);
+      expect(buttonFinder, findsOneWidget, reason: manga.title);
+      final cardRect = tester.getRect(cardFinder);
       final progressRect = tester.getRect(progressFinder);
       final buttonRect = tester.getRect(buttonFinder);
+      final menuRect = tester.getRect(menuFinder);
       expect(progressRect.overlaps(buttonRect), isFalse);
+      expect(progressRect.overlaps(menuRect), isFalse);
+      expect(
+        cardRect.contains(buttonRect.topLeft) &&
+            cardRect.contains(buttonRect.bottomRight),
+        isTrue,
+        reason: '${manga.title}: chapter action must live inside the card',
+      );
+      expect(
+        cardRect.contains(menuRect.topLeft) &&
+            cardRect.contains(menuRect.bottomRight),
+        isTrue,
+        reason: '${manga.title}: menu must live inside the card',
+      );
 
       final progressText = tester.widget<Text>(progressFinder);
       expect(progressText.maxLines, isNull);
@@ -260,6 +282,149 @@ void main() {
       expect(buttonRect.width, greaterThanOrEqualTo(48));
       expect(buttonRect.height, greaterThanOrEqualTo(48));
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'manga card menu marks removal as dangerous and names the title',
+    (tester) async {
+      final mangas = _fixtureMangas();
+      await _mountLibrary(
+        tester,
+        mangas: mangas,
+        size: const Size(390, 800),
+        textScale: 1.0,
+      );
+      final manga = mangas.first;
+      await tester.tap(find.byKey(ValueKey('manga-menu-${manga.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('media-action-sheet-title')),
+            )
+            .data,
+        manga.title,
+      );
+      final removeItem = find.byKey(
+        ValueKey('manga-action-remove-${manga.id}'),
+      );
+      expect(removeItem, findsOneWidget);
+      expect(
+        find.descendant(of: removeItem, matching: find.byIcon(AppIcons.delete)),
+        findsOneWidget,
+      );
+      final removeLabel = tester.widget<Text>(
+        find.descendant(
+          of: removeItem,
+          matching: find.text('Remove from library'),
+        ),
+      );
+      expect(removeLabel.style?.color, AppSurfaces.danger);
+
+      await tester.tap(removeItem);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('manga-remove-title-dialog')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Remove "${manga.title}" from library?'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Files on disk are not deleted'),
+        findsOneWidget,
+      );
+      final confirm = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('manga-remove-title-confirm')),
+      );
+      expect(
+        confirm.style?.backgroundColor?.resolve(const <WidgetState>{}),
+        AppSurfaces.danger,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('manga-remove-title-dialog')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('manga grid and list cards open the shared cover action sheet', (
+    tester,
+  ) async {
+    final mangas = _fixtureMangas();
+    await _mountLibrary(
+      tester,
+      mangas: mangas,
+      size: const Size(320, 640),
+      textScale: 2.0,
+    );
+    final first = mangas.first;
+    await tester.longPress(find.byKey(ValueKey('manga-grid-card-${first.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-action-sheet')),
+        matching: find.byType(MangaCover),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('media-action-sheet-title')))
+          .data,
+      first.title,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-details-${first.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-chapters-${first.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-remove-${first.id}')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsNothing);
+
+    final duplicate = mangas[1];
+    await tester.longPress(
+      find.byKey(ValueKey('manga-grid-card-${duplicate.id}')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(ValueKey('manga-action-merge-${duplicate.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('manga-action-hide-${duplicate.id}')),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('List view'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(ValueKey('manga-list-card-${first.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('media-action-sheet-title')))
+          .data,
+      first.title,
+    );
     expect(tester.takeException(), isNull);
   });
 

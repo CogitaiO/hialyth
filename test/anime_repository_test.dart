@@ -152,6 +152,146 @@ void main() {
       expect(updated.notes.single.text, 'keep');
     },
   );
+
+  test('first saved playback progress promotes planned to watching', () async {
+    final anime = Anime()
+      ..title = 'Planned progress'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+    await repository.saveAnime(anime);
+
+    await repository.savePlaybackPosition(anime.id, '/anime/1.mkv', 42);
+
+    var saved = await repository.getAnimeById(anime.id);
+    expect(saved!.status, AnimeStatus.watching);
+    expect(saved.lastWatchedAt, isNotNull);
+    expect(saved.playbackPositions.single.position, 42);
+
+    final zero = Anime()
+      ..title = 'Zero progress'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv'];
+    await repository.saveAnime(zero);
+    await repository.savePlaybackPosition(zero.id, '/anime/1.mkv', 0);
+    saved = await repository.getAnimeById(zero.id);
+    expect(saved!.status, AnimeStatus.planned);
+  });
+
+  test('marking a watched episode promotes planned to watching', () async {
+    final anime = Anime()
+      ..title = 'Planned watched'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+    await repository.saveAnime(anime);
+
+    await repository.markEpisodeAsWatched(anime.id, '/anime/1.mkv');
+    var saved = await repository.getAnimeById(anime.id);
+    expect(saved!.status, AnimeStatus.watching);
+    expect(saved.watchedEpisodes, ['/anime/1.mkv']);
+
+    final invalid = Anime()
+      ..title = 'Invalid path'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv'];
+    await repository.saveAnime(invalid);
+    await repository.markEpisodeAsWatched(invalid.id, '/elsewhere/1.mkv');
+    saved = await repository.getAnimeById(invalid.id);
+    expect(saved!.status, AnimeStatus.planned);
+  });
+
+  test('marking all episodes watched promotes planned with episodes', () async {
+    final anime = Anime()
+      ..title = 'Planned mark all'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/2.mkv', '/anime/1.mkv'];
+    await repository.saveAnime(anime);
+    await repository.markAllEpisodesWatched(anime.id);
+    expect(
+      (await repository.getAnimeById(anime.id))!.status,
+      AnimeStatus.watching,
+    );
+
+    final empty = Anime()
+      ..title = 'Planned no episodes'
+      ..status = AnimeStatus.planned;
+    await repository.saveAnime(empty);
+    await repository.markAllEpisodesWatched(empty.id);
+    expect(
+      (await repository.getAnimeById(empty.id))!.status,
+      AnimeStatus.planned,
+    );
+  });
+
+  test('auto-promotion never overrides completed or dropped', () async {
+    for (final status in [AnimeStatus.completed, AnimeStatus.dropped]) {
+      final anime = Anime()
+        ..title = 'Manual ${status.name}'
+        ..status = status
+        ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+      await repository.saveAnime(anime);
+
+      await repository.savePlaybackPosition(anime.id, '/anime/1.mkv', 30);
+      await repository.markEpisodeAsWatched(anime.id, '/anime/1.mkv');
+      await repository.markAllEpisodesWatched(anime.id);
+
+      final saved = await repository.getAnimeById(anime.id);
+      expect(saved!.status, status);
+    }
+  });
+
+  test('legacy planned records with progress normalize to watching', () async {
+    final watched = Anime()
+      ..title = 'Legacy watched'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..watchedEpisodes = ['/anime/1.mkv'];
+    final position = Anime()
+      ..title = 'Legacy position'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..playbackPositions = [
+        PlaybackEntry()
+          ..path = '/anime/1.mkv'
+          ..position = 25,
+      ];
+    final cleanPlanned = Anime()
+      ..title = 'Still planned'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..playbackPositions = [
+        PlaybackEntry()
+          ..path = '/anime/1.mkv'
+          ..position = 0,
+      ];
+    final completed = Anime()
+      ..title = 'Manual completed'
+      ..status = AnimeStatus.completed
+      ..episodePaths = ['/anime/1.mkv']
+      ..watchedEpisodes = ['/anime/1.mkv'];
+    for (final anime in [watched, position, cleanPlanned, completed]) {
+      await repository.saveAnime(anime);
+    }
+
+    final promoted = await repository.normalizeProgressStatuses();
+
+    expect(promoted, 2);
+    expect(
+      (await repository.getAnimeById(watched.id))!.status,
+      AnimeStatus.watching,
+    );
+    expect(
+      (await repository.getAnimeById(position.id))!.status,
+      AnimeStatus.watching,
+    );
+    expect(
+      (await repository.getAnimeById(cleanPlanned.id))!.status,
+      AnimeStatus.planned,
+    );
+    expect(
+      (await repository.getAnimeById(completed.id))!.status,
+      AnimeStatus.completed,
+    );
+  });
 }
 
 class _AnimeWithGuardedGetters extends Anime {
