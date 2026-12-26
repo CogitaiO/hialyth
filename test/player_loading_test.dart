@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/discord_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
-import 'package:nekaido_pre/providers/player/playback_engine.dart';
+import 'package:nekaido_pre/providers/player/playback_backend.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
+import 'package:nekaido_pre/providers/player/playback_video.dart';
 import 'package:nekaido_pre/providers/player/external_media_discovery.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 
@@ -42,16 +44,44 @@ class Repository extends Fake implements AnimeRepository {
   }
 }
 
+class FakeVideoOutput implements PlaybackVideoOutput {
+  FakeVideoOutput({this.config});
+
+  final PlaybackVideoConfig? config;
+  bool disposed = false;
+
+  @override
+  Widget buildView({Key? key}) => const ColoredBox(
+    key: ValueKey('fake-video-output'),
+    color: Color(0xFF000000),
+  );
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
+}
+
 class Backend extends Fake implements PlaybackBackend {
   final opened = <String>[];
   final transport = <String>[];
-  final properties = <String, String>{};
+  final volumes = <double>[];
+  final selectedAudio = <PlaybackAudioTrack>[];
+  final selectedSubtitles = <PlaybackSubtitleTrack>[];
+  final videoOutputs = <FakeVideoOutput>[];
   bool disposed = false;
   bool failDuration = false;
   bool failOpen = false;
   Duration openDelay = Duration.zero;
-  final volumes = <double>[];
   String? subtitles;
+  String? audioLanguage;
+  String? subtitleLanguage;
+  List<String>? externalAudioDirectories;
+  List<String>? externalSubtitleDirectories;
+  String? externalFontsDirectory;
+  bool? subtitlesPositionVisible;
+  int resetTrackSelections = 0;
+
   @override
   Stream<Duration> get positionStream => const Stream.empty();
   @override
@@ -63,13 +93,18 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Stream<double> get volumeStream => const Stream.empty();
   @override
-  Stream<Tracks> get tracksStream => const Stream.empty();
+  Stream<PlaybackTracks> get tracksStream => const Stream.empty();
   @override
-  Stream<Track> get trackStream => const Stream.empty();
+  Stream<PlaybackTrackSelection> get trackStream => const Stream.empty();
   @override
   Stream<bool> get completedStream => const Stream.empty();
   @override
-  Stream<PlayerLog> get logStream => const Stream.empty();
+  Stream<PlaybackLogEvent> get logStream => const Stream.empty();
+  @override
+  Stream<List<String>> get subtitleStream => const Stream.empty();
+  @override
+  List<String> get currentSubtitleLines => const [];
+
   @override
   void initialize({
     required double volume,
@@ -80,8 +115,40 @@ class Backend extends Fake implements PlaybackBackend {
   }
 
   @override
-  void setProperty(String key, String value) {
-    properties[key] = value;
+  void configureLanguages({
+    required String audioLanguage,
+    required String subtitleLanguage,
+  }) {
+    this.audioLanguage = audioLanguage;
+    this.subtitleLanguage = subtitleLanguage;
+  }
+
+  @override
+  void resetTrackSelection() {
+    resetTrackSelections++;
+  }
+
+  @override
+  void configureExternalMedia({
+    required List<String> audioDirectories,
+    required List<String> subtitleDirectories,
+    String? fontsDirectory,
+  }) {
+    externalAudioDirectories = List.of(audioDirectories);
+    externalSubtitleDirectories = List.of(subtitleDirectories);
+    externalFontsDirectory = fontsDirectory;
+  }
+
+  @override
+  void setSubtitlesPosition({required bool controlsVisible}) {
+    subtitlesPositionVisible = controlsVisible;
+  }
+
+  @override
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    final output = FakeVideoOutput(config: config);
+    videoOutputs.add(output);
+    return output;
   }
 
   @override
@@ -101,6 +168,16 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> play() async => transport.add('play');
   @override
+  Future<void> playOrPause() async {}
+  @override
+  Future<void> setAudioTrack(PlaybackAudioTrack track) async =>
+      selectedAudio.add(track);
+  @override
+  Future<void> setSubtitleTrack(PlaybackSubtitleTrack track) async =>
+      selectedSubtitles.add(track);
+  @override
+  Future<void> setRate(double rate) async {}
+  @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
   @override
   Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
@@ -111,6 +188,40 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> dispose() async {
     disposed = true;
+  }
+}
+
+class _UnsupportedBackend extends Backend {
+  @override
+  void configureLanguages({
+    required String audioLanguage,
+    required String subtitleLanguage,
+  }) {
+    throw PlaybackException.unsupported('configureLanguages');
+  }
+
+  @override
+  void resetTrackSelection() {
+    throw PlaybackException.unsupported('resetTrackSelection');
+  }
+
+  @override
+  void configureExternalMedia({
+    required List<String> audioDirectories,
+    required List<String> subtitleDirectories,
+    String? fontsDirectory,
+  }) {
+    throw PlaybackException.unsupported('configureExternalMedia');
+  }
+
+  @override
+  void setSubtitlesPosition({required bool controlsVisible}) {
+    throw PlaybackException.unsupported('setSubtitlesPosition');
+  }
+
+  @override
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    throw PlaybackException.unsupported('createVideoOutput');
   }
 }
 
@@ -176,6 +287,7 @@ void main() {
       await notifier.loadVideo(1, one);
       expect(backend.opened, [one]);
       expect(backend.transport, ['play']);
+      expect(backend.resetTrackSelections, 1);
       expect(notifier.state.isPlaying, isTrue);
       expect(notifier.state.isLoading, isFalse);
       expect(presence.updates, 0);
@@ -185,7 +297,8 @@ void main() {
         subtitleLanguage: 'rus',
         discordEnabled: true,
       );
-      expect(backend.properties['slang'], 'rus');
+      expect(backend.audioLanguage, 'eng');
+      expect(backend.subtitleLanguage, 'rus');
       expect(presence.updates, 1);
       notifier.applyPreferences(
         audioLanguage: 'eng',
@@ -289,15 +402,62 @@ void main() {
         externalMedia: discovery,
       );
       await notifier.loadVideo(1, one);
-      expect(backend.properties['sub-file-paths'], '${dir.path}/subs');
+      expect(backend.externalSubtitleDirectories, ['${dir.path}/subs']);
       await notifier.loadVideo(2, two);
       expect(cancelled, isTrue);
-      expect(backend.properties['sub-file-paths'], isEmpty);
+      expect(backend.externalSubtitleDirectories, isEmpty);
       expect(backend.opened, [one, two]);
       expect(notifier.state.isPlaying, isTrue);
       expect(notifier.state.errorCode, isNull);
     },
   );
+  test(
+    'unsupported optional backend operations are ignored safely',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final unsupported = _UnsupportedBackend();
+      final controller = PlayerNotifier(
+        repo,
+        prefs,
+        engine: unsupported,
+        discordService: Presence(),
+      );
+      addTearDown(() {
+        if (controller.mounted) controller.dispose();
+      });
+
+      await controller.loadVideo(1, one);
+      expect(controller.state.errorCode, isNull);
+      expect(controller.state.videoPath, one);
+      expect(
+        () => controller.applyPreferences(
+          audioLanguage: 'eng',
+          subtitleLanguage: 'rus',
+          discordEnabled: false,
+        ),
+        returnsNormally,
+      );
+      expect(() => controller.toggleUi(), returnsNormally);
+      expect(
+        controller.createVideoOutput(
+          const PlaybackVideoConfig(
+            hardwareDecoderProfile: 'auto-safe',
+            hardwareAccelerationEnabled: true,
+          ),
+        ),
+        isA<UnsupportedPlaybackVideoOutput>(),
+      );
+    },
+  );
+
+  test('toggleUi forwards named subtitle-position operation', () async {
+    await notifier.loadVideo(1, one);
+    notifier.toggleUi();
+    expect(backend.subtitlesPositionVisible, isFalse);
+    notifier.toggleUi();
+    expect(backend.subtitlesPositionVisible, isTrue);
+  });
+
   test(
     'coalesces volume changes and flushes the last value on dispose',
     () async {
@@ -567,7 +727,7 @@ class _StreamBackend extends Backend {
   final durationController = StreamController<Duration>.broadcast();
   final playingController = StreamController<bool>.broadcast();
   final completedController = StreamController<bool>.broadcast();
-  final tracksController = StreamController<Tracks>.broadcast();
+  final tracksController = StreamController<PlaybackTracks>.broadcast();
 
   @override
   Stream<Duration> get positionStream => positionController.stream;
@@ -578,7 +738,7 @@ class _StreamBackend extends Backend {
   @override
   Stream<bool> get completedStream => completedController.stream;
   @override
-  Stream<Tracks> get tracksStream => tracksController.stream;
+  Stream<PlaybackTracks> get tracksStream => tracksController.stream;
 
   @override
   Future<Duration> get currentDuration async => const Duration(seconds: 100);

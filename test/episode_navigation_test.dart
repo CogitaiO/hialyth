@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
@@ -33,26 +32,7 @@ class _PageObserver extends NavigatorObserver {
   }
 }
 
-class _IdleVideoOutput extends PlatformPlayer {
-  _IdleVideoOutput() : super(configuration: const PlayerConfiguration());
-
-  // The real PlayerScreen can mount without creating a native video texture.
-  @override
-  final handle = Completer<int>().future;
-
-  void setProperty(String key, String value) {}
-}
-
-class _NavigationBackend extends player_fakes.Backend {
-  @override
-  final player = Player(platformPlayer: _IdleVideoOutput());
-
-  @override
-  Future<void> dispose() async {
-    await player.dispose();
-    await super.dispose();
-  }
-}
+class _NavigationBackend extends player_fakes.Backend {}
 
 class _NavigationNotifier extends PlayerNotifier {
   _NavigationNotifier(super.repository, super.prefs)

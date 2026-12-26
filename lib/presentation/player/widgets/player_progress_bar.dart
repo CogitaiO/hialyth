@@ -260,7 +260,7 @@ class _PlayerTimeline extends ConsumerWidget {
     final notifier = ref.read(playerProvider.notifier);
     return StreamBuilder<Duration>(
       key: ValueKey(identity),
-      stream: visible ? notifier.player.stream.position : null,
+      stream: visible ? notifier.positionStream : null,
       initialData: ref.read(playerProvider).position,
       builder: (context, snapshot) => PlaybackTimeline(
         mobileStyle: mobileStyle,

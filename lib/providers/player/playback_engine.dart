@@ -1,54 +1,29 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 
-abstract interface class PlaybackBackend {
-  Player get player;
-  Stream<Duration> get positionStream;
-  Stream<Duration> get durationStream;
-  Future<Duration> get currentDuration;
-  Stream<bool> get playingStream;
-  Stream<double> get volumeStream;
-  Stream<Tracks> get tracksStream;
-  Stream<Track> get trackStream;
-  Stream<bool> get completedStream;
-  Stream<PlayerLog> get logStream;
-  void initialize({
-    required double volume,
-    required String audioLanguages,
-    required String subtitleLanguages,
-  });
-  void setProperty(String key, String value);
-  Future<void> open(String path);
-  Future<void> pause();
-  Future<void> play();
-  Future<void> playOrPause();
-  Future<void> seek(Duration position);
-  Future<void> setVolume(double volume);
-  Future<void> setRate(double rate);
-  Future<void> setAudioTrack(AudioTrack track);
-  Future<void> setSubtitleTrack(SubtitleTrack track);
+import 'playback_backend.dart';
+import 'playback_types.dart';
+import 'playback_video.dart';
 
-  /// Waits for the opened file's duration; returns null only on cancellation.
-  Future<Duration?> waitForDuration({Future<void>? cancelled});
-  Future<void> dispose();
-}
-
-/// Thin adapter around media_kit's [Player].
+/// media_kit implementation of [PlaybackBackend].
 ///
-/// Keeping this in one place means the notifier no longer talks to media_kit
-/// directly for playback controls. The [player] getter is still exposed because
-/// `VideoController` needs the raw player instance.
+/// This is the only production file besides `main.dart` that imports the
+/// playback engine or video packages. Everything else talks to Hialyth-owned
+/// types and named playback operations.
 class PlaybackEngine implements PlaybackBackend {
-  PlaybackEngine({Player? player}) : _player = player ?? Player();
+  PlaybackEngine({Player? player, this.videoOutputFactory})
+    : _player = player ?? Player();
 
   final Player _player;
-
-  @override
-  Player get player => _player;
+  final PlaybackVideoOutputFactory? videoOutputFactory;
 
   @override
   Stream<Duration> get positionStream => _player.stream.position;
+
   @override
   Stream<Duration> get durationStream => _player.stream.duration
       .where((duration) => duration > Duration.zero)
@@ -73,16 +48,35 @@ class PlaybackEngine implements PlaybackBackend {
 
   @override
   Stream<bool> get playingStream => _player.stream.playing;
+
   @override
   Stream<double> get volumeStream => _player.stream.volume;
+
   @override
-  Stream<Tracks> get tracksStream => _player.stream.tracks;
+  Stream<PlaybackTracks> get tracksStream =>
+      _player.stream.tracks.map(_mapTracks);
+
   @override
-  Stream<Track> get trackStream => _player.stream.track;
+  Stream<PlaybackTrackSelection> get trackStream =>
+      _player.stream.track.map(_mapTrackSelection);
+
   @override
   Stream<bool> get completedStream => _player.stream.completed;
+
   @override
-  Stream<PlayerLog> get logStream => _player.stream.log;
+  Stream<PlaybackLogEvent> get logStream => _player.stream.log.map(
+    (event) => PlaybackLogEvent(
+      prefix: event.prefix,
+      level: _mapLogLevel(event.level),
+      text: event.text,
+    ),
+  );
+
+  @override
+  Stream<List<String>> get subtitleStream => _player.stream.subtitle;
+
+  @override
+  List<String> get currentSubtitleLines => _player.state.subtitle;
 
   @override
   void initialize({
@@ -91,24 +85,73 @@ class PlaybackEngine implements PlaybackBackend {
     required String subtitleLanguages,
   }) {
     unawaited(_player.setVolume(volume));
-    setProperty('sub-ass', 'yes');
-    setProperty('sub-ass-override', 'scale');
-    setProperty('sub-pos', '90');
-    setProperty('alang', audioLanguages);
-    setProperty('slang', subtitleLanguages);
-    setProperty('cache', 'yes');
-    setProperty('cache-on-disk', 'no');
-    setProperty('demuxer-max-bytes', '150M');
+    _setMpvProperty('sub-ass', 'yes');
+    _setMpvProperty('sub-ass-override', 'scale');
+    _setMpvProperty('sub-pos', '90');
+    _setMpvProperty('alang', audioLanguages);
+    _setMpvProperty('slang', subtitleLanguages);
+    _setMpvProperty('cache', 'yes');
+    _setMpvProperty('cache-on-disk', 'no');
+    _setMpvProperty('demuxer-max-bytes', '150M');
   }
 
   @override
-  void setProperty(String key, String value) {
-    final dynamic platform = _player.platform;
-    platform.setProperty(key, value);
+  void configureLanguages({
+    required String audioLanguage,
+    required String subtitleLanguage,
+  }) {
+    _setMpvProperty('alang', audioLanguage);
+    _setMpvProperty('slang', subtitleLanguage);
   }
 
   @override
-  Future<void> open(String path) => _player.open(Media(path), play: false);
+  void resetTrackSelection() {
+    // Do not let mpv carry another title's explicit track IDs into this file.
+    _setMpvProperty('aid', 'auto');
+    _setMpvProperty('sid', 'auto');
+  }
+
+  @override
+  void configureExternalMedia({
+    required List<String> audioDirectories,
+    required List<String> subtitleDirectories,
+    String? fontsDirectory,
+  }) {
+    final separator = Platform.isWindows ? ';' : ':';
+    _setMpvProperty('sub-auto', 'fuzzy');
+    _setMpvProperty('audio-file-auto', 'fuzzy');
+    _setMpvProperty('audio-file-paths', audioDirectories.join(separator));
+    _setMpvProperty('sub-file-paths', subtitleDirectories.join(separator));
+    _setMpvProperty('sub-fonts-dir', fontsDirectory ?? '');
+  }
+
+  @override
+  void setSubtitlesPosition({required bool controlsVisible}) {
+    _setMpvProperty('sub-pos', controlsVisible ? '88' : '100');
+  }
+
+  @override
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    final factory = videoOutputFactory;
+    if (factory != null) return factory(config);
+    return MediaKitVideoOutput(_player, config);
+  }
+
+  @override
+  Future<void> open(String path) async {
+    try {
+      await _player.open(Media(path), play: false);
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        PlaybackException(
+          PlaybackFailure.open,
+          'Unable to open playback source',
+          cause: error,
+        ),
+        stack,
+      );
+    }
+  }
 
   @override
   Future<void> pause() => _player.pause();
@@ -129,11 +172,12 @@ class PlaybackEngine implements PlaybackBackend {
   Future<void> setRate(double rate) => _player.setRate(rate);
 
   @override
-  Future<void> setAudioTrack(AudioTrack track) => _player.setAudioTrack(track);
+  Future<void> setAudioTrack(PlaybackAudioTrack track) =>
+      _player.setAudioTrack(_resolveAudioTrack(track));
 
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) =>
-      _player.setSubtitleTrack(track);
+  Future<void> setSubtitleTrack(PlaybackSubtitleTrack track) =>
+      _player.setSubtitleTrack(_resolveSubtitleTrack(track));
 
   @override
   Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
@@ -159,6 +203,15 @@ class PlaybackEngine implements PlaybackBackend {
         ready.future,
         if (cancelled != null) cancelled.then((_) => null),
       ]).timeout(const Duration(seconds: 5));
+    } on TimeoutException catch (error, stack) {
+      Error.throwWithStackTrace(
+        PlaybackException(
+          PlaybackFailure.timeout,
+          'Timed out waiting for media duration',
+          cause: error,
+        ),
+        stack,
+      );
     } finally {
       unawaited(subscription.cancel());
     }
@@ -166,4 +219,138 @@ class PlaybackEngine implements PlaybackBackend {
 
   @override
   Future<void> dispose() => _player.dispose();
+
+  void _setMpvProperty(String key, String value) {
+    final platform = _player.platform;
+    if (platform == null) return;
+    (platform as dynamic).setProperty(key, value);
+  }
+
+  AudioTrack _resolveAudioTrack(PlaybackAudioTrack track) {
+    if (track.isAuto) return AudioTrack.auto();
+    if (track.isOff) return AudioTrack.no();
+    for (final current in _player.state.tracks.audio) {
+      if (current.id == track.id && _mapAudioSource(current) == track.source) {
+        return current;
+      }
+    }
+    return AudioTrack(
+      track.id,
+      track.title,
+      track.language,
+      uri: track.source == PlaybackTrackSource.uri,
+    );
+  }
+
+  SubtitleTrack _resolveSubtitleTrack(PlaybackSubtitleTrack track) {
+    if (track.isAuto) return SubtitleTrack.auto();
+    if (track.isOff) return SubtitleTrack.no();
+    for (final current in _player.state.tracks.subtitle) {
+      if (current.id == track.id &&
+          _mapSubtitleSource(current) == track.source) {
+        return current;
+      }
+    }
+    return SubtitleTrack(
+      track.id,
+      track.title,
+      track.language,
+      uri: track.source == PlaybackTrackSource.uri,
+      data: track.source == PlaybackTrackSource.data,
+    );
+  }
+
+  PlaybackTracks _mapTracks(Tracks tracks) => PlaybackTracks(
+    audio: [for (final track in tracks.audio) _mapAudioTrack(track)],
+    subtitle: [for (final track in tracks.subtitle) _mapSubtitleTrack(track)],
+  );
+
+  PlaybackTrackSelection _mapTrackSelection(Track track) =>
+      PlaybackTrackSelection(
+        audio: _mapAudioTrack(track.audio),
+        subtitle: _mapSubtitleTrack(track.subtitle),
+      );
+
+  PlaybackAudioTrack _mapAudioTrack(AudioTrack track) => PlaybackAudioTrack(
+    track.id,
+    track.title,
+    track.language,
+    source: _mapAudioSource(track),
+  );
+
+  PlaybackSubtitleTrack _mapSubtitleTrack(SubtitleTrack track) =>
+      PlaybackSubtitleTrack(
+        track.id,
+        track.title,
+        track.language,
+        source: _mapSubtitleSource(track),
+      );
+
+  PlaybackTrackSource _mapAudioSource(AudioTrack track) =>
+      track.uri ? PlaybackTrackSource.uri : PlaybackTrackSource.embedded;
+
+  PlaybackTrackSource _mapSubtitleSource(SubtitleTrack track) => track.data
+      ? PlaybackTrackSource.data
+      : track.uri
+      ? PlaybackTrackSource.uri
+      : PlaybackTrackSource.embedded;
+
+  PlaybackLogLevel _mapLogLevel(String level) => switch (level) {
+    'fatal' => PlaybackLogLevel.fatal,
+    'error' => PlaybackLogLevel.error,
+    'warn' || 'warning' => PlaybackLogLevel.warning,
+    'info' => PlaybackLogLevel.info,
+    _ => PlaybackLogLevel.verbose,
+  };
+}
+
+typedef PlaybackVideoOutputFactory = PlaybackVideoOutput Function(
+  PlaybackVideoConfig config,
+);
+
+/// media_kit_video implementation of the Hialyth video output contract.
+///
+/// The video controller is created and owned here, not by the screen or
+/// session. Native controller release follows the player disposal owned by
+/// [PlaybackBackend.dispose]; this wrapper only guards against use after
+/// disposal.
+class MediaKitVideoOutput implements PlaybackVideoOutput {
+  MediaKitVideoOutput(Player player, PlaybackVideoConfig config)
+    : _player = player {
+    _controller = VideoController(
+      _player,
+      configuration: VideoControllerConfiguration(
+        hwdec: config.hardwareDecoderProfile,
+        enableHardwareAcceleration: config.hardwareAccelerationEnabled,
+      ),
+    );
+    final platform = _player.platform;
+    if (platform != null) {
+      (platform as dynamic).setProperty('hwdec', config.hardwareDecoderProfile);
+    }
+  }
+
+  final Player _player;
+  late final VideoController _controller;
+  bool _disposed = false;
+
+  @override
+  Widget buildView({Key? key}) {
+    if (_disposed) return SizedBox.expand(key: key);
+    return Video(
+      key: key,
+      controller: _controller,
+      controls: NoVideoControls,
+      fit: BoxFit.contain,
+      subtitleViewConfiguration: const SubtitleViewConfiguration(
+        visible: false,
+      ),
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+  }
 }
