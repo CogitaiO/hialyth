@@ -18,6 +18,8 @@ Android-first, local-first anime and manga library, video player, and reader bui
 
 ## Upcoming work
 
+**Order of work:** Finish the current UI/UX pass and its device checks first. After the owner accepts the pass, the next ready task is the A0 architecture checkpoint. Follow its checkpoint for subsequent work. Product experiments there require separate approval.
+
 ### Screening Room player redesign
 
 Dedicated UI overhaul preserving existing playback behavior, Riverpod state, and neutral player chrome:
