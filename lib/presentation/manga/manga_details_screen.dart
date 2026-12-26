@@ -37,6 +37,7 @@ class MangaDetailsScreen extends ConsumerStatefulWidget {
 
 class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   bool _busy = false;
+  List<Manga>? _lastLibrary;
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -367,8 +368,12 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
               context,
               coverColor,
             );
-            final library =
-                ref.watch(mangaLibraryProvider).value ?? const <Manga>[];
+            final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+            final liveLibrary = routeCurrent
+                ? ref.watch(mangaLibraryProvider).value
+                : null;
+            if (liveLibrary != null) _lastLibrary = liveLibrary;
+            final library = liveLibrary ?? _lastLibrary ?? const <Manga>[];
             final duplicates = _linkedDuplicates(manga, library);
             final description = MetadataSanitizer.cleanDescription(
               manga.description ?? '',

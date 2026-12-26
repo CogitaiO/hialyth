@@ -24,8 +24,11 @@ import 'manga_details_screen.dart';
 import 'manga_folder_actions.dart';
 import 'manga_reader_host.dart';
 
-class MangaLibraryScreen extends ConsumerWidget {
+class MangaLibraryScreen extends ConsumerStatefulWidget {
   const MangaLibraryScreen({super.key});
+
+  @override
+  ConsumerState<MangaLibraryScreen> createState() => _MangaLibraryScreenState();
 
   void _openDetails(BuildContext context, Manga manga) {
     Navigator.of(context).push(
@@ -206,15 +209,33 @@ class MangaLibraryScreen extends ConsumerWidget {
     }
     await openMangaReader(context, manga);
   }
+}
+
+class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
+  AsyncValue<List<Manga>>? _lastLibrary;
+
+  AsyncValue<List<Manga>> _libraryFor({required bool active}) {
+    if (!active) {
+      return _lastLibrary ?? const AsyncValue<List<Manga>>.loading();
+    }
+    final live = ref.watch(mangaLibraryProvider);
+    if (live.hasValue || live.hasError) {
+      _lastLibrary = live;
+      return live;
+    }
+    return _lastLibrary ?? live;
+  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tokens = context.appTheme;
     final l10n = context.l10n;
     final folders = ref.watch(mangaFoldersProvider);
     final scan = ref.watch(mangaScanProvider);
-    final library = ref.watch(mangaLibraryProvider);
     final list = ref.watch(mangaLibraryListProvider);
+    final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final tabVisible = Visibility.of(context);
+    final library = _libraryFor(active: routeCurrent && tabVisible);
 
     final showDesktopChrome = MediaQuery.sizeOf(context).width >= 600;
     final scaffold = Scaffold(
@@ -344,27 +365,31 @@ class MangaLibraryScreen extends ConsumerWidget {
                   final content = list
                       ? _MangaList(
                           mangas: mangas,
-                          onOpen: (manga) => _openManga(context, ref, manga),
+                          onOpen: (manga) =>
+                              widget._openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
-                              _showChapterPicker(context, ref, manga),
-                          onShowActions: (manga) => _showMangaActionsSheet(
-                            context,
-                            ref,
-                            manga,
-                            mangas,
-                          ),
+                              widget._showChapterPicker(context, ref, manga),
+                          onShowActions: (manga) =>
+                              widget._showMangaActionsSheet(
+                                context,
+                                ref,
+                                manga,
+                                mangas,
+                              ),
                         )
                       : _MangaGrid(
                           mangas: mangas,
-                          onOpen: (manga) => _openManga(context, ref, manga),
+                          onOpen: (manga) =>
+                              widget._openManga(context, ref, manga),
                           onChooseChapter: (manga) =>
-                              _showChapterPicker(context, ref, manga),
-                          onShowActions: (manga) => _showMangaActionsSheet(
-                            context,
-                            ref,
-                            manga,
-                            mangas,
-                          ),
+                              widget._showChapterPicker(context, ref, manga),
+                          onShowActions: (manga) =>
+                              widget._showMangaActionsSheet(
+                                context,
+                                ref,
+                                manga,
+                                mangas,
+                              ),
                         );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -572,7 +597,7 @@ double _measureMangaTextHeight(
   return height;
 }
 
-class _MangaGrid extends StatelessWidget {
+class _MangaGrid extends StatefulWidget {
   const _MangaGrid({
     required this.mangas,
     required this.onOpen,
@@ -586,6 +611,46 @@ class _MangaGrid extends StatelessWidget {
   final ValueChanged<Manga> onShowActions;
 
   @override
+  State<_MangaGrid> createState() => _MangaGridState();
+}
+
+class _MangaGridState extends State<_MangaGrid> {
+  final Map<String, double> _titleHeights = {};
+  final Map<String, double> _progressHeights = {};
+  double? _layoutWidth;
+  TextStyle? _layoutTitleStyle;
+  TextStyle? _layoutProgressStyle;
+  TextScaler? _layoutTextScaler;
+  TextDirection? _layoutTextDirection;
+
+  bool _sameLayout({
+    required double width,
+    required TextStyle titleStyle,
+    required TextStyle progressStyle,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+  }) =>
+      _layoutWidth == width &&
+      _layoutTitleStyle == titleStyle &&
+      _layoutProgressStyle == progressStyle &&
+      _layoutTextScaler == textScaler &&
+      _layoutTextDirection == textDirection;
+
+  void _rememberLayout({
+    required double width,
+    required TextStyle titleStyle,
+    required TextStyle progressStyle,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+  }) {
+    _layoutWidth = width;
+    _layoutTitleStyle = titleStyle;
+    _layoutProgressStyle = progressStyle;
+    _layoutTextScaler = textScaler;
+    _layoutTextDirection = textDirection;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final titleStyle = theme.textTheme.titleSmall!;
@@ -597,6 +662,23 @@ class _MangaGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        if (!_sameLayout(
+          width: width,
+          titleStyle: titleStyle,
+          progressStyle: progressStyle,
+          textScaler: textScaler,
+          textDirection: textDirection,
+        )) {
+          _titleHeights.clear();
+          _progressHeights.clear();
+          _rememberLayout(
+            width: width,
+            titleStyle: titleStyle,
+            progressStyle: progressStyle,
+            textScaler: textScaler,
+            textDirection: textDirection,
+          );
+        }
         final columns = width >= 1100
             ? 5
             : width >= 800
@@ -611,27 +693,45 @@ class _MangaGrid extends StatelessWidget {
         final coverHeight = cardWidth * 1.5;
         final innerWidth = cardWidth - _mangaGridCardPadding * 2;
         var maxTextContentHeight = 0.0;
-        for (final manga in mangas) {
-          final titleHeight = _measureMangaTextHeight(
-            manga.title,
-            titleStyle,
-            maxWidth: innerWidth,
-            textScaler: textScaler,
-            textDirection: textDirection,
-            maxLines: 2,
+        final titleKeys = <String>{};
+        final progressKeys = <String>{};
+        for (final manga in widget.mangas) {
+          final titleKey = manga.title;
+          final titleHeight = _titleHeights.putIfAbsent(
+            titleKey,
+            () => _measureMangaTextHeight(
+              titleKey,
+              titleStyle,
+              maxWidth: innerWidth,
+              textScaler: textScaler,
+              textDirection: textDirection,
+              maxLines: 2,
+            ),
           );
-          final progressHeight = _measureMangaTextHeight(
-            _mangaProgressText(context, manga),
-            progressStyle,
-            maxWidth: innerWidth,
-            textScaler: textScaler,
-            textDirection: textDirection,
+          titleKeys.add(titleKey);
+          final progressText = _mangaProgressText(context, manga);
+          final progressHeight = _progressHeights.putIfAbsent(
+            progressText,
+            () => _measureMangaTextHeight(
+              progressText,
+              progressStyle,
+              maxWidth: innerWidth,
+              textScaler: textScaler,
+              textDirection: textDirection,
+            ),
           );
+          progressKeys.add(progressText);
           final contentHeight =
               titleHeight + _mangaGridTitleProgressGap + progressHeight;
           if (contentHeight > maxTextContentHeight) {
             maxTextContentHeight = contentHeight;
           }
+        }
+        if (_titleHeights.length != titleKeys.length) {
+          _titleHeights.removeWhere((key, _) => !titleKeys.contains(key));
+        }
+        if (_progressHeights.length != progressKeys.length) {
+          _progressHeights.removeWhere((key, _) => !progressKeys.contains(key));
         }
         final textBlockHeight =
             _mangaGridChromeHeight + maxTextContentHeight.ceilToDouble();
@@ -648,15 +748,15 @@ class _MangaGrid extends StatelessWidget {
             crossAxisSpacing: spacing,
             mainAxisExtent: coverHeight + textBlockHeight,
           ),
-          itemCount: mangas.length,
+          itemCount: widget.mangas.length,
           itemBuilder: (context, index) {
-            final manga = mangas[index];
+            final manga = widget.mangas[index];
             return _MangaGridCard(
               manga: manga,
               coverHeight: coverHeight,
-              onTap: () => onOpen(manga),
-              onChooseChapter: () => onChooseChapter(manga),
-              onShowActions: () => onShowActions(manga),
+              onTap: () => widget.onOpen(manga),
+              onChooseChapter: () => widget.onChooseChapter(manga),
+              onShowActions: () => widget.onShowActions(manga),
             );
           },
         );

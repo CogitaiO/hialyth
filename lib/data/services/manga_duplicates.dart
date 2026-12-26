@@ -760,12 +760,36 @@ Future<MangaDuplicateResolution> resolveMangaDuplicatesAsync(
   final legacyTitleKeys = _legacyTitleDecisionKeys(options.mergedGroups);
   final visited = <int>{};
   final mergedAway = <Manga>{};
+  final titleTokens = <Set<String>>[];
+  final tokenIndex = <String, List<int>>{};
+  for (var index = 0; index < list.length; index++) {
+    final tokens = <String>{};
+    for (final chapter in list[index].chapters) {
+      final signature = chapter.sizeSignature;
+      if (signature == null) continue;
+      tokens.add('s:$signature');
+      if (chapter.fastHash != null) tokens.add('f:${chapter.fastHash}');
+    }
+    titleTokens.add(tokens);
+    for (final token in tokens) {
+      tokenIndex.putIfAbsent(token, () => []).add(index);
+    }
+  }
 
   for (var i = 0; i < list.length; i++) {
     if (visited.contains(i)) continue;
     final groupIndices = <int>[i];
     visited.add(i);
-    for (var j = i + 1; j < list.length; j++) {
+    final candidateIndices = <int>{};
+    for (final token in titleTokens[i]) {
+      candidateIndices.addAll(tokenIndex[token]!);
+    }
+    final candidates =
+        candidateIndices
+            .where((index) => index > i && !visited.contains(index))
+            .toList()
+          ..sort();
+    for (final j in candidates) {
       if (visited.contains(j)) continue;
       if (mangaTitlesMatchByFingerprint(
         list[i],

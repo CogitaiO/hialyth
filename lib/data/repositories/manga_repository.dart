@@ -1350,6 +1350,102 @@ class MangaRepository {
         return primary;
       });
 
+  static void _writeSignatureValue(StringBuffer buffer, Object? value) {
+    if (value == null) {
+      buffer.write('-;');
+      return;
+    }
+    final text = value.toString();
+    buffer
+      ..write(text.length)
+      ..write(':')
+      ..write(text)
+      ..write(';');
+  }
+
+  static void _writeSignatureList(
+    StringBuffer buffer,
+    List<Object?> values,
+    void Function(StringBuffer, Object?) writeValue,
+  ) {
+    buffer
+      ..write(values.length)
+      ..write(':');
+    for (final value in values) {
+      writeValue(buffer, value);
+    }
+  }
+
+  static String _mangaSignature(Manga manga) {
+    final buffer = StringBuffer();
+    void write(Object? value) => _writeSignatureValue(buffer, value);
+    void writePage(MangaPage page) {
+      write(page.source);
+      write(page.archiveEntry);
+      write(page.aspectRatio);
+      write(page.size);
+      write(page.crc32);
+      write(page.contentHash);
+      _writeSignatureList(buffer, page.alternatives, (buffer, alternative) {
+        final value = alternative as MangaPageSource;
+        _writeSignatureValue(buffer, value.source);
+        _writeSignatureValue(buffer, value.archiveEntry);
+      });
+    }
+
+    write(manga.sourceKey);
+    write(manga.title);
+    write(manga.rootPath);
+    write(manga.relativePath);
+    write(manga.folderPath);
+    write(manga.coverCachePath);
+    write(manga.coverSourceKey);
+    write(manga.currentChapter);
+    write(manga.currentPage);
+    write(manga.currentChapterKey);
+    write(manga.completed);
+    write(manga.completedAt?.microsecondsSinceEpoch);
+    write(manga.addedAt.microsecondsSinceEpoch);
+    write(manga.dateAdded.microsecondsSinceEpoch);
+    write(manga.lastReadAt?.microsecondsSinceEpoch);
+    write(manga.description);
+    _writeSignatureList(buffer, manga.genres, _writeSignatureValue);
+    _writeSignatureList(buffer, manga.alternativeTitles, _writeSignatureValue);
+    write(manga.author);
+    write(manga.status);
+    write(manga.year);
+    write(manga.metadataSource);
+    write(manga.externalId);
+    write(manga.metadataCoverUrl);
+    write(manga.metadataCoverCachePath);
+    write(manga.metadataUpdatedAt?.microsecondsSinceEpoch);
+    write(manga.duplicateGroup);
+    _writeSignatureList(
+      buffer,
+      manga.duplicateSourceKeys,
+      _writeSignatureValue,
+    );
+    _writeSignatureList(buffer, manga.mergedSourceKeys, _writeSignatureValue);
+    _writeSignatureList(buffer, manga.chapters, (buffer, chapter) {
+      final value = chapter as MangaChapter;
+      _writeSignatureValue(buffer, value.title);
+      _writeSignatureValue(buffer, value.source);
+      _writeSignatureValue(buffer, value.isArchive);
+      _writeSignatureValue(buffer, value.stableKey);
+      _writeSignatureValue(buffer, value.contentHash);
+      _writeSignatureValue(buffer, value.sizeSignature);
+      _writeSignatureValue(buffer, value.fastHash);
+      _writeSignatureValue(buffer, value.sourceStamp);
+      _writeSignatureValue(buffer, value.duplicateGroup);
+      _writeSignatureList(buffer, value.duplicateKeys, _writeSignatureValue);
+      _writeSignatureList(buffer, value.mergedSourceKeys, _writeSignatureValue);
+      _writeSignatureList(buffer, value.pages, (buffer, page) {
+        writePage(page as MangaPage);
+      });
+    });
+    return buffer.toString();
+  }
+
   /// Applies fingerprint duplicate links and confirmed merge decisions across
   /// every stored title (including duplicates coming from different roots).
   Future<List<Manga>> resolveLibraryDuplicates(
@@ -1410,6 +1506,9 @@ class MangaRepository {
         );
       });
       final snapshotIds = {for (final manga in snapshot.mangas) manga.id};
+      final before = <Id, String>{
+        for (final manga in snapshot.mangas) manga.id: _mangaSignature(manga),
+      };
       applyCachedHashes(snapshot.mangas);
 
       final resolution = await resolveMangaDuplicatesAsync(
@@ -1426,22 +1525,30 @@ class MangaRepository {
         knownMismatches: knownMismatches,
       );
 
+      final resolved = resolution.mangas;
+      final resolvedIds = {for (final manga in resolved) manga.id};
+      final toDelete = [
+        for (final id in snapshotIds)
+          if (!resolvedIds.contains(id)) id,
+      ];
+      final toPut = <Manga>[
+        for (final manga in resolved)
+          if (before[manga.id] != _mangaSignature(manga)) manga,
+      ];
+      final out = List<Manga>.from(resolved);
+      sortMangas(out);
+
       var committed = false;
       var saved = const <Manga>[];
       await db.writeTxn(() async {
         if (_mutationEpoch() != snapshot.epoch) return;
-        final resolved = resolution.mangas;
-        final resolvedIds = {for (final manga in resolved) manga.id};
-        for (final id in snapshotIds) {
-          if (!resolvedIds.contains(id)) await db.mangas.delete(id);
+        for (final id in toDelete) {
+          await db.mangas.delete(id);
         }
-        final out = <Manga>[];
-        for (final manga in resolved) {
+        for (final manga in toPut) {
           await db.mangas.put(manga);
-          out.add(manga);
         }
-        sortMangas(out);
-        _markMutated();
+        if (toDelete.isNotEmpty || toPut.isNotEmpty) _markMutated();
         saved = out;
         committed = true;
       });
