@@ -116,6 +116,92 @@ class AndroidReleaseTests(unittest.TestCase):
         pubspec.write_text("version: 0.7.0-beta.1+7\n")
         self.assertEqual(prepare_version(self.root, "stable"), "0.7.0+9")
 
+    def test_prepare_beta_from_stable_and_current_beta(self):
+        pubspec = self._repository()
+        original = pubspec.read_text()
+        self.assertEqual(
+            prepare_version(self.root, "beta", dry_run=True), "0.5.1-beta.1+6"
+        )
+        self.assertEqual(pubspec.read_text(), original)
+        self.assertEqual(prepare_version(self.root, "beta"), "0.5.1-beta.1+6")
+        self.assertEqual(
+            pubspec.read_text(), "name: example\nversion: 0.5.1-beta.1+6\n"
+        )
+        validate_build_number(pubspec, self.root)
+        self._release("0.5.1-beta.1+6", "v0.5.1-beta.1")
+
+        original = pubspec.read_text()
+        self.assertEqual(
+            prepare_version(self.root, "beta", dry_run=True), "0.5.1-beta.2+7"
+        )
+        self.assertEqual(pubspec.read_text(), original)
+        self.assertEqual(prepare_version(self.root, "beta"), "0.5.1-beta.2+7")
+        self.assertEqual(
+            pubspec.read_text(), "name: example\nversion: 0.5.1-beta.2+7\n"
+        )
+        validate_build_number(pubspec, self.root)
+
+    def test_prepare_beta_uses_global_build_number_from_all_tags(self):
+        pubspec = self._repository()
+        pubspec = self._release("0.6.0-beta.1+9", "v0.6.0-beta.1")
+        pubspec.write_text("version: 0.6.0-beta.1+7\n")
+        self.assertEqual(
+            prepare_version(self.root, "beta"), "0.6.0-beta.2+10"
+        )
+
+    def test_prepare_beta_refuses_stale_or_reused_versions(self):
+        pubspec = self._repository()
+        pubspec = self._release("0.5.1-beta.1+6", "v0.5.1-beta.1")
+        pubspec = self._release("0.5.1-beta.2+7", "v0.5.1-beta.2")
+        pubspec.write_text("version: 0.5.1-beta.1+6\n")
+        original = pubspec.read_text()
+        with self.assertRaisesRegex(ValueError, "v0.5.1-beta.2"):
+            prepare_version(self.root, "beta")
+        self.assertEqual(pubspec.read_text(), original)
+
+        pubspec.write_text("version: 0.5.0+5\n")
+        with self.assertRaisesRegex(ValueError, "v0.5.1-beta.1"):
+            prepare_version(self.root, "beta")
+        self.assertEqual(pubspec.read_text(), "version: 0.5.0+5\n")
+
+        pubspec.write_text("version: 0.5.0-rc.1+5\n")
+        with self.assertRaisesRegex(ValueError, "stable or a X.Y.Z-beta.N"):
+            prepare_version(self.root, "beta")
+        self.assertEqual(pubspec.read_text(), "version: 0.5.0-rc.1+5\n")
+
+    def test_prepare_beta_refuses_stable_tag_for_target_patch(self):
+        pubspec = self._repository()
+        pubspec = self._release("0.5.1+6", "v0.5.1")
+        pubspec.write_text("version: 0.5.0+5\n")
+        with self.assertRaisesRegex(ValueError, "v0.5.1"):
+            prepare_version(self.root, "beta")
+        self.assertEqual(pubspec.read_text(), "version: 0.5.0+5\n")
+
+    def test_prepare_beta_cli_dry_run_and_write(self):
+        pubspec = self._repository()
+        original = pubspec.read_text()
+        command = [
+            sys.executable,
+            str(Path(__file__).with_name("android_release.py")),
+            "prepare",
+            "beta",
+        ]
+        result = subprocess.run(
+            [*command, "--dry-run"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("version=0.5.1-beta.1+6", result.stdout)
+        self.assertIn("tag=v0.5.1-beta.1", result.stdout)
+        self.assertEqual(pubspec.read_text(), original)
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            pubspec.read_text(), "name: example\nversion: 0.5.1-beta.1+6\n"
+        )
+
     def test_stable_releases_cannot_move_backwards_or_repeat(self):
         self._repository()
         pubspec = self._release("0.7.1+10", "v0.7.1")
