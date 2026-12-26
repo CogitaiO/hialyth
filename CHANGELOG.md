@@ -2,6 +2,14 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.3] - 2026-12-26
+
+- Settings: replaced the single Clear Database action with explicit scoped operations — clear caches, remove anime library, remove manga library, reset settings by category or all settings, and reset all app data — each confirmed explicitly and never deleting user media files.
+- Settings: centralized preferences in a typed store that preserves existing key names and defaults, validates or clamps stored values and safely falls back on corrupt data; added cache cleanup through the shared Android document channel.
+- Large libraries: cached manga grid text measurements, moved cover dimension probing off the UI thread with a bounded cache, paused and canceled library watchers while the library is hidden or behind reader/details, skipped unchanged manga writes during duplicate resolution, and indexed duplicate-title candidates instead of all-pairs scans.
+- Playback: isolated the MediaKit backend behind Hialyth playback contracts, separated overlay/window/session responsibilities, hardened progress finalization on close and background, and isolated Android anime filename grouping off the UI isolate.
+- Manga and desktop: shared desktop title bar for the manga library, disposed shared edit-dialog controllers, and kept manga scans/reader behavior covered by the extended regression suite.
+
 ## [0.7.4-beta.2] - 2026-12-26
 
 - Guarded the newly opened episode from delayed playback events of the previous episode, preventing stale position, pause and completion signals from overwriting progress or triggering auto-next; completion now requires reaching the end of the current episode.
