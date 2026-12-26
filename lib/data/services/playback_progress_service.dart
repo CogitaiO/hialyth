@@ -14,27 +14,11 @@ class PlaybackProgressService {
   ///
   /// The first matching entry wins, preserving the previous lookup behavior.
   int savedSecondsFor(Anime? anime, String videoPath) {
-    if (anime == null) return 0;
-
-    for (final entry in anime.playbackPositions) {
-      if (entry.path == videoPath) {
-        return entry.position ?? 0;
-      }
-    }
-
-    return 0;
+    return anime?.savedSecondsFor(videoPath) ?? 0;
   }
 
-  Future<void> savePosition(
-    int animeId,
-    String videoPath,
-    Duration position,
-  ) {
-    return _store.savePlaybackPosition(
-      animeId,
-      videoPath,
-      position.inSeconds,
-    );
+  Future<void> savePosition(int animeId, String videoPath, Duration position) {
+    return _store.savePlaybackPosition(animeId, videoPath, position.inSeconds);
   }
 
   Future<void> markWatched(int animeId, String videoPath) {

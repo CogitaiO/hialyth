@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
-import 'package:nekaido_pre/presentation/library/phone_library_header.dart';
+import 'package:nekaido_pre/presentation/library/library_toolbar.dart';
 import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
@@ -109,9 +109,8 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
           home: LibraryScreen(key: ValueKey(screen)),
@@ -139,7 +138,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final refresh = find.byKey(const ValueKey('library-refresh'));
+  Finder drawerRescan() => find.descendant(
+    of: find.byType(Drawer),
+    matching: find.text('Rescan Library'),
+  );
+
+  InkWell drawerRescanInk(WidgetTester tester) => tester.widget<InkWell>(
+    find.ancestor(of: drawerRescan(), matching: find.byType(InkWell)).first,
+  );
+
+  Future<void> openDrawer(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Library navigation'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> closeDrawer(WidgetTester tester) async {
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await tester.tapAt(Offset(size.width - 12, size.height / 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> tapRescanInDrawer(
+    WidgetTester tester, {
+    bool close = true,
+  }) async {
+    await openDrawer(tester);
+    await tester.tap(drawerRescan());
+    await tester.pump();
+    if (close) await closeDrawer(tester);
+  }
 
   testWidgets('opening and recreating the library never starts a scan', (
     tester,
@@ -149,7 +178,8 @@ void main() {
     expect(scanner.calls, isEmpty);
     await mount(tester, scanner, screen: 1);
     expect(scanner.calls, isEmpty);
-    expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
+    await openDrawer(tester);
+    expect(drawerRescanInk(tester).onTap, isNotNull);
   });
 
   testWidgets(
@@ -158,12 +188,13 @@ void main() {
       final scanner = _Scanner();
       final first = scanner.gateFor('/first');
       final container = await mount(tester, scanner);
-      await tester.tap(refresh);
+      await openDrawer(tester);
+      await tester.tap(drawerRescan());
       await tester.pump();
       expect(scanner.calls, ['/first']);
-      expect(tester.widget<IconButton>(refresh).onPressed, isNull);
+      expect(drawerRescanInk(tester).onTap, isNull);
       expect(container.read(scanProvider).running, isTrue);
-      await tester.tap(refresh);
+      await tester.tap(drawerRescan());
       expect(scanner.calls, ['/first']);
 
       first.complete(const ScanResult());
@@ -171,7 +202,7 @@ void main() {
       expect(scanner.calls, ['/first', '/second']);
       expect(container.read(scanProvider).completed, 2);
       expect(container.read(savedFoldersProvider), ['/first', '/second']);
-      expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
+      expect(drawerRescanInk(tester).onTap, isNotNull);
     },
   );
 
@@ -185,7 +216,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final scanner = _Scanner();
     await mount(tester, scanner);
-    expect(tester.widget<IconButton>(refresh).onPressed, isNull);
+    await openDrawer(tester);
+    expect(drawerRescanInk(tester).onTap, isNull);
     expect(scanner.calls, isEmpty);
     expect(tester.takeException(), isNull);
   });
@@ -238,7 +270,8 @@ void main() {
   ) async {
     final scanner = _Scanner()..failures.add('/second');
     final container = await mount(tester, scanner);
-    await tester.tap(refresh);
+    await openDrawer(tester);
+    await tester.tap(drawerRescan());
     await tester.pumpAndSettle();
     expect(container.read(scanProvider).errors, ['/second']);
     expect(container.read(savedFoldersProvider), ['/first', '/second']);
@@ -254,13 +287,13 @@ void main() {
     final scanner = _Scanner();
     scanner.gateFor('/first');
     final container = await mount(tester, scanner);
-    await tester.tap(refresh);
-    await tester.pump();
+    await tapRescanInDrawer(tester);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(scanner.calls, ['/first']);
     expect(container.read(scanProvider).cancelled, isTrue);
-    expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
+    await openDrawer(tester);
+    expect(drawerRescanInk(tester).onTap, isNotNull);
   });
 
   testWidgets(
@@ -277,18 +310,19 @@ void main() {
         animes: _library(1),
       );
       expect(find.text('Orbit'), findsOneWidget);
-      await tester.tap(refresh);
-      await tester.pump();
+      await tapRescanInDrawer(tester);
       expect(container.read(scanProvider).running, isTrue);
       expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
       expect(find.text('Cancel').hitTestable(), findsOneWidget);
       expect(find.text('Orbit'), findsOneWidget);
-      await tester.tap(refresh);
+      await openDrawer(tester);
+      await tester.tap(drawerRescan());
       expect(scanner.calls, ['/first']);
       await tester.pump(const Duration(seconds: 2));
       expect(container.read(scanProvider).running, isTrue);
       expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
       expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      await closeDrawer(tester);
 
       first.complete(const ScanResult());
       await tester.pumpAndSettle();
@@ -309,7 +343,7 @@ void main() {
   );
 
   testWidgets(
-    'pinned header keeps status and cancel when a scan starts from the drawer',
+    'fixed toolbar keeps status and cancel when a scan starts from the drawer',
     (tester) async {
       final scanner = _Scanner();
       final first = scanner.gateFor('/first');
@@ -319,35 +353,26 @@ void main() {
         size: const Size(390, 800),
         animes: _library(),
       );
-      final header = find.byKey(const ValueKey('phone-library-header'));
+      final toolbar = find.byKey(const ValueKey('library-toolbar'));
       await tester.dragFrom(const Offset(200, 620), const Offset(0, -260));
       await tester.pumpAndSettle();
       expect(
-        tester.getSize(header).height,
-        closeTo(kPhoneLibraryHeaderCollapsed, .5),
+        tester.getSize(toolbar).height,
+        closeTo(kLibraryToolbarHeight, .5),
       );
 
-      await tester.tap(find.byTooltip('Library navigation'));
-      await tester.pumpAndSettle();
-      final drawerRescan = find.descendant(
-        of: find.byType(Drawer),
-        matching: find.text('Rescan Library'),
-      );
-      await tester.tap(drawerRescan);
-      await tester.tap(drawerRescan);
+      await openDrawer(tester);
+      await tester.tap(drawerRescan());
       await tester.pump();
       expect(scanner.calls, ['/first']);
       expect(container.read(scanProvider).running, isTrue);
       expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
       expect(find.text('Cancel').hitTestable(), findsOneWidget);
 
-      await tester.tapAt(const Offset(370, 400));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(Drawer), findsNothing);
+      await closeDrawer(tester);
       expect(
-        tester.getSize(header).height,
-        closeTo(kPhoneLibraryHeaderCollapsed, .5),
+        tester.getSize(toolbar).height,
+        closeTo(kLibraryToolbarHeight, .5),
       );
       expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
       expect(find.text('Cancel').hitTestable(), findsOneWidget);
@@ -435,8 +460,7 @@ void main() {
       size: const Size(390, 800),
       animes: _library(1),
     );
-    await tester.tap(refresh);
-    await tester.pump();
+    await tapRescanInDrawer(tester);
     expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
 
     await tester.tap(find.text('Cancel'));
@@ -475,7 +499,7 @@ void main() {
       size: const Size(390, 800),
       animes: _library(1),
     );
-    await tester.tap(refresh);
+    await tapRescanInDrawer(tester);
     await tester.pumpAndSettle();
     expect(container.read(scanProvider).errors, isEmpty);
     expect(container.read(scanProvider).warnings, 1);
@@ -506,8 +530,7 @@ void main() {
       size: const Size(800, 360),
       animes: _library(4),
     );
-    await tester.tap(refresh);
-    await tester.pump();
+    await tapRescanInDrawer(tester);
     expect(container.read(scanProvider).running, isTrue);
     expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
     expect(find.text('Cancel').hitTestable(), findsOneWidget);
@@ -541,8 +564,7 @@ void main() {
       textScale: 1.3,
       animes: _library(1),
     );
-    await tester.tap(refresh);
-    await tester.pump();
+    await tapRescanInDrawer(tester);
     expect(find.text('Scanning folder...').hitTestable(), findsOneWidget);
     expect(find.text('Cancel').hitTestable(), findsOneWidget);
     final cancelRect = tester.getRect(

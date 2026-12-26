@@ -1,0 +1,73 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/localization/l10n.dart';
+import '../theme/app_surfaces.dart';
+import '../theme/app_theme_extension.dart';
+
+/// Shared collapsed description with a Read more / Show less control.
+///
+/// Both Anime and Manga details use the same density, toggle target and
+/// expansion behavior. Text should already be cleaned by the metadata
+/// sanitizer when it comes from an external source.
+class ExpandableDescription extends StatefulWidget {
+  const ExpandableDescription({
+    super.key,
+    required this.text,
+    required this.accentColor,
+    this.collapsedLines = 4,
+    this.style,
+  });
+
+  final String text;
+  final Color accentColor;
+  final int collapsedLines;
+  final TextStyle? style;
+
+  @override
+  State<ExpandableDescription> createState() => _ExpandableDescriptionState();
+}
+
+class _ExpandableDescriptionState extends State<ExpandableDescription> {
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(ExpandableDescription oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) _expanded = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final textStyle =
+        widget.style ??
+        Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(color: tokens.textSecondary, height: 1.55);
+    final canToggle = widget.text.trim().isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.text,
+          maxLines: _expanded ? null : widget.collapsedLines,
+          overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+          style: textStyle,
+        ),
+        if (canToggle)
+          TextButton(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 48),
+              foregroundColor: AppSurfaces.accentInk(widget.accentColor),
+            ),
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Text(
+              _expanded
+                  ? context.l10n.detailsReadLess
+                  : context.l10n.detailsReadMore,
+            ),
+          ),
+      ],
+    );
+  }
+}

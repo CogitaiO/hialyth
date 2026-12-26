@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_breakpoints.dart';
+import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
+import '../../widgets/current_row_highlight.dart';
+import '../../widgets/expandable_description.dart';
 
 class DesignSystemGallery extends StatelessWidget {
   const DesignSystemGallery({super.key});
@@ -41,8 +45,9 @@ class DesignSystemGallery extends StatelessWidget {
                       _Swatch(label: 'Raised', color: AppSurfaces.raised),
                       _Swatch(label: 'Container', color: AppSurfaces.container),
                       _Swatch(
-                          label: 'Container high',
-                          color: AppSurfaces.containerHigh),
+                        label: 'Container high',
+                        color: AppSurfaces.containerHigh,
+                      ),
                       _Swatch(label: 'Hover', color: AppSurfaces.hover),
                       _Swatch(label: 'Accent', color: scheme.primary),
                       _Swatch(label: 'Success', color: AppPalette.success),
@@ -58,12 +63,18 @@ class DesignSystemGallery extends StatelessWidget {
                     children: [
                       Text('Display heading', style: AppTypography.display),
                       Text('Section headline', style: AppTypography.headline),
-                      Text('Title and card heading',
-                          style: AppTypography.title),
-                      Text('Body text for descriptions and messages.',
-                          style: AppTypography.body),
-                      Text('Small secondary text',
-                          style: AppTypography.bodySmall),
+                      Text(
+                        'Title and card heading',
+                        style: AppTypography.title,
+                      ),
+                      Text(
+                        'Body text for descriptions and messages.',
+                        style: AppTypography.body,
+                      ),
+                      Text(
+                        'Small secondary text',
+                        style: AppTypography.bodySmall,
+                      ),
                       Text('00:42:18  ·  1920×1080', style: AppTypography.mono),
                     ],
                   ),
@@ -76,13 +87,21 @@ class DesignSystemGallery extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       ElevatedButton(
-                          onPressed: () {}, child: const Text('Primary')),
+                        onPressed: () {},
+                        child: const Text('Primary'),
+                      ),
                       FilledButton(
-                          onPressed: () {}, child: const Text('Filled')),
+                        onPressed: () {},
+                        child: const Text('Filled'),
+                      ),
                       OutlinedButton(
-                          onPressed: () {}, child: const Text('Outlined')),
+                        onPressed: () {},
+                        child: const Text('Outlined'),
+                      ),
                       TextButton(
-                          onPressed: () {}, child: const Text('Text button')),
+                        onPressed: () {},
+                        child: const Text('Text button'),
+                      ),
                       const SizedBox(
                         width: 300,
                         child: TextField(
@@ -121,11 +140,15 @@ class DesignSystemGallery extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Sample title',
-                                    style: AppTypography.title),
+                                Text(
+                                  'Sample title',
+                                  style: AppTypography.title,
+                                ),
                                 const SizedBox(height: AppSpacing.xs),
-                                Text('Card surface with secondary copy.',
-                                    style: AppTypography.bodySmall),
+                                Text(
+                                  'Card surface with secondary copy.',
+                                  style: AppTypography.bodySmall,
+                                ),
                               ],
                             ),
                           ),
@@ -148,7 +171,8 @@ class DesignSystemGallery extends StatelessWidget {
                           builder: (dialogContext) => AlertDialog(
                             title: const Text('Dialog title'),
                             content: const Text(
-                                'This preview uses the shared dialog theme.'),
+                              'This preview uses the shared dialog theme.',
+                            ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(dialogContext),
@@ -158,6 +182,67 @@ class DesignSystemGallery extends StatelessWidget {
                           ),
                         ),
                         child: const Text('Show dialog'),
+                      ),
+                    ],
+                  ),
+                ),
+                _GallerySection(
+                  title: 'Radii, shadow, icons, and row states',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: const [
+                          _RadiusSwatch(
+                            label: 'chip 10',
+                            radius: AppRadii.chip,
+                          ),
+                          _RadiusSwatch(
+                            label: 'card 14',
+                            radius: AppRadii.card,
+                          ),
+                          _RadiusSwatch(
+                            label: 'input 14',
+                            radius: AppRadii.input,
+                          ),
+                          _RadiusSwatch(
+                            label: 'dialog 24',
+                            radius: AppRadii.dialog,
+                          ),
+                          _RadiusSwatch(
+                            label: 'sheet 28',
+                            radius: AppRadii.sheet,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: [
+                          const _ShadowSwatch(),
+                          const SizedBox(width: AppSpacing.md),
+                          const AppBackButton(),
+                          const SizedBox(width: AppSpacing.xs),
+                          Icon(AppIcons.chapters, color: tokens.textSecondary),
+                          const SizedBox(width: AppSpacing.xs),
+                          Icon(AppIcons.playlist, color: tokens.textMuted),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      CurrentRowHighlight(
+                        child: ListTile(
+                          title: const Text('Current chapter'),
+                          subtitle: const Text('2 pages · Saved page 2'),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      ExpandableDescription(
+                        text:
+                            'Long descriptions stay collapsible with a shared '
+                            'Read more control and readable line height.',
+                        accentColor: scheme.primary,
+                        collapsedLines: 2,
                       ),
                     ],
                   ),
@@ -202,15 +287,66 @@ class _GallerySection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: AppTypography.titleLarge
-                      .copyWith(color: tokens.textPrimary)),
+              Text(
+                title,
+                style: AppTypography.titleLarge.copyWith(
+                  color: tokens.textPrimary,
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
               child,
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RadiusSwatch extends StatelessWidget {
+  const _RadiusSwatch({required this.label, required this.radius});
+
+  final String label;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 64,
+          height: 48,
+          decoration: BoxDecoration(
+            color: tokens.container,
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(label, style: AppTypography.caption),
+      ],
+    );
+  }
+}
+
+class _ShadowSwatch extends StatelessWidget {
+  const _ShadowSwatch();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return Container(
+      width: 96,
+      height: 48,
+      decoration: BoxDecoration(
+        color: tokens.cardSurface,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        boxShadow: AppShadows.subtleList,
+      ),
+      alignment: Alignment.center,
+      child: Text('shadow', style: AppTypography.caption),
     );
   }
 }
@@ -240,8 +376,9 @@ class _Swatch extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Text(label, style: AppTypography.caption),
           Text(
-              '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-              style: AppTypography.monoSmall.copyWith(color: tokens.textMuted)),
+            '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+            style: AppTypography.monoSmall.copyWith(color: tokens.textMuted),
+          ),
         ],
       ),
     );

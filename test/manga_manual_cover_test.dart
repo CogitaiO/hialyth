@@ -88,11 +88,17 @@ http.Client _metadataClient({
 
 class _ManualCoverRepository extends MemoryMangaRepository {
   final List<String?> savedPaths = [];
+  final List<MangaCoverFocus> savedFocuses = [];
   final _updates = StreamController<void>.broadcast(sync: true);
 
   @override
-  Future<void> setManualCover(int id, String? path) async {
+  Future<void> setManualCover(
+    int id,
+    String? path, {
+    MangaCoverFocus focus = MangaCoverFocus.left,
+  }) async {
     savedPaths.add(path);
+    savedFocuses.add(focus);
     final manga = await getMangaById(id);
     if (manga == null) return;
     if (path == null) {
@@ -101,7 +107,7 @@ class _ManualCoverRepository extends MemoryMangaRepository {
         ..coverCachePath = null;
     } else {
       manga
-        ..coverSourceKey = 'manual'
+        ..coverSourceKey = MangaCoverCache.manualSourceKeyFor(focus)
         ..coverCachePath = path;
     }
     _updates.add(null);
@@ -211,111 +217,106 @@ void main() {
         );
   });
 
-  test(
-    'metadata lookup cleans title, auto-applies exact alternatives and reports ambiguity',
-    () async {
-      final temp = Directory.systemTemp.createTempSync('hialyth_lookup_');
-      addTearDown(() => temp.deleteSync(recursive: true));
-      final manualCover = File('${temp.path}/manual.cover')
-        ..writeAsBytesSync(buildPng(width: 1, height: 1));
-      final repository = MemoryMangaRepository();
-      final mangas = await repository.reconcileScan('/library', [
-        Manga()
-          ..sourceKey = '/library::Berserk'
-          ..title = '[Scan] Berserk (1998)'
-          ..rootPath = '/library'
-          ..relativePath = 'Berserk'
-          ..coverCachePath = manualCover.path
-          ..coverSourceKey = 'manual'
-          ..chapters = [
-            MangaChapter.from(
-              title: 'Ch 1',
-              source: '/library/Berserk/Ch 1',
-              stableKey: 'folder:Berserk/Ch 1',
-              pages: [
-                MangaPage.image(source: '${temp.path}/Berserk/Ch 1/01.png'),
-              ],
-            ),
+  test('metadata lookup cleans title, auto-applies exact alternatives and reports ambiguity', () async {
+    final temp = Directory.systemTemp.createTempSync('hialyth_lookup_');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final manualCover = File('${temp.path}/manual.cover')
+      ..writeAsBytesSync(buildPng(width: 1, height: 1));
+    final repository = MemoryMangaRepository();
+    final mangas = await repository.reconcileScan('/library', [
+      Manga()
+        ..sourceKey = '/library::Berserk'
+        ..title = '[Scan] Berserk (1998)'
+        ..rootPath = '/library'
+        ..relativePath = 'Berserk'
+        ..coverCachePath = manualCover.path
+        ..coverSourceKey = 'manual'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Ch 1',
+            source: '/library/Berserk/Ch 1',
+            stableKey: 'folder:Berserk/Ch 1',
+            pages: [
+              MangaPage.image(source: '${temp.path}/Berserk/Ch 1/01.png'),
+            ],
+          ),
+        ],
+      Manga()
+        ..sourceKey = '/library::Ambiguous'
+        ..title = '  Ambiguous [Group] '
+        ..rootPath = '/library'
+        ..relativePath = 'Ambiguous'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Ch 1',
+            source: '/library/Ambiguous/Ch 1',
+            stableKey: 'folder:Ambiguous/Ch 1',
+            pages: [
+              MangaPage.image(source: '${temp.path}/Ambiguous/Ch 1/01.png'),
+            ],
+          ),
+        ],
+    ]);
+    final exactManga = mangas.firstWhere((m) => m.relativePath == 'Berserk');
+    final ambiguousManga = mangas.firstWhere(
+      (m) => m.relativePath == 'Ambiguous',
+    );
+    final queries = <String>[];
+    final service = MangaMetadataService(
+      client: _metadataClient(
+        queries: queries,
+        searchByQuery: {
+          'Berserk': [_searchItem(id: 2, name: 'Berserk', russian: 'Берсерк')],
+          'Unrelated': [
+            _searchItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
           ],
-        Manga()
-          ..sourceKey = '/library::Ambiguous'
-          ..title = '  Ambiguous [Group] '
-          ..rootPath = '/library'
-          ..relativePath = 'Ambiguous'
-          ..chapters = [
-            MangaChapter.from(
-              title: 'Ch 1',
-              source: '/library/Ambiguous/Ch 1',
-              stableKey: 'folder:Ambiguous/Ch 1',
-              pages: [
-                MangaPage.image(source: '${temp.path}/Ambiguous/Ch 1/01.png'),
-              ],
-            ),
+          'Ambiguous': [
+            _searchItem(id: 10, name: 'Other A', russian: 'Другой A'),
+            _searchItem(id: 11, name: 'Other B', russian: 'Другой B'),
           ],
-      ]);
-      final exactManga = mangas.firstWhere((m) => m.relativePath == 'Berserk');
-      final ambiguousManga = mangas.firstWhere(
-        (m) => m.relativePath == 'Ambiguous',
-      );
-      final queries = <String>[];
-      final service = MangaMetadataService(
-        client: _metadataClient(
-          queries: queries,
-          searchByQuery: {
-            'Berserk': [
-              _searchItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
-            ],
-            'Unrelated': [
-              _searchItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
-            ],
-            'Ambiguous': [
-              _searchItem(id: 10, name: 'Other A', russian: 'Другой A'),
-              _searchItem(id: 11, name: 'Other B', russian: 'Другой B'),
-            ],
-          },
-          detailsById: {
-            2: _detailsItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
-          },
-        ),
-      );
-      final controller = MangaMetadataController(
-        repository: repository,
-        service: service,
-        coverCache: MangaCoverCache(Directory('${temp.path}/covers')),
-      );
+        },
+        detailsById: {
+          2: _detailsItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
+        },
+      ),
+    );
+    final controller = MangaMetadataController(
+      repository: repository,
+      service: service,
+      coverCache: MangaCoverCache(Directory('${temp.path}/covers')),
+    );
 
-      final exact = await controller.lookup(exactManga);
-      expect(exact.query, 'Berserk');
-      expect(exact.applied, isTrue);
-      expect(exact.needsManualSelection, isFalse);
-      expect(exact.failed, isFalse);
-      expect(exact.manga?.externalId, '2');
-      expect(exact.manga?.description, contains('Summary'));
-      // The manual cover stays stored and still wins after metadata is cached.
-      expect(exact.manga?.coverSourceKey, 'manual');
-      expect(exact.manga?.coverCachePath, manualCover.path);
-      expect(exact.manga?.metadataCoverCachePath, isNot(manualCover.path));
-      expect(File(exact.manga!.metadataCoverCachePath!).existsSync(), isTrue);
+    final exact = await controller.lookup(exactManga);
+    expect(exact.query, 'Berserk');
+    expect(exact.applied, isTrue);
+    expect(exact.needsManualSelection, isFalse);
+    expect(exact.failed, isFalse);
+    expect(exact.manga?.externalId, '2');
+    expect(exact.manga?.description, contains('Summary'));
+    // The manual cover stays stored and still wins after metadata is cached.
+    expect(exact.manga?.coverSourceKey, 'manual');
+    expect(exact.manga?.coverCachePath, manualCover.path);
+    expect(exact.manga?.metadataCoverCachePath, isNot(manualCover.path));
+    expect(File(exact.manga!.metadataCoverCachePath!).existsSync(), isTrue);
 
-      final ambiguous = await controller.lookup(ambiguousManga);
-      expect(ambiguous.query, 'Ambiguous');
-      expect(ambiguous.applied, isFalse);
-      expect(ambiguous.needsManualSelection, isTrue);
-      expect(ambiguous.candidates, hasLength(2));
-      expect(queries, ['Berserk', 'Ambiguous']);
-      expect(await controller.autoLookup(ambiguousManga), isNull);
-      final unrelated = await controller.lookup(
-        ambiguousManga..title = 'Unrelated',
-      );
-      expect(unrelated.needsManualSelection, isTrue);
-      expect(unrelated.candidates, hasLength(1));
-      expect(
-        (await repository.getMangaById(ambiguousManga.id))!.externalId,
-        isNull,
-      );
-      service.dispose();
-    },
-  );
+    final ambiguous = await controller.lookup(ambiguousManga);
+    expect(ambiguous.query, 'Ambiguous');
+    expect(ambiguous.applied, isFalse);
+    expect(ambiguous.needsManualSelection, isTrue);
+    expect(ambiguous.candidates, hasLength(2));
+    expect(queries, ['Berserk', 'Ambiguous']);
+    expect(await controller.autoLookup(ambiguousManga), isNull);
+    final unrelated = await controller.lookup(
+      ambiguousManga..title = 'Unrelated',
+    );
+    expect(unrelated.needsManualSelection, isTrue);
+    expect(unrelated.candidates, hasLength(1));
+    expect(
+      (await repository.getMangaById(ambiguousManga.id))!.externalId,
+      isNull,
+    );
+    service.dispose();
+  });
 
   testWidgets(
     'details cover dialog loads the selected chapter page and resets the override',
@@ -386,6 +387,18 @@ void main() {
       expect(find.byKey(const ValueKey('manga-cover-dialog')), findsOneWidget);
       expect(find.text('Set cover'), findsWidgets);
       expect(find.text('Page number'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('manga-cover-focus-left')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('manga-cover-focus-center')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('manga-cover-focus-right')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('manga-cover-chapter')));
       await tester.pumpAndSettle();
@@ -395,23 +408,55 @@ void main() {
         find.byKey(const ValueKey('manga-cover-page')),
         '2',
       );
+      await tester.tap(find.byKey(const ValueKey('manga-cover-focus-right')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-cover-save')));
-      await _pumpUntil(tester, () => repository.savedPaths.isNotEmpty);
+      await _pumpUntil(
+        tester,
+        () =>
+            repository.savedPaths.isNotEmpty &&
+            _displayedCoverPath(tester) == repository.savedPaths.first,
+      );
 
       final storedPath = repository.savedPaths.single;
+      expect(repository.savedFocuses.single, MangaCoverFocus.right);
       expect(storedPath, isNotNull);
       expect(File(storedPath!).existsSync(), isTrue);
       expect(File(storedPath).readAsBytesSync(), selectedPageBytes);
       final updated = await tester.runAsync(
         () => repository.getMangaById(manga.id),
       );
-      expect(updated!.coverSourceKey, 'manual');
+      expect(updated!.coverSourceKey, 'manual:right');
       expect(updated.coverCachePath, storedPath);
       expect(_displayedCoverPath(tester), storedPath);
-      expect(find.byKey(const ValueKey('manga-reset-cover')), findsOneWidget);
+      expect(
+        tester.widget<Image>(find.byType(Image).first).alignment,
+        Alignment.centerRight,
+      );
+      expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('manga-reset-cover')));
-      await _pumpUntil(tester, () => repository.savedPaths.length == 2);
+      await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
+      await tester.pumpAndSettle();
+      final resetCover = find.byKey(const ValueKey('manga-reset-cover'));
+      expect(resetCover, findsOneWidget);
+      await tester.scrollUntilVisible(
+        resetCover,
+        80,
+        scrollable: find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(resetCover);
+      await _pumpUntil(
+        tester,
+        () =>
+            repository.savedPaths.length == 2 &&
+            _displayedCoverPath(tester) == metadataCover.path,
+      );
       expect(repository.savedPaths.last, isNull);
       final reset = await tester.runAsync(
         () => repository.getMangaById(manga.id),
@@ -419,6 +464,7 @@ void main() {
       expect(reset!.coverSourceKey, isNull);
       expect(reset.coverCachePath, isNull);
       expect(_displayedCoverPath(tester), metadataCover.path);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
     },
   );

@@ -1,8 +1,11 @@
 import '../../../../data/services/android_documents.dart';
+import '../../../../data/services/metadata_sanitizer.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../widgets/animated_state_icon.dart';
+import '../../../widgets/current_row_highlight.dart';
+import '../../../widgets/expandable_description.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +13,7 @@ import '../../../../domain/anime.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
+import '../../../../utils/media_label_formatter.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
@@ -34,7 +38,6 @@ class RightInfoPanel extends ConsumerStatefulWidget {
 }
 
 class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
-  bool expanded = false;
   bool _checkingEpisode = false;
   // A stale selection clears the cue but keeps the in-flight check reserved.
   String? _openingPath;
@@ -100,6 +103,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
       }
     });
     final paths = anime.sortedEpisodes;
+    final fileLabels = MediaLabelFormatter.fileLabels(paths);
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
     final platform = Theme.of(context).platform;
@@ -168,31 +172,25 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                       style: text.titleLarge,
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      anime.descripion ?? context.l10n.detailsNoDescription,
-                      maxLines: expanded ? null : 4,
-                      overflow: expanded
-                          ? TextOverflow.visible
-                          : TextOverflow.ellipsis,
-                      style: text.bodyLarge?.copyWith(
-                        color: tokens.textSecondary,
-                        height: 1.55,
-                      ),
-                    ),
                     if (anime.descripion != null)
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: const Size(0, 44),
-                          foregroundColor: AppSurfaces.accentInk(
-                            widget.accentColor,
-                          ),
+                      ExpandableDescription(
+                        text: MetadataSanitizer.cleanDescription(
+                          anime.descripion!,
                         ),
-                        onPressed: () => setState(() => expanded = !expanded),
-                        child: Text(
-                          expanded
-                              ? context.l10n.detailsReadLess
-                              : context.l10n.detailsReadMore,
+                        accentColor: widget.accentColor,
+                        style: text.bodyLarge?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.55,
+                        ),
+                      )
+                    else
+                      Text(
+                        context.l10n.detailsNoDescription,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyLarge?.copyWith(
+                          color: tokens.textSecondary,
+                          height: 1.55,
                         ),
                       ),
                   ],
@@ -218,6 +216,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
             key: ValueKey(paths[index]),
             anime: anime,
             path: paths[index],
+            fileLabel: fileLabels[index],
             number: index + 1,
             accentColor: widget.accentColor,
             isOpening: _openingPath == paths[index],
@@ -242,10 +241,12 @@ class _DetailFact extends StatelessWidget {
     children: [
       Icon(icon, size: 16, color: context.appTheme.textMuted),
       const SizedBox(width: AppSpacing.xs),
-      DefaultTextStyle(
-        style: Theme.of(context).textTheme.labelLarge!
-            .copyWith(color: context.appTheme.textSecondary),
-        child: label,
+      Flexible(
+        child: DefaultTextStyle(
+          style: Theme.of(context).textTheme.labelLarge!
+              .copyWith(color: context.appTheme.textSecondary),
+          child: label,
+        ),
       ),
     ],
   );
@@ -256,6 +257,7 @@ class EpisodeRow extends ConsumerStatefulWidget {
     super.key,
     required this.anime,
     required this.path,
+    required this.fileLabel,
     required this.number,
     required this.accentColor,
     required this.isOpening,
@@ -263,6 +265,7 @@ class EpisodeRow extends ConsumerStatefulWidget {
   });
   final Anime anime;
   final String path;
+  final String fileLabel;
   final int number;
   final Color accentColor;
   final bool isOpening;
@@ -310,13 +313,8 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
       final accentInk = AppSurfaces.accentInk(widget.accentColor);
-      final saved =
-          widget.anime.playbackPositions
-              .where((p) => p.path == widget.path)
-              .firstOrNull
-              ?.position ??
-          0;
-      final time = '${saved ~/ 60}:${(saved % 60).toString().padLeft(2, '0')}';
+      final saved = widget.anime.savedSecondsFor(widget.path);
+      final time = MediaLabelFormatter.playbackTime(saved);
       final hasResume = saved > 0 && !missing && !watched;
       final platform = Theme.of(context).platform;
       final locationPath = OSUtils.fileLocationPath(
@@ -328,94 +326,118 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
           border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
         ),
         child: Material(
-          color: hasResume
-              ? AppSurfaces.artworkWash(
-                  widget.accentColor,
-                  AppSurfaces.quiet,
-                  strength: .12,
-                )
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(hasResume ? AppRadii.md : 0),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 8,
-            ),
-            leading: widget.isOpening
-                ? Semantics(
-                    liveRegion: true,
-                    label: context.l10n.playerLoading,
-                    child: AppMotion.isReduced(context)
-                        ? Icon(AppIcons.planned, color: accentInk)
-                        : SizedBox.square(
-                            dimension: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: accentInk,
+          color: Colors.transparent,
+          child: CurrentRowHighlight(
+            selected: hasResume,
+            accentColor: widget.accentColor,
+            borderRadius: BorderRadius.zero,
+            child: ListTile(
+              selected: hasResume,
+              selectedTileColor: Colors.transparent,
+              selectedColor: tokens.textPrimary,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+                vertical: AppSpacing.xxs,
+              ),
+              leading: widget.isOpening
+                  ? Semantics(
+                      liveRegion: true,
+                      label: context.l10n.playerLoading,
+                      child: AppMotion.isReduced(context)
+                          ? Icon(AppIcons.planned, color: accentInk)
+                          : SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: accentInk,
+                              ),
                             ),
-                          ),
-                  )
-                : AnimatedStateIcon(
-                    missing
-                        ? AppIcons.imageBroken
-                        : watched
-                        ? AppIcons.checkCircle
-                        : AppIcons.playCircleOutline,
-                    color: missing ? tokens.warning : accentInk,
-                  ),
-            title: Text(context.l10n.detailsEpisodeNumber(widget.number)),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  AndroidDocuments.displayName(widget.path),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                    )
+                  : AnimatedStateIcon(
+                      missing
+                          ? AppIcons.imageBroken
+                          : watched
+                          ? AppIcons.checkCircle
+                          : AppIcons.playCircleOutline,
+                      color: missing ? tokens.warning : accentInk,
+                    ),
+              title: Text(
+                context.l10n.detailsEpisodeNumber(widget.number),
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontWeight: hasResume ? FontWeight.w600 : FontWeight.w500,
                 ),
-                if (missing)
-                  Text(
-                    context.l10n.detailsMissingFile,
-                    style: TextStyle(color: context.appTheme.warning),
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (missing)
+                    Text(
+                      context.l10n.detailsMissingFile,
+                      style: TextStyle(
+                        color: context.appTheme.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (saved > 0 && !missing)
+                    Text(
+                      context.l10n.detailsSavedPosition(time),
+                      style: TextStyle(
+                        color: accentInk,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  Tooltip(
+                    message: MediaLabelFormatter.detailedLocation(widget.path),
+                    child: Text(
+                      widget.fileLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: hasResume
+                            ? tokens.textSecondary
+                            : context.appTheme.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
-                if (saved > 0 && !missing)
-                  Text(context.l10n.detailsSavedPosition(time)),
-              ],
-            ),
-            onTap: missing || widget.onOpen == null ? null : _play,
-            trailing: PopupMenuButton<String>(
-              color: AppSurfaces.artworkMenu(widget.accentColor),
-              icon: const Icon(AppIcons.more),
-              tooltip: context.l10n.detailsMoreOptions,
-              onSelected: (value) {
-                if (value == 'folder') {
-                  if (locationPath != null) {
-                    OSUtils.openFolder(locationPath, platform: platform);
+                ],
+              ),
+              onTap: missing || widget.onOpen == null ? null : _play,
+              trailing: PopupMenuButton<String>(
+                color: AppSurfaces.artworkMenu(widget.accentColor),
+                icon: const Icon(AppIcons.more),
+                tooltip: context.l10n.detailsMoreOptions,
+                onSelected: (value) {
+                  if (value == 'folder') {
+                    if (locationPath != null) {
+                      OSUtils.openFolder(locationPath, platform: platform);
+                    }
+                    return;
                   }
-                  return;
-                }
-                final repo = ref.read(animeRepoProvider);
-                if (watched) {
-                  repo.markEpisodeUnwatched(widget.anime.id, widget.path);
-                } else {
-                  repo.markEpisodeAsWatched(widget.anime.id, widget.path);
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'watched',
-                  child: Text(
-                    watched
-                        ? context.l10n.detailsMarkUnwatched
-                        : context.l10n.detailsMarkWatched,
-                  ),
-                ),
-                if (locationPath != null)
+                  final repo = ref.read(animeRepoProvider);
+                  if (watched) {
+                    repo.markEpisodeUnwatched(widget.anime.id, widget.path);
+                  } else {
+                    repo.markEpisodeAsWatched(widget.anime.id, widget.path);
+                  }
+                },
+                itemBuilder: (_) => [
                   PopupMenuItem(
-                    value: 'folder',
-                    child: Text(context.l10n.detailsOpenFileLocation),
+                    value: 'watched',
+                    child: Text(
+                      watched
+                          ? context.l10n.detailsMarkUnwatched
+                          : context.l10n.detailsMarkWatched,
+                    ),
                   ),
-              ],
+                  if (locationPath != null)
+                    PopupMenuItem(
+                      value: 'folder',
+                      child: Text(context.l10n.detailsOpenFileLocation),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

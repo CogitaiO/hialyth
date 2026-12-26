@@ -12,7 +12,9 @@ import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_page.dart';
 import 'package:nekaido_pre/presentation/manga_reader/reader_strip.dart';
+import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/app_back_button.dart';
 
 import 'manga_test_support.dart';
 
@@ -293,7 +295,7 @@ void main() {
     await tester.tap(find.text('Open reader'));
     await tester.pumpAndSettle();
     expect(find.text('1 / 6'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(AppBackButton));
     await tester.pumpAndSettle();
     expect(find.text('Open reader'), findsOneWidget);
 
@@ -525,13 +527,54 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Chapters'), findsOneWidget);
-        expect(find.textContaining('2/10'), findsOneWidget);
+        expect(find.text('Chapter 2 of 10'), findsOneWidget);
+        expect(find.textContaining('2/10'), findsNothing);
+        expect(find.textContaining('Chapter 022'), findsNothing);
         final button = find.byKey(const ValueKey('reader-chapters-button'));
         expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
         await tester.tap(button);
         expect(chosen, 1);
         expect(tester.takeException(), isNull, reason: '$size overflowed');
       }
+    },
+  );
+
+  testWidgets(
+    'reader header keeps a single chapter label and preserves page progress',
+    (tester) async {
+      await _setSize(tester, const Size(390, 800));
+      await tester.pumpWidget(
+        _app(
+          MangaReaderScreen(
+            title: 'A long manga title that never duplicates its chapter label',
+            chapterTitle: 'Prologue',
+            chapterIndex: 1,
+            chapterCount: 12,
+            pages: _pages(),
+          ),
+          textScale: 2.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Prologue · Chapter 2 of 12'), findsOneWidget);
+      expect(find.text('1 / 6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        _app(
+          MangaReaderScreen(
+            title: 'Untitled chapter',
+            chapterTitle: '',
+            chapterIndex: 0,
+            chapterCount: 3,
+            pages: _pages(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Chapter 1 of 3'), findsOneWidget);
+      expect(find.text('1 / 6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -585,13 +628,26 @@ void main() {
         matching: find.byType(ListTile),
       );
       expect(tester.widget<ListTile>(currentTile).selected, isTrue);
-      expect(find.textContaining('Saved page 2'), findsOneWidget);
       expect(
-        find.byKey(const ValueKey('manga-chapter-previous')),
+        find.descendant(
+          of: currentTile,
+          matching: find.byIcon(AppIcons.chapters),
+        ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('manga-chapter-next')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('manga-chapter-next')));
+      expect(find.byIcon(AppIcons.fileFormat), findsNothing);
+      expect(find.textContaining('Saved page 2'), findsOneWidget);
+      final previous = find.byKey(const ValueKey('manga-chapter-previous'));
+      final next = find.byKey(const ValueKey('manga-chapter-next'));
+      expect(previous, findsOneWidget);
+      expect(next, findsOneWidget);
+      final previousRect = tester.getRect(previous);
+      final nextRect = tester.getRect(next);
+      expect(previousRect.width, closeTo(nextRect.width, 0.01));
+      expect(previousRect.height, greaterThanOrEqualTo(48));
+      expect(nextRect.height, greaterThanOrEqualTo(48));
+      expect(previousRect.top, closeTo(nextRect.top, 0.01));
+      await tester.tap(next);
       await tester.pumpAndSettle();
       expect(selected, 2);
     },
