@@ -11,6 +11,7 @@ import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
 import '../../data/services/playback_progress_service.dart';
+import '../../data/services/preferences_store.dart';
 import '../../providers/repositories_provider.dart';
 import 'desktop_window_controller.dart';
 import 'playback_backend.dart';
@@ -70,6 +71,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   static final Map<AnimeRepository, Future<void>> _pendingCleanups = {};
 
   late SharedPreferences _prefs;
+  late PreferencesStore _store;
+  late AppSettings _settings;
   late AnimeRepository _repository;
   late PlaybackProgressTracker _progress;
   late PlaybackBackend _engine;
@@ -145,6 +148,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     ExternalMediaDiscovery? externalMedia,
     DesktopWindowController? desktopWindow,
     AniSkipService? aniSkipService,
+    AppSettings? settings,
   }) : _providerCreated = false {
     _configure(
       repository,
@@ -155,19 +159,17 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       externalMedia: externalMedia,
       desktopWindow: desktopWindow,
       aniSkipService: aniSkipService,
+      settings: settings,
     );
-    initDetached(_initialState(prefs));
+    initDetached(_initialState());
     _startPlayer();
     _initialized = true;
   }
 
   PlayerNotifier.fromProvider() : _providerCreated = true;
 
-  AppPlayerState _initialState(SharedPreferences prefs) => AppPlayerState(
-    tracks: PlayerTracksState(
-      volume: prefs.getDouble('player_volume') ?? 100.0,
-    ),
-  );
+  AppPlayerState _initialState() =>
+      AppPlayerState(tracks: PlayerTracksState(volume: _settings.playerVolume));
 
   void _configure(
     AnimeRepository repository,
@@ -178,9 +180,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     ExternalMediaDiscovery? externalMedia,
     DesktopWindowController? desktopWindow,
     AniSkipService? aniSkipService,
+    AppSettings? settings,
   }) {
     _repository = repository;
     _prefs = prefs;
+    _store = PreferencesStore(prefs);
+    _settings = settings ?? AppSettings.fromPreferences(_store);
     _progress =
         progress ??
         PlaybackProgressTracker(PlaybackProgressService(repository));
@@ -239,20 +244,27 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           aniSkipService: ref.read(aniSkipServiceProvider),
           discordService: ref.read(discordServiceProvider),
           externalMedia: ref.read(externalMediaDiscoveryProvider),
+          settings: ref.read(settingsProvider),
         );
-        initDetached(_initialState(prefs));
+        initDetached(_initialState());
         _startPlayer();
         _initialized = true;
       }
       ref.listen(
         settingsProvider.select(
-          (s) => (s.audioLanguage, s.subLanguage, s.discordRpcEnabled),
+          (s) => (
+            s.audioLanguage,
+            s.subLanguage,
+            s.discordRpcEnabled,
+            s.autoSkipEnabled,
+          ),
         ),
         (_, next) {
           applyPreferences(
             audioLanguage: next.$1,
             subtitleLanguage: next.$2,
             discordEnabled: next.$3,
+            autoSkipEnabled: next.$4,
           );
         },
       );
@@ -281,13 +293,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _initPlayer() {
-    _rpcEnabled = _prefs.getBool('pref_discord') ?? true;
+    _rpcEnabled = _settings.discordRpcEnabled;
     _engine.initialize(
-      volume: _prefs.getDouble('player_volume') ?? 100.0,
-      audioLanguages:
-          _prefs.getString('pref_alang') ?? AppSettings.defaultAudioLanguage,
-      subtitleLanguages:
-          _prefs.getString('pref_slang') ?? AppSettings.defaultSubtitleLanguage,
+      volume: _settings.playerVolume,
+      audioLanguages: _settings.audioLanguage,
+      subtitleLanguages: _settings.subLanguage,
     );
     _lifecycle.start();
   }
@@ -309,7 +319,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           currentPosInDouble <= skip.endTime) {
         currentActiveSkip = skip;
 
-        if (_prefs.getBool('pref_autoskip') == true && !_isAutoSkipping) {
+        if (_settings.autoSkipEnabled && !_isAutoSkipping) {
           _isAutoSkipping = true;
           talker.info('Auto-skipping ${skip.type}...');
 
@@ -509,8 +519,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _pendingVolume = null;
     if (value != null) {
       unawaited(
-        _prefs
-            .setDouble('player_volume', value)
+        _store
+            .writePlayerVolume(value)
             .then<void>(
               (_) {},
               onError: (Object error, StackTrace stack) {
@@ -775,7 +785,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     required String audioLanguage,
     required String subtitleLanguage,
     required bool discordEnabled,
+    bool? autoSkipEnabled,
   }) {
+    _settings = _settings.copyWith(
+      audioLanguage: audioLanguage,
+      subLanguage: subtitleLanguage,
+      discordRpcEnabled: discordEnabled,
+      autoSkipEnabled: autoSkipEnabled,
+    );
     _runOptionalEngineOperation(
       'configureLanguages',
       () => _engine.configureLanguages(

@@ -7,10 +7,13 @@ import 'package:flutter/material.dart' as legacy;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/services/app_data_reset_service.dart';
+import '../../data/services/preferences_store.dart';
 import '../../widgets/escapable.dart';
+import '../../providers/app_data_reset_provider.dart';
+import '../../providers/manga_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
-import '../../providers/repositories_provider.dart';
 
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
@@ -1014,36 +1017,242 @@ class _AdvancedSettings extends ConsumerWidget {
   final Color accentColor;
   const _AdvancedSettings({super.key, required this.accentColor});
 
+  Widget _actionTile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String description,
+    required VoidCallback? onTap,
+    bool destructive = false,
+  }) {
+    final tokens = context.appTheme;
+    final error = Theme.of(context).colorScheme.error;
+    return ListTile(
+      key: key,
+      iconColor: destructive ? error : null,
+      textColor: destructive ? error : null,
+      leading: Icon(icon, color: destructive ? error : tokens.textMuted),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontWeight: destructive ? FontWeight.bold : FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(description, style: TextStyle(color: tokens.textSubtle)),
+      onTap: onTap,
+    );
+  }
+
+  Widget _divider(BuildContext context) =>
+      Divider(height: 1, color: context.appTheme.borderSubtle);
+
+  IconData _categoryIcon(PreferenceCategory category) => switch (category) {
+    PreferenceCategory.appearance => AppIcons.appearance,
+    PreferenceCategory.playback => AppIcons.playback,
+    PreferenceCategory.library => AppIcons.library,
+    PreferenceCategory.reader => AppIcons.chapters,
+    PreferenceCategory.integrations => AppIcons.settings,
+  };
+
+  Future<void> _confirmAndRun(
+    BuildContext context,
+    WidgetRef ref, {
+    required String keyPrefix,
+    required String title,
+    required String body,
+    required String confirmLabel,
+    required Future<void> Function(AppDataResetService service) action,
+    bool requireDelete = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ScopedActionDialog(
+        title: title,
+        body: body,
+        confirmLabel: confirmLabel,
+        keyPrefix: keyPrefix,
+        requireDelete: requireDelete,
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await action(ref.read(appDataResetServiceProvider));
+      if (!context.mounted) return;
+      refreshProvidersAfterDataReset(ref);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.commonOperationFailed)),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
+    final l10n = context.l10n;
     return ListView(
       children: [
-        _SectionHeader(title: context.l10n.settingsDangerZone),
+        _SectionHeader(title: l10n.settingsDangerZone),
         _SettingsCard(
-          child: ListTile(
-            iconColor: Theme.of(context).colorScheme.error,
-            textColor: Theme.of(context).colorScheme.error,
-            leading: Icon(AppIcons.delete),
-            key: const ValueKey('clear-library-action'),
-            title: Text(
-              context.l10n.settingsClearDatabase,
-              style: TextStyle(fontWeight: FontWeight.bold),
+          child: Column(
+            children: [
+              _actionTile(
+                context,
+                key: const ValueKey('clear-cache-action'),
+                icon: AppIcons.image,
+                title: l10n.settingsClearCacheTitle,
+                description: l10n.settingsClearCacheDescription,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'clear-cache',
+                  title: l10n.settingsClearCacheConfirmTitle,
+                  body: l10n.settingsClearCacheConfirmBody,
+                  confirmLabel: l10n.settingsClearCacheButton,
+                  action: (service) => service.clearCache(),
+                ),
+              ),
+              _divider(context),
+              _actionTile(
+                context,
+                key: const ValueKey('clear-library-action'),
+                icon: AppIcons.videoLibrary,
+                title: l10n.settingsAnimeLibraryTitle,
+                description: l10n.settingsAnimeLibraryDescription,
+                destructive: true,
+                onTap: ref.watch(scanProvider).running
+                    ? null
+                    : () => _confirmAndRun(
+                        context,
+                        ref,
+                        keyPrefix: 'clear-library',
+                        title: l10n.settingsAnimeLibraryConfirmTitle,
+                        body: l10n.settingsAnimeLibraryConfirmBody,
+                        confirmLabel: l10n.dialogDelete,
+                        requireDelete: true,
+                        action: (service) async {
+                          if (ref.read(scanProvider).running) {
+                            throw StateError('A scan is in progress');
+                          }
+                          await service.removeAnimeLibrary();
+                        },
+                      ),
+              ),
+              _divider(context),
+              _actionTile(
+                context,
+                key: const ValueKey('clear-manga-library-action'),
+                icon: AppIcons.chapters,
+                title: l10n.settingsMangaLibraryTitle,
+                description: l10n.settingsMangaLibraryDescription,
+                destructive: true,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'clear-manga-library',
+                  title: l10n.settingsMangaLibraryConfirmTitle,
+                  body: l10n.settingsMangaLibraryConfirmBody,
+                  confirmLabel: l10n.dialogDelete,
+                  requireDelete: true,
+                  action: (service) async {
+                    if (ref.read(mangaScanProvider).running) {
+                      throw StateError('A scan is in progress');
+                    }
+                    await service.removeMangaLibrary();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SectionHeader(title: l10n.settingsResetSettingsSection),
+        _SettingsCard(
+          child: Column(
+            children: [
+              for (final (category, title) in [
+                (PreferenceCategory.appearance, l10n.settingsResetAppearance),
+                (PreferenceCategory.playback, l10n.settingsResetPlayback),
+                (PreferenceCategory.library, l10n.settingsResetLibrary),
+                (PreferenceCategory.reader, l10n.settingsResetReader),
+                (
+                  PreferenceCategory.integrations,
+                  l10n.settingsResetIntegrations,
+                ),
+              ]) ...[
+                _actionTile(
+                  context,
+                  key: ValueKey('reset-${category.name}-action'),
+                  icon: _categoryIcon(category),
+                  title: title,
+                  description: l10n.settingsCategoryResetDescription,
+                  onTap: () => _confirmAndRun(
+                    context,
+                    ref,
+                    keyPrefix: 'reset-${category.name}',
+                    title: title,
+                    body: l10n.settingsCategoryResetConfirmBody,
+                    confirmLabel: l10n.settingsResetButton,
+                    action: (service) => service.resetSettings(category),
+                  ),
+                ),
+                _divider(context),
+              ],
+              _actionTile(
+                context,
+                key: const ValueKey('reset-all-settings-action'),
+                icon: AppIcons.advancedSettings,
+                title: l10n.settingsResetAllSettings,
+                description: l10n.settingsResetAllSettingsDescription,
+                destructive: true,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'reset-all-settings',
+                  title: l10n.settingsResetAllSettings,
+                  body: l10n.settingsResetAllSettingsConfirmBody,
+                  confirmLabel: l10n.settingsResetButton,
+                  requireDelete: true,
+                  action: (service) => service.resetAllSettings(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SettingsCard(
+          child: _actionTile(
+            context,
+            key: const ValueKey('full-reset-action'),
+            icon: AppIcons.delete,
+            title: l10n.settingsFullResetTitle,
+            description: l10n.settingsFullResetDescription,
+            destructive: true,
+            onTap: () => _confirmAndRun(
+              context,
+              ref,
+              keyPrefix: 'full-reset',
+              title: l10n.settingsFullResetConfirmTitle,
+              body: l10n.settingsFullResetConfirmBody,
+              confirmLabel: l10n.settingsFullResetButton,
+              requireDelete: true,
+              action: (service) async {
+                if (ref.read(scanProvider).running ||
+                    ref.read(mangaScanProvider).running) {
+                  throw StateError('A scan is in progress');
+                }
+                await service.resetApplicationData();
+              },
             ),
-            subtitle: Text(
-              context.l10n.settingsClearDatabaseDescription,
-              style: TextStyle(color: tokens.textSubtle),
-            ),
-            onTap: ref.watch(scanProvider).running
-                ? null
-                : () => _confirmClear(context, ref),
           ),
         ),
         const SizedBox(height: 24),
         _SettingsCard(
           child: ListTile(
             leading: const Icon(AppIcons.notes),
-            title: Text(context.l10n.settingsViewLogs),
+            title: Text(l10n.settingsViewLogs),
             onTap: () => Navigator.push(
               context,
               AppMotion.pageRoute(
@@ -1056,39 +1265,34 @@ class _AdvancedSettings extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
       ],
     );
   }
 }
 
-Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
-  try {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => const _ClearLibraryDialog(),
-    );
-    if (confirmed != true || !context.mounted) return;
-    if (ref.read(scanProvider).running) {
-      throw StateError('A scan is in progress');
-    }
-    await ref.read(animeRepoProvider).clearAll();
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.commonOperationFailed)),
-      );
-    }
-  }
-}
+class _ScopedActionDialog extends StatefulWidget {
+  const _ScopedActionDialog({
+    required this.title,
+    required this.body,
+    required this.confirmLabel,
+    required this.keyPrefix,
+    this.requireDelete = false,
+  });
 
-class _ClearLibraryDialog extends StatefulWidget {
-  const _ClearLibraryDialog();
+  final String title;
+  final String body;
+  final String confirmLabel;
+  final String keyPrefix;
+  final bool requireDelete;
+
   @override
-  State<_ClearLibraryDialog> createState() => _ClearLibraryDialogState();
+  State<_ScopedActionDialog> createState() => _ScopedActionDialogState();
 }
 
-class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
+class _ScopedActionDialogState extends State<_ScopedActionDialog> {
   final controller = TextEditingController();
+
   @override
   void dispose() {
     controller.dispose();
@@ -1097,22 +1301,24 @@ class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.l10n.settingsClearDatabaseConfirmTitle),
+    title: Text(widget.title),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(context.l10n.settingsClearDatabaseConfirmBody),
-          const SizedBox(height: 16),
-          TextField(
-            key: const ValueKey('clear-library-confirm'),
-            controller: controller,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: context.l10n.settingsClearConfirmation,
+          Text(widget.body),
+          if (widget.requireDelete) ...[
+            const SizedBox(height: 16),
+            TextField(
+              key: ValueKey('${widget.keyPrefix}-confirm'),
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: context.l10n.settingsClearConfirmation,
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
+          ],
         ],
       ),
     ),
@@ -1122,15 +1328,15 @@ class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
         child: Text(context.l10n.dialogCancel),
       ),
       FilledButton(
-        key: const ValueKey('clear-library-submit'),
+        key: ValueKey('${widget.keyPrefix}-submit'),
         style: FilledButton.styleFrom(
           backgroundColor: Theme.of(context).colorScheme.error,
           foregroundColor: Theme.of(context).colorScheme.onError,
         ),
-        onPressed: controller.text == 'DELETE'
+        onPressed: !widget.requireDelete || controller.text == 'DELETE'
             ? () => Navigator.pop(context, true)
             : null,
-        child: Text(context.l10n.dialogDelete),
+        child: Text(widget.confirmLabel),
       ),
     ],
   );

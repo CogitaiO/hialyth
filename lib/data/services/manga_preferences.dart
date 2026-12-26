@@ -4,66 +4,66 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../repositories/manga_repository.dart';
 import 'manga_index_models.dart';
+import 'preferences_store.dart';
 
 /// SharedPreferences policy for the manga reader. All keys are manga-specific
-/// and independent from `settingsProvider` keys.
+/// and independent from `settingsProvider` keys; key names and validation live
+/// in [PreferencesStore].
 class MangaPreferences {
-  MangaPreferences(this.prefs);
+  MangaPreferences(this.prefs) : _store = PreferencesStore(prefs);
 
   final SharedPreferences prefs;
+  final PreferencesStore _store;
 
-  static const readerModeKey = 'manga_reader_mode';
-  static const foldersKey = 'manga_folders';
-  static const libraryListKey = 'manga_library_list';
-  static const progressPrefix = 'manga_progress_';
-  static const autoMergeKey = 'manga_auto_merge';
-  static const collapseDownloadCopiesKey = 'manga_collapse_download_copies';
-  static const ignoredEntriesKey = 'manga_ignored_entries';
-  static const mergeDecisionsKey = 'manga_merge_decisions';
-  static const hashMismatchesKey = 'manga_hash_mismatches';
-  static const duplicateHintSeenKey = 'manga_duplicate_hint_seen';
+  static const readerModeKey = PreferencesStore.mangaReaderModeKey;
+  static const foldersKey = PreferencesStore.mangaFoldersKey;
+  static const libraryListKey = PreferencesStore.mangaLibraryListKey;
+  static const progressPrefix = PreferencesStore.mangaProgressKeyPrefix;
+  static const autoMergeKey = PreferencesStore.mangaAutoMergeKey;
+  static const collapseDownloadCopiesKey =
+      PreferencesStore.mangaCollapseDownloadCopiesKey;
+  static const ignoredEntriesKey = PreferencesStore.mangaIgnoredEntriesKey;
+  static const mergeDecisionsKey = PreferencesStore.mangaMergeDecisionsKey;
+  static const hashMismatchesKey = PreferencesStore.mangaHashMismatchesKey;
+  static const duplicateHintSeenKey =
+      PreferencesStore.mangaDuplicateHintSeenKey;
 
   String progressKey(int mangaId) => '$progressPrefix$mangaId';
 
-  String? readReaderMode() => prefs.getString(readerModeKey);
+  String? readReaderMode() => _store.readMangaReaderMode();
 
-  String? archiveDirection(String key) =>
-      prefs.getString('manga_direction_$key');
+  String? archiveDirection(String key) => _store.readMangaDirection(key);
 
   Future<bool> setArchiveDirection(String key, String? direction) =>
-      direction == null
-      ? prefs.remove('manga_direction_$key')
-      : prefs.setString('manga_direction_$key', direction);
+      _store.writeMangaDirection(key, direction);
 
   Future<bool> writeReaderMode(String mode) =>
-      prefs.setString(readerModeKey, mode);
+      _store.writeMangaReaderMode(mode);
 
-  List<String> readFolders() =>
-      List<String>.from(prefs.getStringList(foldersKey) ?? const []);
+  List<String> readFolders() => _store.readMangaFolders();
 
   Future<bool> writeFolders(List<String> folders) =>
-      prefs.setStringList(foldersKey, folders);
+      _store.writeMangaFolders(folders);
 
-  bool readLibraryList() => prefs.getBool(libraryListKey) ?? false;
+  bool readLibraryList() => _store.readMangaLibraryList();
 
   Future<bool> writeLibraryList(bool list) =>
-      prefs.setBool(libraryListKey, list);
+      _store.writeMangaLibraryList(list);
 
-  bool readAutoMerge() => prefs.getBool(autoMergeKey) ?? false;
+  bool readAutoMerge() => _store.readMangaAutoMerge();
 
   Future<bool> writeAutoMerge(bool enabled) =>
-      prefs.setBool(autoMergeKey, enabled);
+      _store.writeMangaAutoMerge(enabled);
 
-  bool readCollapseDownloadCopies() =>
-      prefs.getBool(collapseDownloadCopiesKey) ?? true;
+  bool readCollapseDownloadCopies() => _store.readMangaCollapseDownloadCopies();
 
   Future<bool> writeCollapseDownloadCopies(bool enabled) =>
-      prefs.setBool(collapseDownloadCopiesKey, enabled);
+      _store.writeMangaCollapseDownloadCopies(enabled);
 
-  bool readDuplicateHintSeen() => prefs.getBool(duplicateHintSeenKey) ?? false;
+  bool readDuplicateHintSeen() => _store.readMangaDuplicateHintSeen();
 
   Future<bool> writeDuplicateHintSeen(bool seen) =>
-      prefs.setBool(duplicateHintSeenKey, seen);
+      _store.writeMangaDuplicateHintSeen(seen);
 
   List<MangaIgnoredEntry> readIgnoredEntries() {
     final raw = prefs.getString(ignoredEntriesKey);
