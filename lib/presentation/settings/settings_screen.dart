@@ -20,10 +20,7 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
-import '../../core/app_features.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
 import '../library/library_folder_actions.dart';
@@ -48,8 +45,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accentColor = Theme.of(context).colorScheme.primary;
     final tokens = context.appTheme;
+    final accentColor = tokens.accent;
     final phone =
         MediaQuery.sizeOf(context).width < 600 ||
         Platform.isAndroid ||
@@ -59,7 +56,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: _SettingsBackdrop(
-          accent: accentColor,
           child: SafeArea(
             child: Column(
               children: [
@@ -398,15 +394,14 @@ class _SettingsTabStripState extends State<_SettingsTabStrip> {
 }
 
 class _SettingsBackdrop extends StatelessWidget {
-  const _SettingsBackdrop({required this.accent, required this.child});
+  const _SettingsBackdrop({required this.child});
 
-  final Color accent;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!AppFeatures.designV2) return child;
-    final black = context.appTheme.pageSurface;
+    final tokens = context.appTheme;
+    final black = tokens.pageSurface;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -416,12 +411,7 @@ class _SettingsBackdrop extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  black,
-                  black,
-                  AppSurfaces.artworkWash(accent, black, strength: .31),
-                  black,
-                ],
+                colors: [black, black, tokens.backdropWash, black],
                 stops: const [0, .27, .84, 1],
               ),
             ),
@@ -487,7 +477,7 @@ class _AppearanceSettings extends ConsumerWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    ...AppPalette.accentPresets.map((c) {
+                    ...tokens.accentPresets.map((c) {
                       final isSelected =
                           settings.accentColorValue == c.toARGB32();
                       return InkResponse(
@@ -527,7 +517,7 @@ class _AppearanceSettings extends ConsumerWidget {
                             ),
                             child: Icon(
                               AppIcons.selected,
-                              color: AppPalette.onAccent(c),
+                              color: tokens.onAccentFor(c),
                               size: 20,
                             ),
                           ),
@@ -545,8 +535,8 @@ class _AppearanceSettings extends ConsumerWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const SweepGradient(
-                            colors: AppPalette.accentSpectrum,
+                          gradient: SweepGradient(
+                            colors: tokens.accentSpectrum,
                           ),
                           border: Border.all(color: tokens.textMuted, width: 2),
                         ),
@@ -618,7 +608,7 @@ class _AppearanceSettings extends ConsumerWidget {
           ValueListenableBuilder<Color>(
             valueListenable: pickedColor,
             builder: (ctx, color, _) {
-              final onApply = AppPalette.onAccent(color);
+              final onApply = tokens.onAccentFor(color);
               return ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: color,

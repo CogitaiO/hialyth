@@ -9,16 +9,15 @@ import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_page_loader.dart';
 import '../../data/services/manga_progress_saver.dart';
 import '../../domain/manga.dart';
-import '../../providers/color_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
 import '../manga_reader/manga_image_page.dart';
 import '../manga_reader/manga_reader_screen.dart';
 import '../manga_reader/reader_behavior.dart';
 import '../manga_reader/reader_page.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import 'manga_chapter_sheet.dart';
 
 /// Opens the local manga reader on the saved chapter/page (or a chosen
@@ -77,7 +76,6 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   int _page = 0;
   ReadingMode _mode = ReadingMode.pagedRtl;
   bool _completed = false;
-  Color? _coverAccent;
   String? _coverPath;
   final Map<int, double> _pageAspects = {};
   void _schedulePrefetch() {
@@ -348,7 +346,6 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       context,
       manga,
       currentChapter: _chapterIndex,
-      artworkColor: _coverAccent,
       artworkSource: _coverPath,
       onRemoveChapter: (item, chapter) =>
           scan.removeChapterFromLibrary(item, chapter),
@@ -534,15 +531,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         : chapter.stableKey;
     final coverState = MangaCoverCache.resolveState(manga);
     final coverPath = coverState.isError ? null : coverState.path;
-    final coverColor = coverPath == null
-        ? null
-        : ref.watch(artworkColorProvider(coverPath)).value;
-    _coverAccent = coverColor;
     _coverPath = coverPath;
-    final readerTheme = AppTheme.forArtworkContext(context, coverColor);
-    return Theme(
-      data: readerTheme,
-      child: MangaReaderScreen(
+    return ArtworkThemeScope(
+      artworkSource: coverPath,
+      builder: (context) => MangaReaderScreen(
         key: ValueKey('${manga.id}:$chapterIdentity'),
         title: manga.title,
         chapterTitle: chapter.title,

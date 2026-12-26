@@ -25,9 +25,6 @@ import 'theme/app_theme.dart';
 import 'theme/app_motion.dart';
 import 'l10n/app_localizations.dart';
 import 'presentation/debug/design_system_gallery.dart';
-import 'core/app_features.dart';
-import 'theme/app_palette.dart';
-import 'theme/app_theme_extension.dart';
 import 'demo/showcase_fixtures.dart';
 import 'demo/showcase_storage.dart';
 
@@ -144,9 +141,10 @@ class MyApp extends ConsumerWidget {
           ? 'Hialyth Showcase'
           : AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
-      theme: AppFeatures.designV2
-          ? AppTheme.dark(accent: accentColor)
-          : _legacyTheme(accentColor),
+      theme: AppTheme.forSelection(
+        presetId: settings.themePresetId,
+        accent: accentColor,
+      ),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       routes: {if (kDebugMode) '/_design': (_) => const DesignSystemGallery()},
@@ -166,32 +164,6 @@ class MyApp extends ConsumerWidget {
       home: MediaLibraryShell(showcaseMode: showcaseMode),
     );
   }
-}
-
-ThemeData _legacyTheme(Color accentColor) {
-  const appTheme = AppThemeExtension.dark();
-  final colorScheme =
-      ColorScheme.fromSeed(
-        seedColor: accentColor,
-        brightness: Brightness.dark,
-      ).copyWith(
-        primary: accentColor,
-        onPrimary: AppPalette.onAccent(accentColor),
-        secondary: accentColor,
-        onSecondary: AppPalette.onAccent(accentColor),
-        surface: appTheme.pageSurface,
-      );
-
-  return ThemeData.dark(useMaterial3: true).copyWith(
-    scaffoldBackgroundColor: appTheme.pageSurface,
-    colorScheme: colorScheme,
-    textSelectionTheme: TextSelectionThemeData(
-      cursorColor: accentColor,
-      selectionColor: accentColor.withValues(alpha: 0.3),
-      selectionHandleColor: accentColor,
-    ),
-    extensions: const [appTheme],
-  );
 }
 
 class StartupErrorApp extends StatelessWidget {

@@ -9,7 +9,6 @@ import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../theme/app_icons.dart';
-import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_typography.dart';
@@ -192,8 +191,9 @@ class PlayerSidebar extends ConsumerWidget {
             final isCurrent = path == currentVideo;
             final isWatched = anime.watchedEpisodes.contains(path);
             final fileName = labels[index];
-            final accent = Theme.of(context).colorScheme.primary;
-            final accentInk = AppSurfaces.accentInk(accent);
+            final tokens = context.appTheme;
+            final accent = tokens.accent;
+            final accentInk = tokens.accentInk;
 
             return CurrentRowHighlight(
               selected: isCurrent,

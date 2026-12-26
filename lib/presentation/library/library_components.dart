@@ -4,8 +4,6 @@ import '../../domain/anime.dart';
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
 import '../../widgets/anime_artwork.dart';
@@ -88,13 +86,12 @@ class ContinueWatchingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appTheme;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final ambient = anime.ambientColorValue;
-    final accent = ambient == null ? scheme.primary : Color(ambient);
-    final ink = AppSurfaces.accentInk(accent);
+    final accent = ambient == null ? colors.accent : Color(ambient);
+    final ink = colors.accentInkFor(accent);
     final printColor = ambient == null
         ? colors.cardSurface
-        : AppSurfaces.artworkWash(accent, colors.cardSurface, strength: .22);
+        : colors.artworkWash(accent, colors.cardSurface, strength: .22);
     final next = anime.nextEpisodeToPlay;
     final episodeNumber = next == null
         ? 0
@@ -205,7 +202,7 @@ class ContinueWatchingCard extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               minimumSize: Size.zero,
                               backgroundColor: ink,
-                              foregroundColor: AppPalette.onAccent(ink),
+                              foregroundColor: colors.onAccentFor(ink),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.s14,
                               ),
@@ -238,8 +235,8 @@ class AnimeListTile extends StatelessWidget {
     final colors = context.appTheme;
     final progress = anime.watchProgress.clamp(0.0, 1.0);
     final swatch = anime.ambientColorValue;
-    final progressInk = AppSurfaces.accentInk(
-      swatch == null ? Theme.of(context).colorScheme.primary : Color(swatch),
+    final progressInk = colors.accentInkFor(
+      swatch == null ? colors.accent : Color(swatch),
     );
     final (status, statusColor) = switch (anime.status) {
       AnimeStatus.planned => (context.l10n.statusPlanned, colors.statusPlanned),

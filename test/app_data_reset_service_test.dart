@@ -21,6 +21,7 @@ class _RecordingArchiveCacheCleaner implements ArchiveCacheCleaner {
 
 Map<String, Object> _seedPreferences() => {
   PreferencesStore.accentColorKey: 0xFF123456,
+  PreferencesStore.themePresetKey: 'classicDark',
   PreferencesStore.reduceMotionKey: true,
   PreferencesStore.audioLanguageKey: 'eng,jpn',
   PreferencesStore.playerVolumeKey: 42.5,
@@ -191,6 +192,7 @@ void main() {
       store.readAccentColorValue(),
       PreferencesStore.defaultAccentColorValue,
     );
+    expect(store.readThemePresetId(), PreferencesStore.defaultThemePresetId);
     expect(store.readReduceMotion(), isFalse);
     expect(store.readAudioLanguage(), 'eng,jpn');
     expect(store.readMangaReaderMode(), 'longStrip');

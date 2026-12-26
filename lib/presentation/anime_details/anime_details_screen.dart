@@ -1,15 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/app_features.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/color_provider.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/escapable.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/anime_artwork.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../core/localization/l10n.dart';
 import 'widgets/ambient_background.dart';
@@ -63,9 +61,7 @@ class AnimeDetailsScreen extends ConsumerWidget {
                     }
                     final cachedAmbient = anime.ambientColorValue;
                     final Color? ambient;
-                    if (!AppFeatures.designV2) {
-                      ambient = null;
-                    } else if (cachedAmbient != null) {
+                    if (cachedAmbient != null) {
                       ambient = cachedAmbient == 0
                           ? null
                           : Color(cachedAmbient);
@@ -75,14 +71,9 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             .select((color) => color.value),
                       );
                     }
-                    final accent = ambient ?? AppPalette.neutralAccent;
-                    final artworkTheme = AppTheme.forArtworkContext(
-                      context,
-                      ambient,
-                    );
-                    return Theme(
-                      data: artworkTheme,
-                      child: Stack(
+                    return ArtworkThemeScope(
+                      artworkColor: ambient,
+                      builder: (context) => Stack(
                         children: [
                           if (ambient != null)
                             Positioned(
@@ -130,7 +121,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                 : 24.0;
                                             return RightInfoPanel(
                                               anime: anime,
-                                              accentColor: accent,
                                               showTitle: false,
                                               header: Padding(
                                                 padding: EdgeInsets.only(
@@ -207,7 +197,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                     const SizedBox(height: 16),
                                                     LeftControlPanel(
                                                       anime: anime,
-                                                      accentColor: accent,
                                                       heroTag: heroTag,
                                                       showPoster: false,
                                                     ),
@@ -225,7 +214,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                 child: SingleChildScrollView(
                                                   child: LeftControlPanel(
                                                     anime: anime,
-                                                    accentColor: accent,
                                                     heroTag: heroTag,
                                                   ),
                                                 ),
@@ -234,7 +222,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                               Expanded(
                                                 child: RightInfoPanel(
                                                   anime: anime,
-                                                  accentColor: accent,
                                                 ),
                                               ),
                                             ],
