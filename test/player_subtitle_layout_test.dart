@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/services/aniskip_service.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/widgets/mobile_player_overlay.dart';
@@ -22,21 +21,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as player_fakes;
 
-class _FakePlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _FakePlayer extends Fake implements Player {
-  @override
-  PlayerStream get stream => _FakePlayerStream();
-}
-
-class _Backend extends player_fakes.Backend {
-  @override
-  Player get player => _FakePlayer();
-}
-
 PlayerNotifier _readyNotifier(
   SharedPreferences prefs, {
   bool sidebarOpen = false,
@@ -45,7 +29,7 @@ PlayerNotifier _readyNotifier(
   final notifier = PlayerNotifier(
     player_fakes.Repository(),
     prefs,
-    engine: _Backend(),
+    engine: player_fakes.Backend(),
     discordService: player_fakes.Presence(),
   );
   notifier.state = notifier.state.copyWith(

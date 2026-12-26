@@ -5,7 +5,6 @@ import '../../data/services/android_documents.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,7 +14,10 @@ import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
 import '../../data/services/playback_progress_service.dart';
 import '../../providers/repositories_provider.dart';
+import 'playback_backend.dart';
 import 'playback_engine.dart';
+import 'playback_types.dart';
+import 'playback_video.dart';
 import 'external_media_discovery.dart';
 import 'playback_progress_tracker.dart';
 import 'player_lifecycle.dart';
@@ -73,7 +75,35 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Offset _previousPosition = Offset.zero;
   double _lastVolume = 100.0;
 
-  Player get player => _engine.player;
+  Stream<Duration> get positionStream => _engine.positionStream;
+  Stream<List<String>> get subtitleStream => _engine.subtitleStream;
+  List<String> get currentSubtitleLines => _engine.currentSubtitleLines;
+
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    try {
+      return _engine.createVideoOutput(config);
+    } on PlaybackException catch (error, stack) {
+      if (error.failure != PlaybackFailure.unsupported) {
+        talker.handle(error, stack, 'Failed to create video output');
+        rethrow;
+      }
+      talker.warning('Video output unsupported by playback backend');
+      return const UnsupportedPlaybackVideoOutput();
+    }
+  }
+
+  void _runOptionalEngineOperation(String name, void Function() operation) {
+    try {
+      operation();
+    } on PlaybackException catch (error, stack) {
+      if (error.failure == PlaybackFailure.unsupported) {
+        talker.warning('Playback operation unsupported: $name');
+        return;
+      }
+      talker.handle(error, stack, 'Playback operation failed: $name');
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
 
   @override
   bool get mounted => !_disposed && super.mounted;
@@ -308,7 +338,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     state = state.copyWith(tracks: state.tracks.copyWith(volume: vol));
   }
 
-  void _handleTracks(Tracks tracks) {
+  void _handleTracks(PlaybackTracks tracks) {
     if (!_acceptTrackEvents) return;
     state = state.copyWith(
       tracks: state.tracks.copyWith(
@@ -361,7 +391,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
-  void _handleTrack(Track track) {
+  void _handleTrack(PlaybackTrackSelection track) {
     if (!_acceptTrackEvents) return;
     state = state.copyWith(
       tracks: state.tracks.copyWith(
@@ -397,16 +427,18 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     });
   }
 
-  void _handleLog(PlayerLog event) {
+  void _handleLog(PlaybackLogEvent event) {
     final msg = '[MPV ${event.prefix}] ${event.text}';
-    if (event.level == 'fatal' || event.level == 'error') {
-      talker.error(msg);
-    } else if (event.level == 'warn') {
-      talker.warning(msg);
-    } else if (event.level == 'info') {
-      talker.info(msg);
-    } else {
-      talker.debug(msg);
+    switch (event.level) {
+      case PlaybackLogLevel.fatal:
+      case PlaybackLogLevel.error:
+        talker.error(msg);
+      case PlaybackLogLevel.warning:
+        talker.warning(msg);
+      case PlaybackLogLevel.info:
+        talker.info(msg);
+      case PlaybackLogLevel.verbose:
+        talker.debug(msg);
     }
   }
 
@@ -582,9 +614,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           externalSubsMap: subsMap,
         ),
       );
-      // Do not let mpv carry another title's explicit track IDs into this file.
-      _engine.setProperty('aid', 'auto');
-      _engine.setProperty('sid', 'auto');
+      _runOptionalEngineOperation(
+        'resetTrackSelection',
+        _engine.resetTrackSelection,
+      );
       _acceptTrackEvents = true;
       await _engine.open(path).timeout(const Duration(seconds: 10));
       if (!_current(generation)) return;
@@ -691,8 +724,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     required String subtitleLanguage,
     required bool discordEnabled,
   }) {
-    _engine.setProperty('alang', audioLanguage);
-    _engine.setProperty('slang', subtitleLanguage);
+    _runOptionalEngineOperation(
+      'configureLanguages',
+      () => _engine.configureLanguages(
+        audioLanguage: audioLanguage,
+        subtitleLanguage: subtitleLanguage,
+      ),
+    );
     _rpcEnabled = discordEnabled;
     if (!discordEnabled) {
       _discordService.dispose();
@@ -716,12 +754,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       talker.handle(e, st, 'Failed to auto-detect external media');
     }
     if (!_current(generation)) return {};
-    final sep = Platform.isWindows ? ';' : ':';
-    _engine.setProperty('sub-auto', 'fuzzy');
-    _engine.setProperty('audio-file-auto', 'fuzzy');
-    _engine.setProperty('audio-file-paths', media?.audioDirs.join(sep) ?? '');
-    _engine.setProperty('sub-file-paths', media?.subDirs.join(sep) ?? '');
-    _engine.setProperty('sub-fonts-dir', media?.fontsDir ?? '');
+    _runOptionalEngineOperation(
+      'configureExternalMedia',
+      () => _engine.configureExternalMedia(
+        audioDirectories: media?.audioDirs ?? const [],
+        subtitleDirectories: media?.subDirs ?? const [],
+        fontsDirectory: media?.fontsDir,
+      ),
+    );
     return media?.subs ?? {};
   }
 
@@ -796,7 +836,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       ui: state.ui.copyWith(isUiVisible: !state.isUiVisible),
     );
 
-    _engine.setProperty('sub-pos', state.isUiVisible ? '88' : '100');
+    _runOptionalEngineOperation(
+      'setSubtitlesPosition',
+      () => _engine.setSubtitlesPosition(controlsVisible: state.isUiVisible),
+    );
 
     if (state.isUiVisible) _startUiHider();
   }
@@ -835,7 +878,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (_activeUiInteractions == 0) _startUiHider();
   }
 
-  void setAudioTrack(AudioTrack track) {
+  void setAudioTrack(PlaybackAudioTrack track) {
     _audioRestored = true;
     unawaited(
       _selectTrack(
@@ -849,7 +892,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
   }
 
-  void setSubtitleTrack(SubtitleTrack track) {
+  void setSubtitleTrack(PlaybackSubtitleTrack track) {
     _subtitleRestored = true;
     unawaited(
       _selectTrack(

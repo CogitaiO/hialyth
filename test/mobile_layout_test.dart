@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -31,20 +30,8 @@ import 'player_loading_test.dart' as player_fakes;
 
 class _UnusedRepository extends Fake implements AnimeRepository {}
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _Player extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
 class _OverlayBackend extends player_fakes.Backend {
   int playPauseCalls = 0;
-  @override
-  Player get player => _Player();
   @override
   Future<void> setRate(double rate) async {}
   @override

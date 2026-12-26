@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/services/aniskip_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
@@ -14,6 +13,7 @@ import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_status_overlay.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,21 +53,8 @@ class _FadeHarnessState extends State<_FadeHarness> {
   );
 }
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _FakePlayer extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
 class _RecordingBackend extends player_fakes.Backend {
   final seeks = <Duration>[];
-
-  @override
-  Player get player => _FakePlayer();
 
   @override
   Future<void> seek(Duration value) async => seeks.add(value);
@@ -323,7 +310,7 @@ void main() {
         engine: backend,
         discordService: player_fakes.Presence(),
       );
-      final audio = AudioTrack('eng', 'English', 'eng');
+      final audio = PlaybackAudioTrack('eng', 'English', 'eng');
       notifier.state = notifier.state.copyWith(
         playback: notifier.state.playback.copyWith(
           animeId: 1,
