@@ -119,16 +119,18 @@ The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Relea
 
 ### Versioning
 
-Stable releases use `MAJOR.MINOR.PATCH`. From `0.7.0`, choose `patch` for a fix (`0.7.1`), `minor` for new features (`0.8.0`), or `major` for a breaking release (`1.0.0`). Use `stable` to promote an existing preview, e.g. `0.7.0-beta.2` → `0.7.0`.
+Stable releases use `MAJOR.MINOR.PATCH`. From `0.7.0`, choose `patch` for a fix (`0.7.1`), `minor` for new features (`0.8.0`), or `major` for a breaking release (`1.0.0`). Use `stable` to promote an existing preview, e.g. `0.7.0-beta.2` → `0.7.0`. Use `beta` to start a preview from a stable version by advancing to the next patch (`0.7.3` → `0.7.4-beta.1`) or to continue the current preview (`0.7.4-beta.1` → `0.7.4-beta.2`).
 
 ```bash
 git fetch --tags
+python3 tool/android_release.py prepare beta --dry-run
+python3 tool/android_release.py prepare beta
 python3 tool/android_release.py prepare patch --dry-run
 python3 tool/android_release.py prepare patch
 python3 tool/android_release.py version
 ```
 
-Run one increment per release. `prepare` updates only `pubspec.yaml`. The build number after `+` increases above both the current build and all local release tags. The command prints the matching tag (e.g. `v0.7.1`) without creating or pushing it.
+Run one increment per release. `prepare` updates only `pubspec.yaml` and leaves it untouched on error. The build number after `+` increases above both the current build and every build number in local `v*` tags. All local release tags are checked too, so a stale version, an older version, or a version whose number is already tagged is rejected safely instead of being reused. The command prints the matching tag (e.g. `v0.7.1`) without creating or pushing it.
 
 After changing `lib/domain/anime.dart`, regenerate the Isar model:
 
