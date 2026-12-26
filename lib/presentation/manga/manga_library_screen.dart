@@ -12,6 +12,7 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_theme_scope.dart';
+import '../../widgets/custom_title_bar.dart';
 import '../../widgets/destructive_action.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/media_action_sheet.dart';
@@ -215,11 +216,13 @@ class MangaLibraryScreen extends ConsumerWidget {
     final library = ref.watch(mangaLibraryProvider);
     final list = ref.watch(mangaLibraryListProvider);
 
+    final showDesktopChrome = MediaQuery.sizeOf(context).width >= 600;
     final scaffold = Scaffold(
       backgroundColor: tokens.pageSurface,
       body: SafeArea(
         child: Column(
           children: [
+            if (showDesktopChrome) const CustomTitleBar(),
             LibraryToolbar(
               showMenu: true,
               actions: [

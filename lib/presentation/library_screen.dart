@@ -14,7 +14,7 @@ import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 
 import '../../providers/library_provider.dart';
-import '../../providers/manga_provider.dart';
+import '../../providers/media_library_mode.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../core/localization/l10n.dart';

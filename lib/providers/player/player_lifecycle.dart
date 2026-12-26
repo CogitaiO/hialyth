@@ -54,7 +54,6 @@ class PlayerLifecycle {
   final PlayerLifecycleHandlers handlers;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
 
-  Timer? _uiHideTimer;
   Timer? _nextEpisodeTimer;
   bool _loading = false;
   bool _started = false;
@@ -87,17 +86,6 @@ class PlayerLifecycle {
     _loading = false;
   }
 
-  void scheduleUiHide(Duration delay, void Function() onHide) {
-    _uiHideTimer?.cancel();
-    if (_disposed) return;
-    _uiHideTimer = Timer(delay, onHide);
-  }
-
-  void cancelUiHide() {
-    _uiHideTimer?.cancel();
-    _uiHideTimer = null;
-  }
-
   void scheduleNextEpisode(Duration delay, void Function() onNext) {
     _nextEpisodeTimer?.cancel();
     if (_disposed) return;
@@ -112,7 +100,6 @@ class PlayerLifecycle {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    cancelUiHide();
     cancelNextEpisode();
 
     for (final subscription in _subscriptions) {
