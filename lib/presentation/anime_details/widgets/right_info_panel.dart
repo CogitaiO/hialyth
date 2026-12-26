@@ -17,7 +17,6 @@ import '../../../../utils/media_label_formatter.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
-import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../core/localization/l10n.dart';
 
@@ -25,12 +24,10 @@ class RightInfoPanel extends ConsumerStatefulWidget {
   const RightInfoPanel({
     super.key,
     required this.anime,
-    required this.accentColor,
     this.header,
     this.showTitle = true,
   });
   final Anime anime;
-  final Color accentColor;
   final Widget? header;
   final bool showTitle;
   @override
@@ -145,13 +142,9 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                       avatar: Icon(
                         AppIcons.folder,
                         size: 16,
-                        color: AppSurfaces.accentInk(widget.accentColor),
+                        color: tokens.accentInk,
                       ),
-                      backgroundColor: AppSurfaces.artworkWash(
-                        widget.accentColor,
-                        AppSurfaces.quiet,
-                        strength: .12,
-                      ),
+                      backgroundColor: tokens.detailsChipSurface,
                       label: Text(context.l10n.detailsOpenFolder),
                       onPressed: () => OSUtils.openFolder(
                         anime.folderPath,
@@ -177,7 +170,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                         text: MetadataSanitizer.cleanDescription(
                           anime.descripion!,
                         ),
-                        accentColor: widget.accentColor,
                         style: text.bodyLarge?.copyWith(
                           color: tokens.textSecondary,
                           height: 1.55,
@@ -218,7 +210,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
             path: paths[index],
             fileLabel: fileLabels[index],
             number: index + 1,
-            accentColor: widget.accentColor,
             isOpening: _openingPath == paths[index],
             onOpen: _checkingEpisode ? null : _openEpisode,
           ),
@@ -259,7 +250,6 @@ class EpisodeRow extends ConsumerStatefulWidget {
     required this.path,
     required this.fileLabel,
     required this.number,
-    required this.accentColor,
     required this.isOpening,
     required this.onOpen,
   });
@@ -267,7 +257,6 @@ class EpisodeRow extends ConsumerStatefulWidget {
   final String path;
   final String fileLabel;
   final int number;
-  final Color accentColor;
   final bool isOpening;
   // Only a confirmed missing file returns false.
   final Future<bool?> Function(String path)? onOpen;
@@ -312,7 +301,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       final missing = snapshot.hasData && !snapshot.data!;
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
-      final accentInk = AppSurfaces.accentInk(widget.accentColor);
+      final accentInk = tokens.accentInk;
       final saved = widget.anime.savedSecondsFor(widget.path);
       final time = MediaLabelFormatter.playbackTime(saved);
       final hasResume = saved > 0 && !missing && !watched;
@@ -329,7 +318,6 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
           color: Colors.transparent,
           child: CurrentRowHighlight(
             selected: hasResume,
-            accentColor: widget.accentColor,
             borderRadius: BorderRadius.zero,
             child: ListTile(
               selected: hasResume,
@@ -405,7 +393,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               ),
               onTap: missing || widget.onOpen == null ? null : _play,
               trailing: PopupMenuButton<String>(
-                color: AppSurfaces.artworkMenu(widget.accentColor),
+                color: tokens.menuSurface,
                 icon: const Icon(AppIcons.more),
                 tooltip: context.l10n.detailsMoreOptions,
                 onSelected: (value) {

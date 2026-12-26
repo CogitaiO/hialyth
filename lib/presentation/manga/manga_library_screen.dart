@@ -9,7 +9,6 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_breakpoints.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/custom_title_bar.dart';
@@ -872,7 +871,7 @@ class _MangaGridCard extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Material(
-                    color: AppSurfaces.overlay,
+                    color: tokens.surfaceOverlay,
                     shape: const CircleBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: IconButton(
@@ -901,7 +900,7 @@ class _MangaGridCard extends StatelessWidget {
             right: AppSpacing.xs,
             top: AppSpacing.xs,
             child: Material(
-              color: AppSurfaces.overlay,
+              color: tokens.surfaceOverlay,
               shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
               child: _MangaCardMenu(manga: manga, onShowActions: onShowActions),

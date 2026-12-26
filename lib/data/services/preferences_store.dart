@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../theme/app_palette.dart';
+import '../../theme/app_theme_preset.dart';
 
 /// Logical groups used by scoped settings reset.
 enum PreferenceCategory { appearance, playback, library, reader, integrations }
@@ -22,6 +23,7 @@ class PreferencesStore {
   static const accentColorKey = 'pref_color';
   static const reduceTransparencyKey = 'pref_reduce_transparency';
   static const reduceMotionKey = 'pref_reduce_motion';
+  static const themePresetKey = 'pref_theme';
 
   // Playback
   static const autoSkipKey = 'pref_autoskip';
@@ -80,6 +82,7 @@ class PreferencesStore {
     accentColorKey,
     reduceTransparencyKey,
     reduceMotionKey,
+    themePresetKey,
   };
   static const Set<String> playbackKeys = {
     autoSkipKey,
@@ -121,6 +124,8 @@ class PreferencesStore {
 
   static int get defaultAccentColorValue =>
       AppPalette.fallbackAccent.toARGB32();
+
+  static String get defaultThemePresetId => AppThemePresets.defaultPreset.id;
 
   Object? _raw(String key) {
     try {
@@ -175,6 +180,17 @@ class PreferencesStore {
 
   Future<bool> writeAccentColorValue(int value) =>
       prefs.setInt(accentColorKey, normalizeAccentColorValue(value));
+
+  String readThemePresetId() {
+    final raw = readString(themePresetKey);
+    return AppThemePresets.normalizeId(raw);
+  }
+
+  static String normalizeThemePresetId(String? id) =>
+      AppThemePresets.normalizeId(id);
+
+  Future<bool> writeThemePresetId(String id) =>
+      prefs.setString(themePresetKey, normalizeThemePresetId(id));
 
   bool readReduceTransparency() =>
       readBool(reduceTransparencyKey, fallback: false);

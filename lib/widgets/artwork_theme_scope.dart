@@ -38,3 +38,13 @@ class ArtworkThemeScope extends ConsumerWidget {
     );
   }
 }
+
+/// Captures the active inherited themes for route overlays (dialogs, sheets)
+/// so a title-scoped [ArtworkThemeScope] is preserved outside the route tree.
+Widget inheritAppTheme(BuildContext context, Widget child) {
+  final navigator = Navigator.of(context);
+  return InheritedTheme.capture(
+    from: context,
+    to: navigator.context,
+  ).wrap(child);
+}

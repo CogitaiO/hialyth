@@ -12,7 +12,6 @@ import '../../providers/scan_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../manga/manga_folder_actions.dart';
 import '../settings/settings_screen.dart';
@@ -70,7 +69,6 @@ class _DrawerHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
       child: Row(
@@ -79,18 +77,10 @@ class _DrawerHeader extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: AppSurfaces.artworkWash(
-                scheme.primary,
-                tokens.containerHigh,
-                strength: .38,
-              ),
+              color: tokens.brandSurface,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              AppIcons.appLogo,
-              color: AppSurfaces.accentInk(scheme.primary),
-              size: 22,
-            ),
+            child: Icon(AppIcons.appLogo, color: tokens.accentInk, size: 22),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -419,16 +409,8 @@ class _DrawerDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final fill = selected
-        ? Color.alphaBlend(
-            scheme.primary.withValues(alpha: .28),
-            tokens.containerHigh,
-          )
-        : tokens.containerHigh;
-    final ink = selected
-        ? AppSurfaces.accentInk(scheme.primary)
-        : tokens.textSecondary;
+    final fill = selected ? tokens.drawerSelectedSurface : tokens.containerHigh;
+    final ink = selected ? tokens.accentInk : tokens.textSecondary;
 
     return AnimatedContainer(
       duration: AppMotion.resolveDuration(context, AppMotion.normal),
@@ -506,7 +488,6 @@ class _CollectionDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
@@ -522,7 +503,7 @@ class _CollectionDestination extends StatelessWidget {
                 Icon(
                   AppIcons.folder,
                   size: 18,
-                  color: selected ? scheme.primary : tokens.textMuted,
+                  color: selected ? tokens.accent : tokens.textMuted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/l10n.dart';
-import '../theme/app_surfaces.dart';
 import '../theme/app_theme_extension.dart';
 
 /// Shared collapsed description with a Read more / Show less control.
@@ -13,13 +12,13 @@ class ExpandableDescription extends StatefulWidget {
   const ExpandableDescription({
     super.key,
     required this.text,
-    required this.accentColor,
+    this.accentColor,
     this.collapsedLines = 4,
     this.style,
   });
 
   final String text;
-  final Color accentColor;
+  final Color? accentColor;
   final int collapsedLines;
   final TextStyle? style;
 
@@ -58,7 +57,9 @@ class _ExpandableDescriptionState extends State<ExpandableDescription> {
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
               minimumSize: const Size(0, 48),
-              foregroundColor: AppSurfaces.accentInk(widget.accentColor),
+              foregroundColor: tokens.accentInkFor(
+                widget.accentColor ?? tokens.accent,
+              ),
             ),
             onPressed: () => setState(() => _expanded = !_expanded),
             child: Text(
