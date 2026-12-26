@@ -2,6 +2,13 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.2] - 2026-12-26
+
+- Guarded the newly opened episode from delayed playback events of the previous episode, preventing stale position, pause and completion signals from overwriting progress or triggering auto-next; completion now requires reaching the end of the current episode.
+- Serialized playback progress finalization and engine disposal across rapid close and reopen, and flush unsaved position when Android backgrounds the player.
+- Preserved both titles when a manually renamed anime collides with a newly scanned title; repeated rescans keep the same records without duplicates.
+- Restored ignored entries and saved progress when removing a manga from the library fails; cached cover deletion now happens after successful removal.
+
 ## [0.7.4-beta.1] - 2026-12-26
 
 - Moved the Anime/Manga switcher from the shared top toolbar into a persistent bottom bar of two equal rounded tiles with an accent-tinted selected state, 48+ dp targets, centered 480 dp layout on wide screens, bottom safe-area handling, and hiding while the on-screen keyboard is open.
