@@ -76,8 +76,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
     _lifecycleListener = AppLifecycleListener(
       onHide: () {
-        talker.info('App minimized. Continuing playback in background');
+        talker.info('App hidden. Continuing playback and flushing progress');
+        unawaited(playerNotifier.flushProgress());
       },
+      onPause: () => unawaited(playerNotifier.flushProgress()),
+      onDetach: () => unawaited(playerNotifier.flushProgress()),
     );
 
     Future.microtask(() {
