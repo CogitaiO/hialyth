@@ -491,14 +491,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: AppSpacing.xs),
-                                ExpandableDescription(
-                                  text: description,
-                                  style: Theme.of(context).textTheme.bodyLarge
-                                      ?.copyWith(
-                                        color: tokens.textSecondary,
-                                        height: 1.55,
-                                      ),
-                                ),
+                                ExpandableDescription(text: description),
                               ],
                               if (manga.alternativeTitles.isNotEmpty) ...[
                                 const SizedBox(height: AppSpacing.lg),

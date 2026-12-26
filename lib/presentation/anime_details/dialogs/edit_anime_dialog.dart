@@ -87,9 +87,6 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
     final onPrimary = scheme.onPrimary;
     return AlertDialog(
       backgroundColor: tokens.containerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
       title: Row(
         children: [
           Icon(AppIcons.edit, color: primary),

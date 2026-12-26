@@ -15,6 +15,7 @@ import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/theme/app_motion.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/app_theme_extension.dart';
 
 class _Repository extends Fake implements AnimeRepository {
   final saved = <String>[];
@@ -162,6 +163,22 @@ void main() {
         ),
       )
       .position;
+
+  testWidgets('collection dialog inherits the shared corner radius', (
+    tester,
+  ) async {
+    await mount(tester, _Repository());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    final shape =
+        tester.widget<AlertDialog>(dialog).shape ??
+        Theme.of(tester.element(dialog)).dialogTheme.shape;
+    expect(
+      (shape as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(AppRadii.dialog),
+    );
+  });
 
   testWidgets('keyboard focus waits until the dialog entrance completes', (
     tester,
