@@ -11,11 +11,15 @@ Flutter media player and manga reader for managing and watching local anime and 
 [`ROADMAP.md`](ROADMAP.md) governs the Android-first work queue. Before implementation, start with its first ready milestone unless the user assigns another. Make routine choices within that milestone; get approval before changing agreed behavior, scope, or order. Record code/plan discrepancies and continue independent work within scope while the affected decision is pending. Mark a milestone complete only after its acceptance checks pass, and record how they were verified.
 
 For UI work:
-- Read `DESIGN.md` (repository root) before starting any UI work. `DESIGN.md` overrides the mobile player rules in `docs/design/screening-room-spec.md` (`screening-room-spec.md`).
+- Read the local design brief before UI work when available. Owner worktrees share `../hialyth-internal/DESIGN.md`; otherwise use `docs/DESIGN.md` if provided. If neither is available, follow the public roadmap and existing theme and ask before changing the visual direction.
 - Use the visual tokens and conventions in `lib/theme/`. The roadmap determines which changes are in scope.
 - Ignore `docs/archive/` (outdated historical documents).
 
 ## Git Workflow
+
+- Start task branches from an up-to-date `develop`. Integrate accepted work into `develop` after tests. Keep `master` for stable releases. Use separate worktrees for parallel tasks and run heavy checks one at a time across all worktrees.
+- Public beta tags belong on reviewed `develop` commits; stable tags belong on `master`. Keep experimental builds untagged. Never reuse a published tag or build number.
+- Internal plans and audit reports belong in the separate local `../hialyth-internal` repository when available. Never include these documents in public commits. Check the entire outgoing history before publishing: ignoring a file does not remove earlier commits. Transfer only reviewed changes from branches containing internal documents.
 
 - Create a new branch for each reasonably significant, distinct task; use judgment for minor work.
 - Before switching branches, ensure all existing changes are committed so they cannot carry over into another branch. Never commit, stash, discard, or otherwise move existing changes without the user's explicit authorization. If the working tree is not clean, ask the user how to proceed before switching.

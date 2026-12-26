@@ -64,6 +64,14 @@ key.properties
 /AGENTS.md.bak-*
 # Local documentation stays outside version control.
 /docs/
+/ARCHITECTURE_AUDIT.md
+/CRITICAL.md
+/IMPLEMENTATION_PLAN.md
+/DESIGN.md
+/VISION.md
+/NAMIDA_STYLE.md
+/ZEN_LINEN.md
+/hialyth-internal/
 
 # Local IDE and agent tooling
 /.agents/
