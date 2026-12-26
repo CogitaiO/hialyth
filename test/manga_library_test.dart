@@ -164,8 +164,6 @@ void main() {
     expect(tester.getSize(emptyAdd).height, greaterThanOrEqualTo(48));
     for (final key in const [
       'library-menu-button',
-      'media-mode-anime',
-      'media-mode-manga',
       'manga-view-toggle',
       'manga-folders',
     ]) {

@@ -17,11 +17,14 @@ import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
-import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/library/library_components.dart';
+import 'package:nekaido_pre/presentation/library/media_library_shell.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+
+import 'manga_test_support.dart';
 
 class _UnusedRepository extends Fake implements AnimeRepository {
   int cleared = 0;
@@ -266,6 +269,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final prefs = await SharedPreferences.getInstance();
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_desktop_cover_',
+      );
+      addTearDown(() => coverDir.deleteSync(recursive: true));
       final titles = [
         'Frieren: Beyond Journey’s End',
         'Cowboy Bebop',
@@ -291,12 +298,15 @@ void main() {
               FileDiscoveryService(_UnusedRepository()),
             ),
             libraryProvider.overrideWith((ref) => Stream.value(library)),
+            mangaRepoProvider.overrideWithValue(MemoryMangaRepository()),
+            mangaCoverDirectoryProvider.overrideWithValue(coverDir),
+            mangaFolderPickerProvider.overrideWithValue(() async => null),
           ],
           child: MaterialApp(
             theme: AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const LibraryScreen(),
+            home: const MediaLibraryShell(),
           ),
         ),
       );
@@ -315,7 +325,7 @@ void main() {
       expect(posterHeights.length, greaterThan(1));
       expect(posterHeights, everyElement(closeTo(posterHeights.first, .01)));
       await expectLater(
-        find.byType(Scaffold),
+        find.byType(MediaLibraryShell),
         matchesGoldenFile('goldens/library_$label.png'),
       );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
