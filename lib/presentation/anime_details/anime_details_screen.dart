@@ -159,12 +159,21 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                           height: posterHeight,
                                                           child: Hero(
                                                             tag: heroTag,
+                                                            flightShuttleBuilder:
+                                                                AnimePosterFlightShuttle.builder(
+                                                                  cover: anime
+                                                                      .coverUrl,
+                                                                  title: anime
+                                                                      .title,
+                                                                ),
                                                             child: StickerPoster(
                                                               child: AnimeArtwork(
                                                                 cover: anime
                                                                     .coverUrl,
                                                                 title:
                                                                     anime.title,
+                                                                radius:
+                                                                    AppRadii.xl,
                                                               ),
                                                             ),
                                                           ),

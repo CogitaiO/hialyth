@@ -8,6 +8,7 @@ import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
+import 'package:nekaido_pre/presentation/library/library_mode_tiles.dart';
 import 'package:nekaido_pre/presentation/library/library_toolbar.dart';
 import 'package:nekaido_pre/presentation/library/media_library_shell.dart';
 import 'package:nekaido_pre/presentation/manga/manga_library_screen.dart';
@@ -125,13 +126,35 @@ void main() {
           expect(target.width, greaterThanOrEqualTo(48), reason: key);
           expect(target.height, greaterThanOrEqualTo(48), reason: key);
         }
-        if (size.width >= 390 && scale <= 1.2) {
-          expect(find.text('Anime').hitTestable(), findsOneWidget);
-          expect(find.text('Manga').hitTestable(), findsOneWidget);
-        } else {
-          expect(find.text('Anime').hitTestable(), findsNothing);
-          expect(find.text('Manga').hitTestable(), findsNothing);
-        }
+        expect(find.text('Anime').hitTestable(), findsOneWidget);
+        expect(find.text('Manga').hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(
+            of: toolbar,
+            matching: find.byKey(const ValueKey('media-mode-anime')),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: toolbar,
+            matching: find.byKey(const ValueKey('media-mode-manga')),
+          ),
+          findsNothing,
+        );
+        final animeTile = tester.getRect(
+          find.byKey(const ValueKey('media-mode-anime')),
+        );
+        final mangaTile = tester.getRect(
+          find.byKey(const ValueKey('media-mode-manga')),
+        );
+        expect(animeTile.left, closeTo(16, .5));
+        expect(mangaTile.right, closeTo(size.width - 16, .5));
+        expect(mangaTile.left - animeTile.right, closeTo(12, .5));
+        expect(animeTile.width, closeTo(mangaTile.width, .5));
+        expect(animeTile.height, closeTo(kLibraryModeTileHeight, .5));
+        expect(animeTile.top, closeTo(mangaTile.top, .5));
+        expect(animeTile.bottom, closeTo(size.height - 16, .5));
         expect(
           tester
               .widget<Icon>(

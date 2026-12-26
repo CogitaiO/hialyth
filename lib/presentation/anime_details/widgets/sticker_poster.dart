@@ -83,7 +83,7 @@ class _PeelGestureState extends State<_PeelGesture>
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadii.md);
+    final radius = BorderRadius.circular(AppRadii.xl);
     final edgeColor = Theme.of(context).colorScheme.onSurface;
     return Stack(
       fit: StackFit.expand,
