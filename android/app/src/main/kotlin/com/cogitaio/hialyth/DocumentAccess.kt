@@ -116,7 +116,10 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
     private fun clearCache() {
         val directory = File(context.cacheDir, "manga_cache")
         if (directory.exists()) {
-            directory.listFiles()?.forEach { it.deleteRecursively() }
+            val entries = checkNotNull(directory.listFiles()) { "Cannot list archive cache" }
+            for (entry in entries) {
+                check(entry.deleteRecursively()) { "Cannot delete cached archive" }
+            }
         }
         activeCacheKeys.clear()
     }
