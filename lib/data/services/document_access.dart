@@ -43,4 +43,8 @@ abstract final class DocumentAccess {
       _channel.invokeMethod<void>('setCachePins', {'keys': keys});
 
   static Future<void> trimCache() => _channel.invokeMethod<void>('trimCache');
+
+  /// Deletes all materialized archive/page copies from the app cache. User
+  /// media on the selected storage is never touched.
+  static Future<void> clearCache() => _channel.invokeMethod<void>('clearCache');
 }

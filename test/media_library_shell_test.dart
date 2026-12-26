@@ -186,7 +186,12 @@ void main() {
     await tester.tap(advanced);
     await tester.pumpAndSettle();
     final logs = find.text(strings.settingsViewLogs);
-    await tester.ensureVisible(logs);
+    await tester.scrollUntilVisible(
+      logs,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(logs);
     await tester.pumpAndSettle();
     expect(find.byType(TalkerScreen), findsOneWidget);

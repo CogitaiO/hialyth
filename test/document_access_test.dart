@@ -114,6 +114,25 @@ void main() {
   );
 
   test(
+    'archive cache clear delegates to channel and tolerates desktop hosts',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      await manga.clearCache();
+      expect(calls.single.method, 'clearCache');
+      expect(calls.single.arguments, isNull);
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw MissingPluginException();
+      });
+      await expectLater(manga.clearCache(), completes);
+    },
+  );
+
+  test(
     'revoked grants surface scan failures instead of empty libraries',
     () async {
       messenger.setMockMethodCallHandler(channel, (call) async {

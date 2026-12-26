@@ -495,5 +495,35 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "settingsClearCacheTitle": "Clear cached files",
+  "settingsClearCacheDescription": "Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.",
+  "settingsClearCacheConfirmTitle": "Clear cached files?",
+  "settingsClearCacheConfirmBody": "Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.",
+  "settingsClearCacheButton": "Clear cache",
+  "settingsAnimeLibraryTitle": "Remove anime library",
+  "settingsAnimeLibraryDescription": "Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.",
+  "settingsAnimeLibraryConfirmTitle": "Remove anime library?",
+  "settingsAnimeLibraryConfirmBody": "This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.",
+  "settingsMangaLibraryTitle": "Remove manga library",
+  "settingsMangaLibraryDescription": "Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.",
+  "settingsMangaLibraryConfirmTitle": "Remove manga library?",
+  "settingsMangaLibraryConfirmBody": "This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.",
+  "settingsResetSettingsSection": "Reset settings",
+  "settingsResetAppearance": "Reset appearance settings",
+  "settingsResetPlayback": "Reset playback settings",
+  "settingsResetLibrary": "Reset library settings",
+  "settingsResetReader": "Reset reader settings",
+  "settingsResetIntegrations": "Reset integration settings",
+  "settingsResetAllSettings": "Reset all settings",
+  "settingsCategoryResetDescription": "Restores defaults for this category only. Other settings and library data are kept.",
+  "settingsCategoryResetConfirmBody": "Defaults for this settings category will be restored. Other categories and your library are kept.",
+  "settingsResetButton": "Reset",
+  "settingsResetAllSettingsDescription": "Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.",
+  "settingsResetAllSettingsConfirmBody": "All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.",
+  "settingsFullResetTitle": "Reset app data",
+  "settingsFullResetDescription": "Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.",
+  "settingsFullResetConfirmTitle": "Reset all app data?",
+  "settingsFullResetConfirmBody": "This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.",
+  "settingsFullResetButton": "Reset app data"
 }

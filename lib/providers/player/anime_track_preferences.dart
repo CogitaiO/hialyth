@@ -2,12 +2,16 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../data/services/preferences_store.dart';
+
 /// Explicit per-title choices, independent of mpv's automatic track changes.
 /// Metadata survives reordered track IDs between episodes. Missing choices are
 /// left pending, so a later external-track discovery can still restore them.
 class AnimeTrackPreferences {
-  const AnimeTrackPreferences(this.prefs);
-  final SharedPreferences prefs;
+  AnimeTrackPreferences(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs);
+
+  final PreferencesStore _store;
 
   Future<bool> save(
     int animeId,
@@ -16,8 +20,9 @@ class AnimeTrackPreferences {
     required String? title,
     required String? language,
     required int index,
-  }) => prefs.setString(
-    'anime_${animeId}_$kind',
+  }) => _store.writeAnimeTrackPreference(
+    animeId,
+    kind,
     jsonEncode({
       'id': id,
       'title': _normalize(title),
@@ -31,7 +36,7 @@ class AnimeTrackPreferences {
     String kind,
     List<({String id, String? title, String? language})> tracks,
   ) {
-    final raw = prefs.getString('anime_${animeId}_$kind');
+    final raw = _store.readAnimeTrackPreference(animeId, kind);
     if (raw == null) return null;
     try {
       final saved = jsonDecode(raw) as Map<String, dynamic>;
