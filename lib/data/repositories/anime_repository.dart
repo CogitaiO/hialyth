@@ -268,9 +268,23 @@ class AnimeRepository implements PlaybackProgressStore {
       }
       affected.add(anime);
     }
+    final usedTitles = <String>{for (final anime in records) anime.title};
     for (final entry in remaining.entries) {
+      // A manual rename can make an existing display title collide with a
+      // newly scanned parsed title while their scan identities are different.
+      // Keep both records and give the new one a stable disambiguated title;
+      // rescans still match it through scanTitle.
+      var title = entry.key;
+      if (usedTitles.contains(title)) {
+        var suffix = 2;
+        do {
+          title = '${entry.key} ($suffix)';
+          suffix++;
+        } while (usedTitles.contains(title));
+      }
+      usedTitles.add(title);
       final anime = Anime()
-        ..title = entry.key
+        ..title = title
         ..scanTitle = entry.key
         ..folderPath = root
         ..sourceFolders = [root]

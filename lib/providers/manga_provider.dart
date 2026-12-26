@@ -978,41 +978,114 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     }
   }
 
+  Future<void> _restoreMangaPolicy({
+    required MangaPreferences preferences,
+    required int mangaId,
+    required List<MangaIgnoredEntry> ignoredEntries,
+    required MangaProgress? progress,
+    required bool restoreProgress,
+  }) async {
+    try {
+      await preferences.writeIgnoredEntries(ignoredEntries);
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to roll back ignored manga entries');
+    }
+    if (!restoreProgress) return;
+    try {
+      if (progress == null) {
+        await preferences.removeProgress(mangaId);
+      } else {
+        await preferences.writeProgress(mangaId, progress);
+      }
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to roll back manga progress');
+    }
+  }
+
   /// Permanently ignores a title/series until restored in Settings. Files on
   /// disk are untouched; the record, cached cover and saved progress are
-  /// removed.
+  /// removed. Policy changes are rolled back if the repository delete fails.
   Future<void> removeMangaFromLibrary(Manga manga) {
     return _enqueueMutation((lease) async {
       final preferences = _preferences;
       if (preferences == null) return;
+      final ignoredBefore = preferences.readIgnoredEntries();
+      final progressBefore = preferences.readProgress(manga.id);
       final keys = <String>{manga.sourceKey, ...manga.mergedSourceKeys}
         ..remove('');
-      for (final sourceKey in keys) {
-        if (!_alive) return;
-        final saved = await preferences.addIgnoredEntry(
-          MangaIgnoredEntry(
-            key: mangaTitleIgnoreKey(sourceKey),
-            kind: MangaIgnoreKind.title,
-            rootPath: manga.rootPath,
-            mangaSourceKey: sourceKey,
-            title: manga.title,
-            sourceLabel: manga.relativePath,
-            ignoredAt: DateTime.now(),
-          ),
-        );
-        if (!_alive) return;
-        if (!saved) {
-          throw const MangaScanException(
-            'Unable to save ignored manga entries',
+      try {
+        for (final sourceKey in keys) {
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: progressBefore,
+              restoreProgress: true,
+            );
+            return;
+          }
+          final saved = await preferences.addIgnoredEntry(
+            MangaIgnoredEntry(
+              key: mangaTitleIgnoreKey(sourceKey),
+              kind: MangaIgnoreKind.title,
+              rootPath: manga.rootPath,
+              mangaSourceKey: sourceKey,
+              title: manga.title,
+              sourceLabel: manga.relativePath,
+              ignoredAt: DateTime.now(),
+            ),
           );
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: progressBefore,
+              restoreProgress: true,
+            );
+            return;
+          }
+          if (!saved) {
+            throw const MangaScanException(
+              'Unable to save ignored manga entries',
+            );
+          }
         }
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: progressBefore,
+            restoreProgress: true,
+          );
+          return;
+        }
+        await preferences.removeProgress(manga.id);
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: progressBefore,
+            restoreProgress: true,
+          );
+          return;
+        }
+        await _repository.deleteManga(manga.id);
+      } catch (error, stack) {
+        await _restoreMangaPolicy(
+          preferences: preferences,
+          mangaId: manga.id,
+          ignoredEntries: ignoredBefore,
+          progress: progressBefore,
+          restoreProgress: true,
+        );
+        Error.throwWithStackTrace(error, stack);
       }
       if (!_alive) return;
-      await preferences.removeProgress(manga.id);
-      if (!_alive) return;
       await _deleteCachedCover(manga);
-      if (!_alive) return;
-      await _repository.deleteManga(manga.id);
       if (!_alive) return;
       _onPolicyChanged?.call();
       await _setHintAfterMutation();
@@ -1028,33 +1101,72 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     return _enqueueMutation((lease) async {
       final preferences = _preferences;
       if (preferences == null) return;
+      final ignoredBefore = preferences.readIgnoredEntries();
       final chapterKeys = <String>{
         chapter.stableKey,
         ...chapter.mergedSourceKeys,
       }..remove('');
-      for (final chapterKey in chapterKeys) {
-        if (!_alive) return;
-        final saved = await preferences.addIgnoredEntry(
-          MangaIgnoredEntry(
-            key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
-            kind: MangaIgnoreKind.chapter,
-            rootPath: manga.rootPath,
-            mangaSourceKey: manga.sourceKey,
-            chapterKey: chapterKey,
-            title: manga.title,
-            sourceLabel: chapter.title,
-            ignoredAt: DateTime.now(),
-          ),
-        );
-        if (!_alive) return;
-        if (!saved) {
-          throw const MangaScanException(
-            'Unable to save ignored manga entries',
+      try {
+        for (final chapterKey in chapterKeys) {
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: null,
+              restoreProgress: false,
+            );
+            return;
+          }
+          final saved = await preferences.addIgnoredEntry(
+            MangaIgnoredEntry(
+              key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
+              kind: MangaIgnoreKind.chapter,
+              rootPath: manga.rootPath,
+              mangaSourceKey: manga.sourceKey,
+              chapterKey: chapterKey,
+              title: manga.title,
+              sourceLabel: chapter.title,
+              ignoredAt: DateTime.now(),
+            ),
           );
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: null,
+              restoreProgress: false,
+            );
+            return;
+          }
+          if (!saved) {
+            throw const MangaScanException(
+              'Unable to save ignored manga entries',
+            );
+          }
         }
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: null,
+            restoreProgress: false,
+          );
+          return;
+        }
+        await _repository.removeChapter(manga.id, chapter.stableKey);
+      } catch (error, stack) {
+        await _restoreMangaPolicy(
+          preferences: preferences,
+          mangaId: manga.id,
+          ignoredEntries: ignoredBefore,
+          progress: null,
+          restoreProgress: false,
+        );
+        Error.throwWithStackTrace(error, stack);
       }
-      if (!_alive) return;
-      await _repository.removeChapter(manga.id, chapter.stableKey);
       if (!_alive) return;
       _onPolicyChanged?.call();
       await _setHintAfterMutation();

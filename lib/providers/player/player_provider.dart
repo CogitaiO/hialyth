@@ -33,6 +33,10 @@ final playerProvider =
     );
 
 class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
+  /// Serializes dispose/finalize work across notifier instances that share a
+  /// repository (for example rapid close and reopen of the player screen).
+  static final Map<AnimeRepository, Future<void>> _pendingCleanups = {};
+
   late SharedPreferences _prefs;
   late AnimeRepository _repository;
   late PlaybackProgressTracker _progress;
@@ -53,6 +57,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   bool _subtitleRestored = false;
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
+
+  /// False while a newly opened file is waiting for the engine to confirm
+  /// playback. Events queued by the previous episode are dropped until the
+  /// new session emits [playingStream] true.
+  bool _sessionConfirmed = true;
   bool _current(int generation) => mounted && generation == _loadGeneration;
 
   int _lastStateSeconds = -1; // Throttle UI updates to one per second.
@@ -181,6 +190,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _subtitleRestored = false;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _sessionConfirmed = true;
     _lastStateSeconds = -1;
     _isAutoSkipping = false;
     _activeUiInteractions = 0;
@@ -202,7 +212,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handlePosition(Duration pos) {
-    if (state.isLoading || state.errorCode != null) return;
+    if (!_sessionConfirmed ||
+        !_mediaOpened ||
+        state.isLoading ||
+        state.errorCode != null ||
+        !_current(state.playback.sessionId)) {
+      return;
+    }
     final currentSeconds = pos.inSeconds;
     SkipInterval? currentActiveSkip;
     final currentPosInDouble = pos.inMilliseconds / 1000.0;
@@ -262,7 +278,16 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handlePlaying(bool playing) {
-    if (state.isLoading) return;
+    if (_disposed || !_current(state.playback.sessionId)) return;
+    if (state.isLoading) {
+      // The engine can confirm playback while loadVideo is finishing its
+      // state transition. Record the confirmation without exposing a
+      // half-loaded playback state.
+      if (playing) _sessionConfirmed = true;
+      return;
+    }
+    if (!playing && !_sessionConfirmed) return;
+    if (playing) _sessionConfirmed = true;
     state = state.copyWith(
       playback: state.playback.copyWith(isPlaying: playing),
     );
@@ -347,8 +372,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handleCompleted(bool completed) {
-    if (state.isLoading) return;
+    if (!_sessionConfirmed ||
+        state.isLoading ||
+        !_current(state.playback.sessionId)) {
+      return;
+    }
     if (!completed || !hasNextEpisode) return;
+    final durationSeconds = state.duration.inSeconds;
+    if (durationSeconds > 0 &&
+        state.position.inSeconds * 10 < durationSeconds * 9) {
+      // A completion signal for a freshly opened episode is stale when the
+      // current session has not reached the end yet.
+      return;
+    }
 
     state = state.copyWith(
       playback: state.playback.copyWith(isVideoCompleted: true),
@@ -444,6 +480,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _durationWaitCancelled = null;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _sessionConfirmed = false;
     _lifecycle.cancelNextEpisode();
   }
 
@@ -480,12 +517,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
+  Future<void> _awaitPendingCleanup() async {
+    final pending = _pendingCleanups[_repository];
+    if (pending != null) await pending;
+  }
+
   Future<void> _loadVideo(
     int generation,
     int animeId,
     String path,
     AppPlayerState previous,
   ) async {
+    if (!_current(generation)) return;
+    await _awaitPendingCleanup();
     if (!_current(generation)) return;
     try {
       await _engine.pause();
@@ -727,6 +771,26 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     state = state.copyWith(ui: state.ui.copyWith(scrubPosition: position));
   }
 
+  /// Persists the current in-memory position when Android backgrounds the
+  /// player, without pausing playback or waiting for the periodic save.
+  Future<void> flushProgress() async {
+    if (_disposed ||
+        !_mediaOpened ||
+        state.isLoading ||
+        state.errorCode != null) {
+      return;
+    }
+    try {
+      await _progress.saveNow(
+        animeId: state.animeId,
+        videoPath: state.videoPath,
+        position: state.position,
+      );
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to flush player progress');
+    }
+  }
+
   void toggleUi() {
     state = state.copyWith(
       ui: state.ui.copyWith(isUiVisible: !state.isUiVisible),
@@ -855,15 +919,6 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       } else {
         talker.info('EXIT: Saving position $finalSeconds sec.');
       }
-
-      unawaited(
-        _progress.finalize(
-          animeId: finalId,
-          videoPath: finalPath,
-          position: Duration(seconds: finalSeconds),
-          duration: Duration(seconds: duration),
-        ),
-      );
     }
 
     if (finalState.isPiP) {
@@ -873,8 +928,40 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       windowManager.setPosition(_previousPosition);
     }
 
-    final queue = _loadQueue;
-    unawaited(queue.whenComplete(() => _engine.dispose()));
+    final previousCleanup =
+        _pendingCleanups[_repository] ?? Future<void>.value();
+    late final Future<void> cleanup;
+    cleanup = previousCleanup
+        .then((_) async {
+          if (finalId != null && finalPath != null && finalSeconds > 5) {
+            try {
+              await _progress.finalize(
+                animeId: finalId,
+                videoPath: finalPath,
+                position: Duration(seconds: finalSeconds),
+                duration: Duration(seconds: duration),
+              );
+            } catch (error, stack) {
+              talker.handle(error, stack, 'Failed to finalize player progress');
+            }
+          }
+          try {
+            await _loadQueue;
+            await _engine.dispose();
+          } catch (error, stack) {
+            talker.handle(error, stack, 'Failed to dispose playback engine');
+          }
+        })
+        .catchError((Object error, StackTrace stack) {
+          talker.handle(error, stack, 'Player cleanup failed');
+        })
+        .whenComplete(() {
+          if (identical(_pendingCleanups[_repository], cleanup)) {
+            _pendingCleanups.remove(_repository);
+          }
+        });
+    _pendingCleanups[_repository] = cleanup;
+    unawaited(cleanup);
   }
 
   void setPlaybackSpeed(double speed) {
