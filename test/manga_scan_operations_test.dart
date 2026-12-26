@@ -18,8 +18,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
 
-const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
-
 class _ScanGate {
   final started = Completer<void>();
   final release = Completer<void>();
@@ -620,8 +618,5 @@ void main() {
       expect(harness.preferences.readIgnoredEntries(), isEmpty);
       expect(harness.preferences.readProgress(seeded.id), isNotNull);
     },
-    skip: _expectA15Fixes
-        ? false
-        : 'Pending A1.5 fix (AUD-006): removeMangaFromLibrary writes ignoredEntries and removes progress before deleteManga without rollback',
   );
 }
