@@ -7,8 +7,6 @@ import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 
-const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
-
 void main() {
   late Directory databaseDirectory;
   late Isar isar;
@@ -400,15 +398,27 @@ void main() {
       });
 
       final all = await isar.animes.where().findAll();
-      expect(all, isNotEmpty);
+      expect(all, hasLength(2));
+      final original = all.singleWhere((a) => a.id == seeded.id);
+      expect(original.title, 'Target Title');
+      expect(original.scanTitle, 'Original Title');
+      expect(original.episodePaths, ['$rootA/01.mkv']);
+      final incomer = all.singleWhere((a) => a.id != seeded.id);
+      expect(incomer.title, 'Target Title (2)');
+      expect(incomer.scanTitle, 'Target Title');
+      expect(incomer.episodePaths, ['$rootB/01.mkv']);
+
+      // A repeated scan resolves through scanTitle and creates no duplicates.
+      await repository.reconcileScan(rootB, {
+        'Target Title': ['$rootB/01.mkv'],
+      });
+      final rescanned = await isar.animes.where().findAll();
+      expect(rescanned, hasLength(2));
       expect(
-        all.any((a) => a.id == seeded.id && a.episodePaths.contains('$rootA/01.mkv')),
-        isTrue,
+        rescanned.singleWhere((a) => a.id == seeded.id).title,
+        'Target Title',
       );
     },
-    skip: _expectA15Fixes
-        ? false
-        : 'Pending A1.5 fix (AUD-005): reconcileScan throws IsarError unique-index violation when renamed title matches new incoming title',
   );
 }
 
