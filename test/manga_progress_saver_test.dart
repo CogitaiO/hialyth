@@ -95,4 +95,25 @@ void main() {
     await newSaver.flush();
     expect(newWrites, {('ch2', 2)});
   });
+
+  test('writer error does not wedge the serialization chain', () async {
+    var shouldFail = true;
+    final writes = <(String, int)>[];
+    final saver = MangaProgressSaver(
+      delay: const Duration(hours: 1),
+      writer: (mangaId, chapterKey, chapter, page) async {
+        if (shouldFail) throw StateError('disk busy');
+        writes.add((chapterKey, page));
+      },
+    )..bind(15);
+
+    saver.schedule('ch1', 0, 3);
+    await saver.flush();
+    expect(writes, isEmpty);
+
+    shouldFail = false;
+    saver.schedule('ch1', 0, 4);
+    await saver.flush();
+    expect(writes, [('ch1', 4)]);
+  });
 }

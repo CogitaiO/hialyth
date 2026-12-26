@@ -16,8 +16,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as fakes;
 
+const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
+
 const _one = 'content://audit/one.mp4';
 const _two = 'content://audit/two.mp4';
+const _three = 'content://audit/z_three.mp4';
 const _duration = Duration(seconds: 45);
 const _resume = Duration(seconds: 17);
 const _late = Duration(milliseconds: 300);
@@ -28,6 +31,21 @@ class _PlayerEvents extends PlatformPlayer {
   void publishDuration(Duration duration) {
     state = state.copyWith(duration: duration);
     durationController.add(duration);
+  }
+
+  void publishPosition(Duration position) {
+    state = state.copyWith(position: position);
+    positionController.add(position);
+  }
+
+  void publishPlaying(bool playing) {
+    state = state.copyWith(playing: playing);
+    playingController.add(playing);
+  }
+
+  void publishCompleted(bool completed) {
+    state = state.copyWith(completed: completed);
+    completedController.add(completed);
   }
 }
 
@@ -56,6 +74,11 @@ class _NativePlayback extends Fake implements NativePlayer {
     if (!obsolete) _fileDuration = duration;
     _events.publishDuration(duration);
   }
+
+  void publishPosition(Duration position) => _events.publishPosition(position);
+  void publishPlaying(bool playing) => _events.publishPlaying(playing);
+  void publishCompleted(bool completed) =>
+      _events.publishCompleted(completed);
 
   @override
   Future<String> getProperty(
@@ -325,5 +348,93 @@ void main() {
       expect(find.text('Open episode'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+  );
+
+  testWidgets(
+    'PlaybackEngine ignores delayed completed event from previous episode after B opens',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.episodePaths = [_one, _two, _three];
+      final notifier = await fixture.createNotifier();
+
+      final first = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await first;
+
+      final second = notifier.loadVideo(1, _two);
+      await tester.pump();
+      fixture.native.publishDuration(const Duration(seconds: 60));
+      await tester.pump();
+      await second;
+      expect(notifier.state.videoPath, _two);
+      expect(notifier.state.isLoading, isFalse);
+
+      // Simulate delayed completion emitted by the prior file arriving after B opened.
+      fixture.native.publishCompleted(true);
+      await tester.pump();
+
+      expect(notifier.state.isVideoCompleted, isFalse);
+      notifier.dispose();
+      await tester.pump();
+    },
+    // Pending A1.5 fix (AUD-003): PlaybackEngine/PlayerNotifier cannot isolate delayed completed events from prior media.
+    skip: !_expectA15Fixes,
+  );
+
+  testWidgets(
+    'PlayerScreen flushes unsaved playback position when app moves to background',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      _mockChannel('window_manager', false);
+
+      final fixture = _PlaybackFixture();
+      final notifier = await fixture.createNotifier();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerProvider.overrideWith(() => notifier),
+            sharedPrefsProvider.overrideWithValue(
+              await SharedPreferences.getInstance(),
+            ),
+            animeDetailsProvider(1).overrideWith(
+              (ref) => Stream.value(fixture.repository.records[1]),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlayerScreen(animeId: 1, videoPath: _one),
+          ),
+        ),
+      );
+      await tester.pump();
+      fixture.native.publishDuration(const Duration(seconds: 120));
+      await tester.pump();
+      expect(notifier.state.isLoading, isFalse);
+
+      // Advance 10s past the 17s resume mark (< 15s periodic save interval).
+      fixture.native.publishPosition(const Duration(seconds: 27));
+      await tester.pump();
+      expect(fixture.repository.savedPositions, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(
+        fixture.repository.savedPositions,
+        contains((1, _one, 27)),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    // Pending A1.5 fix (AUD-003): PlayerScreen AppLifecycleListener.onHide only logs and never flushes progress.
+    skip: !_expectA15Fixes,
   );
 }

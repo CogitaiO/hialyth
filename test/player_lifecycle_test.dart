@@ -173,6 +173,56 @@ void main() {
 
       expect(called, isTrue);
     });
+
+    test('rescheduling timers cancels earlier callbacks and double dispose is safe', () async {
+      final streams = _LifecycleStreams();
+      addTearDown(streams.close);
+
+      final events = <String>[];
+      final lifecycle = PlayerLifecycle(
+        positionStream: streams.position.stream,
+        durationStream: streams.duration.stream,
+        playingStream: streams.playing.stream,
+        volumeStream: streams.volume.stream,
+        tracksStream: streams.tracks.stream,
+        trackStream: streams.track.stream,
+        completedStream: streams.completed.stream,
+        logStream: streams.log.stream,
+        handlers: PlayerLifecycleHandlers(
+          onPosition: (_) {},
+          onDuration: (_) {},
+          onPlaying: (_) {},
+          onVolume: (_) {},
+          onTracks: (_) {},
+          onTrack: (_) {},
+          onCompleted: (_) {},
+          onLog: (_) {},
+        ),
+      );
+
+      lifecycle.scheduleUiHide(
+        const Duration(milliseconds: 10),
+        () => events.add('first-hide'),
+      );
+      lifecycle.scheduleUiHide(
+        const Duration(milliseconds: 25),
+        () => events.add('second-hide'),
+      );
+      lifecycle.scheduleNextEpisode(
+        const Duration(milliseconds: 10),
+        () => events.add('first-next'),
+      );
+      lifecycle.scheduleNextEpisode(
+        const Duration(milliseconds: 25),
+        () => events.add('second-next'),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(events, unorderedEquals(['second-hide', 'second-next']));
+
+      lifecycle.dispose();
+      lifecycle.dispose();
+    });
   });
 }
 
