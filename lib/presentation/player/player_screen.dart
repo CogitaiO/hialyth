@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
 import 'package:nekaido_pre/providers/player/playback_video.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../../providers/player/player_provider.dart';
 import 'widgets/seek_ripple_overlay.dart';
@@ -183,14 +182,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   return null;
                 }
 
-                final isDesktop =
-                    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-                if (isDesktop && await windowManager.isFullScreen()) {
-                  await windowManager.setFullScreen(false);
-                } else {
-                  if (!context.mounted) return null;
-                  Navigator.pop(context);
+                if (await notifier.exitFullScreenIfActive()) {
+                  return null;
                 }
+                if (!context.mounted) return null;
+                Navigator.pop(context);
                 return null;
               },
             ),

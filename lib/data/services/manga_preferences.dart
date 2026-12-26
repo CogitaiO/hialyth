@@ -12,7 +12,6 @@ class MangaPreferences {
 
   final SharedPreferences prefs;
 
-  static const mediaModeKey = 'library_media_mode';
   static const readerModeKey = 'manga_reader_mode';
   static const foldersKey = 'manga_folders';
   static const libraryListKey = 'manga_library_list';
@@ -25,11 +24,6 @@ class MangaPreferences {
   static const duplicateHintSeenKey = 'manga_duplicate_hint_seen';
 
   String progressKey(int mangaId) => '$progressPrefix$mangaId';
-
-  String? readMediaMode() => prefs.getString(mediaModeKey);
-
-  Future<bool> writeMediaMode(String mode) =>
-      prefs.setString(mediaModeKey, mode);
 
   String? readReaderMode() => prefs.getString(readerModeKey);
 

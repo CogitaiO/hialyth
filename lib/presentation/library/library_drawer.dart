@@ -7,6 +7,7 @@ import '../../core/localization/l10n.dart';
 import '../../domain/anime.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/media_library_mode.dart';
 import '../../providers/scan_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
