@@ -16,8 +16,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as fakes;
 
-const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
-
 const _one = 'content://audit/one.mp4';
 const _two = 'content://audit/two.mp4';
 const _three = 'content://audit/z_three.mp4';
@@ -122,7 +120,10 @@ class _NativePlayback extends Fake implements NativePlayer {
   }
 
   @override
-  Future<void> play({bool synchronized = true}) async => commands.add('play');
+  Future<void> play({bool synchronized = true}) async {
+    commands.add('play');
+    publishPlaying(true);
+  }
 
   @override
   Future<void> dispose({bool synchronized = true}) => _events.dispose();
@@ -379,8 +380,30 @@ void main() {
       notifier.dispose();
       await tester.pump();
     },
-    // Pending A1.5 fix (AUD-003): PlaybackEngine/PlayerNotifier cannot isolate delayed completed events from prior media.
-    skip: !_expectA15Fixes,
+  );
+
+  testWidgets(
+    'PlaybackEngine accepts a delayed completion only near the end of the current episode',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.episodePaths = [_one, _two, _three];
+      final notifier = await fixture.createNotifier();
+      final load = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await load;
+
+      fixture.native.publishPosition(const Duration(seconds: 44));
+      await tester.pump();
+      fixture.native.publishCompleted(true);
+      await tester.pump();
+
+      expect(notifier.state.isVideoCompleted, isTrue);
+      notifier.cancelAutoPlay();
+      notifier.dispose();
+      await tester.pump();
+    },
   );
 
   testWidgets(
@@ -434,7 +457,5 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     },
-    // Pending A1.5 fix (AUD-003): PlayerScreen AppLifecycleListener.onHide only logs and never flushes progress.
-    skip: !_expectA15Fixes,
   );
 }

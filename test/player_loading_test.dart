@@ -11,8 +11,6 @@ import 'package:nekaido_pre/providers/player/playback_engine.dart';
 import 'package:nekaido_pre/providers/player/external_media_discovery.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 
-const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
-
 class Repository extends Fake implements AnimeRepository {
   final records = <int, Anime>{};
   final savedPositions = <(int, String, int)>[];
@@ -440,9 +438,6 @@ void main() {
         expect(streamNotifier.state.isVideoCompleted, isFalse);
         expect(streamBackend.opened, [one, two]);
       },
-      skip: _expectA15Fixes
-          ? false
-          : 'Pending A1.5 fix (AUD-003): _handleCompleted only guards on isLoading and has no origin correlation',
     );
 
     test(
@@ -463,9 +458,6 @@ void main() {
           isEmpty,
         );
       },
-      skip: _expectA15Fixes
-          ? false
-          : 'Pending A1.5 fix (AUD-003): _handlePlaying only guards on isLoading and accepts delayed A events',
     );
 
     test(
@@ -486,9 +478,6 @@ void main() {
         expect(repo.watchedEpisodes, isEmpty);
         expect(repo.savedPositions.where((e) => e.$2 == two), isEmpty);
       },
-      skip: _expectA15Fixes
-          ? false
-          : 'Pending A1.5 fix (AUD-003): _handlePosition only guards on isLoading/errorCode and applies A position to B',
     );
 
     test(
@@ -514,6 +503,8 @@ void main() {
         addTearDown(firstContainer.dispose);
         final sub1 = firstContainer.listen(playerProvider, (_, _) {});
         await firstNotifier.loadVideo(1, one);
+        firstBackend.playingController.add(true);
+        await pumpEventQueue();
         firstBackend.durationController.add(const Duration(seconds: 100));
         // Advance 8s past the 17s checkpoint (< 15s threshold so only finalize saves 25s).
         firstBackend.positionController.add(const Duration(seconds: 25));
@@ -549,10 +540,25 @@ void main() {
 
         expect(secondBackend.transport, contains('seek 25'));
       },
-      skip: _expectA15Fixes
-          ? false
-          : 'Pending A1.5 fix (AUD-003): _cleanup fires unawaited finalize/dispose across autoDispose PlayerNotifier instances',
     );
+
+    test('confirmed session accepts current episode events after switching', () async {
+      await streamNotifier.loadVideo(1, one);
+      await streamNotifier.loadVideo(1, two);
+      streamBackend.durationController.add(const Duration(seconds: 100));
+      streamBackend.playingController.add(true);
+      await pumpEventQueue();
+      expect(streamNotifier.state.isPlaying, isTrue);
+
+      streamBackend.positionController.add(const Duration(seconds: 95));
+      await pumpEventQueue();
+      expect(streamNotifier.state.position, const Duration(seconds: 95));
+
+      streamBackend.completedController.add(true);
+      await pumpEventQueue();
+      expect(streamNotifier.state.isVideoCompleted, isTrue);
+      streamNotifier.cancelAutoPlay();
+    });
   });
 }
 
