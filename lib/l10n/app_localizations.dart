@@ -2430,6 +2430,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 chapter} other{{count} chapters}}'**
   String mangaDetailsChapterCount(int count);
+
+  /// No description provided for @settingsClearCacheTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files'**
+  String get settingsClearCacheTitle;
+
+  /// No description provided for @settingsClearCacheDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.'**
+  String get settingsClearCacheDescription;
+
+  /// No description provided for @settingsClearCacheConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files?'**
+  String get settingsClearCacheConfirmTitle;
+
+  /// No description provided for @settingsClearCacheConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.'**
+  String get settingsClearCacheConfirmBody;
+
+  /// No description provided for @settingsClearCacheButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsClearCacheButton;
+
+  /// No description provided for @settingsAnimeLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library'**
+  String get settingsAnimeLibraryTitle;
+
+  /// No description provided for @settingsAnimeLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.'**
+  String get settingsAnimeLibraryDescription;
+
+  /// No description provided for @settingsAnimeLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library?'**
+  String get settingsAnimeLibraryConfirmTitle;
+
+  /// No description provided for @settingsAnimeLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.'**
+  String get settingsAnimeLibraryConfirmBody;
+
+  /// No description provided for @settingsMangaLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library'**
+  String get settingsMangaLibraryTitle;
+
+  /// No description provided for @settingsMangaLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.'**
+  String get settingsMangaLibraryDescription;
+
+  /// No description provided for @settingsMangaLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library?'**
+  String get settingsMangaLibraryConfirmTitle;
+
+  /// No description provided for @settingsMangaLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.'**
+  String get settingsMangaLibraryConfirmBody;
+
+  /// No description provided for @settingsResetSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset settings'**
+  String get settingsResetSettingsSection;
+
+  /// No description provided for @settingsResetAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset appearance settings'**
+  String get settingsResetAppearance;
+
+  /// No description provided for @settingsResetPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset playback settings'**
+  String get settingsResetPlayback;
+
+  /// No description provided for @settingsResetLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset library settings'**
+  String get settingsResetLibrary;
+
+  /// No description provided for @settingsResetReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset reader settings'**
+  String get settingsResetReader;
+
+  /// No description provided for @settingsResetIntegrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset integration settings'**
+  String get settingsResetIntegrations;
+
+  /// No description provided for @settingsResetAllSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all settings'**
+  String get settingsResetAllSettings;
+
+  /// No description provided for @settingsCategoryResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores defaults for this category only. Other settings and library data are kept.'**
+  String get settingsCategoryResetDescription;
+
+  /// No description provided for @settingsCategoryResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Defaults for this settings category will be restored. Other categories and your library are kept.'**
+  String get settingsCategoryResetConfirmBody;
+
+  /// No description provided for @settingsResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get settingsResetButton;
+
+  /// No description provided for @settingsResetAllSettingsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsDescription;
+
+  /// No description provided for @settingsResetAllSettingsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsConfirmBody;
+
+  /// No description provided for @settingsFullResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetTitle;
+
+  /// No description provided for @settingsFullResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.'**
+  String get settingsFullResetDescription;
+
+  /// No description provided for @settingsFullResetConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all app data?'**
+  String get settingsFullResetConfirmTitle;
+
+  /// No description provided for @settingsFullResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.'**
+  String get settingsFullResetConfirmBody;
+
+  /// No description provided for @settingsFullResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetButton;
 }
 
 class _AppLocalizationsDelegate

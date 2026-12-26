@@ -1366,4 +1366,106 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsClearCacheTitle => 'Clear cached files';
+
+  @override
+  String get settingsClearCacheDescription =>
+      'Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.';
+
+  @override
+  String get settingsClearCacheConfirmTitle => 'Clear cached files?';
+
+  @override
+  String get settingsClearCacheConfirmBody =>
+      'Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.';
+
+  @override
+  String get settingsClearCacheButton => 'Clear cache';
+
+  @override
+  String get settingsAnimeLibraryTitle => 'Remove anime library';
+
+  @override
+  String get settingsAnimeLibraryDescription =>
+      'Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.';
+
+  @override
+  String get settingsAnimeLibraryConfirmTitle => 'Remove anime library?';
+
+  @override
+  String get settingsAnimeLibraryConfirmBody =>
+      'This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.';
+
+  @override
+  String get settingsMangaLibraryTitle => 'Remove manga library';
+
+  @override
+  String get settingsMangaLibraryDescription =>
+      'Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.';
+
+  @override
+  String get settingsMangaLibraryConfirmTitle => 'Remove manga library?';
+
+  @override
+  String get settingsMangaLibraryConfirmBody =>
+      'This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.';
+
+  @override
+  String get settingsResetSettingsSection => 'Reset settings';
+
+  @override
+  String get settingsResetAppearance => 'Reset appearance settings';
+
+  @override
+  String get settingsResetPlayback => 'Reset playback settings';
+
+  @override
+  String get settingsResetLibrary => 'Reset library settings';
+
+  @override
+  String get settingsResetReader => 'Reset reader settings';
+
+  @override
+  String get settingsResetIntegrations => 'Reset integration settings';
+
+  @override
+  String get settingsResetAllSettings => 'Reset all settings';
+
+  @override
+  String get settingsCategoryResetDescription =>
+      'Restores defaults for this category only. Other settings and library data are kept.';
+
+  @override
+  String get settingsCategoryResetConfirmBody =>
+      'Defaults for this settings category will be restored. Other categories and your library are kept.';
+
+  @override
+  String get settingsResetButton => 'Reset';
+
+  @override
+  String get settingsResetAllSettingsDescription =>
+      'Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.';
+
+  @override
+  String get settingsResetAllSettingsConfirmBody =>
+      'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.';
+
+  @override
+  String get settingsFullResetTitle => 'Reset app data';
+
+  @override
+  String get settingsFullResetDescription =>
+      'Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.';
+
+  @override
+  String get settingsFullResetConfirmTitle => 'Reset all app data?';
+
+  @override
+  String get settingsFullResetConfirmBody =>
+      'This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.';
+
+  @override
+  String get settingsFullResetButton => 'Reset app data';
 }

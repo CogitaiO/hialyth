@@ -133,6 +133,19 @@ class MangaDocuments {
   Future<void> trimCache() async {
     await DocumentAccess.trimCache();
   }
+
+  /// Deletes all materialized archive/page cache files in the app cache.
+  Future<void> clearCache() async {
+    try {
+      await DocumentAccess.clearCache();
+    } on MissingPluginException {
+      // Desktop/no SAF host: there is no materialized archive cache.
+    } on PlatformException catch (error) {
+      throw MangaDocumentsException(
+        error.message ?? 'Could not clear the archive cache',
+      );
+    }
+  }
 }
 
 /// [MangaSourceAccess] for Android SAF tree/document URIs. Local paths are
