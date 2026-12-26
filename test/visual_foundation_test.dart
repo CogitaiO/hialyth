@@ -116,6 +116,59 @@ void main() {
     }
   });
 
+  testWidgets('description toggle follows line count, width and text scale', (
+    tester,
+  ) async {
+    Future<void> show(String text, Size size, {double scale = 1}) async {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                disableAnimations: true,
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: SingleChildScrollView(
+                child: ExpandableDescription(
+                  text: text,
+                  collapsedLines: 2,
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const portrait = Size(320, 640);
+    const landscape = Size(640, 320);
+    for (final text in ['', 'Short', 'One\nTwo']) {
+      await show(text, portrait);
+      expect(find.byType(TextButton), findsNothing);
+    }
+    const wrapped = '1234567890 1234567890 1234567890';
+    await show(wrapped, portrait);
+    expect(find.text('Read more'), findsOneWidget);
+    await show(wrapped, landscape);
+    expect(find.byType(TextButton), findsNothing);
+    await show(wrapped, landscape, scale: 2);
+    expect(find.text('Read more'), findsOneWidget);
+    await tester.tap(find.text('Read more'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show less'), findsOneWidget);
+    await show('One\nДва\n三', portrait);
+    expect(find.text('Read more'), findsOneWidget);
+    expect(find.text('Show less'), findsNothing);
+  });
+
   testWidgets('ExpandableDescription toggles with a 48 dp control', (
     tester,
   ) async {

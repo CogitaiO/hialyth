@@ -245,11 +245,13 @@ class DesignSystemGallery extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      ExpandableDescription(
+                      const ExpandableDescription(text: 'Short synopsis.'),
+                      const SizedBox(height: AppSpacing.xs),
+                      const ExpandableDescription(
                         text:
-                            'Long descriptions stay collapsible with a shared '
-                            'Read more control and readable line height.',
-                        accentColor: scheme.primary,
+                            'At the last stop, the map ends.\n'
+                            'На платформе горит один фонарь.\n'
+                            '次の電車は明日の朝です。',
                         collapsedLines: 2,
                       ),
                     ],

@@ -15,7 +15,7 @@ class ExpandableDescription extends StatefulWidget {
     this.accentColor,
     this.collapsedLines = 4,
     this.style,
-  });
+  }) : assert(collapsedLines > 0);
 
   final String text;
   final Color? accentColor;
@@ -42,7 +42,35 @@ class _ExpandableDescriptionState extends State<ExpandableDescription> {
         widget.style ??
         Theme.of(context).textTheme.bodyLarge
             ?.copyWith(color: tokens.textSecondary, height: 1.55);
-    final canToggle = widget.text.trim().isNotEmpty;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var style = DefaultTextStyle.of(context).style.merge(textStyle);
+        if (MediaQuery.boldTextOf(context)) {
+          style = style.copyWith(fontWeight: FontWeight.bold);
+        }
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: widget.collapsedLines,
+          ellipsis: '…',
+        );
+        final bool canToggle;
+        try {
+          painter.layout(maxWidth: constraints.maxWidth);
+          canToggle =
+              painter.didExceedMaxLines && widget.text.trim().isNotEmpty;
+        } finally {
+          painter.dispose();
+        }
+        return _content(context, textStyle, canToggle);
+      },
+    );
+  }
+
+  Widget _content(BuildContext context, TextStyle? textStyle, bool canToggle) {
+    final tokens = context.appTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -56,7 +84,7 @@ class _ExpandableDescriptionState extends State<ExpandableDescription> {
           TextButton(
             style: TextButton.styleFrom(
               padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 48),
+              minimumSize: const Size.square(AppSpacing.s48),
               foregroundColor: tokens.accentInkFor(
                 widget.accentColor ?? tokens.accent,
               ),

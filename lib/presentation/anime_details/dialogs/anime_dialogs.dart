@@ -42,9 +42,6 @@ class AnimeDialogs {
           final accentInk = tokens.accentInk;
           return AlertDialog(
             backgroundColor: tokens.containerHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.xl),
-            ),
             title: Row(
               children: [
                 Icon(AppIcons.stats, color: accentInk),

@@ -135,9 +135,6 @@ class _CollectionDialogState extends State<CollectionDialog> {
       child: AlertDialog(
         scrollable: true,
         backgroundColor: tokens.containerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-        ),
         title: Text(context.l10n.detailsCollection),
         content: SizedBox(
           width: 300,
