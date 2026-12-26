@@ -183,6 +183,7 @@ Future<ProviderContainer> _mountDetails(
     ),
   );
   await tester.pumpAndSettle();
+  await _pumpUntil(tester, () => _displayedCoverPath(tester) != null);
   return container;
 }
 
