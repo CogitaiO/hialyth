@@ -281,6 +281,32 @@ void main() {
 
       expect(store.saved, isEmpty);
     });
+
+    test('saves every 15s even when duration is unknown and saves backward seeks', () async {
+      tracker.restore(null, '/anime/1.mkv');
+
+      await tracker.onPosition(
+        animeId: 1,
+        videoPath: '/anime/1.mkv',
+        position: const Duration(seconds: 20),
+        duration: Duration.zero,
+      );
+      expect(store.saved, [(1, '/anime/1.mkv', 20)]);
+      expect(store.watched, isEmpty);
+
+      // Backward seek by >= 15 seconds also triggers persistence.
+      await tracker.onPosition(
+        animeId: 1,
+        videoPath: '/anime/1.mkv',
+        position: const Duration(seconds: 5),
+        duration: Duration.zero,
+      );
+      expect(store.saved, [
+        (1, '/anime/1.mkv', 20),
+        (1, '/anime/1.mkv', 5),
+      ]);
+      expect(store.watched, isEmpty);
+    });
   });
 }
 

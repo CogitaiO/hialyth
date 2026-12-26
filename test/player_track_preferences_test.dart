@@ -104,4 +104,49 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     },
   );
+
+  test(
+    'restores explicit auto audio choice across restart without bleeding across episodes',
+    () async {
+      SharedPreferences.setMockInitialValues({'pref_discord': false});
+      final prefs = await SharedPreferences.getInstance();
+      final dir = await Directory.systemTemp.createTemp('hialyth-track-auto-');
+      addTearDown(() => dir.delete(recursive: true));
+      final first = (await File('${dir.path}/01.mkv').create()).path;
+      final repo = fakes.Repository()
+        ..records[1] = (Anime()
+          ..id = 1
+          ..title = 'First'
+          ..episodePaths = [first]);
+      final backend = _Backend();
+      const dub = AudioTrack('2', 'Studio', 'rus');
+      backend.available = Tracks(audio: [AudioTrack.auto(), dub]);
+
+      var notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: backend,
+        discordService: fakes.Presence(),
+      );
+      await notifier.loadVideo(1, first);
+      notifier.setAudioTrack(AudioTrack.auto());
+      await Future<void>.delayed(Duration.zero);
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      final restarted = _Backend();
+      restarted.available = Tracks(audio: [dub, AudioTrack.auto()]);
+      notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: restarted,
+        discordService: fakes.Presence(),
+      );
+      await notifier.loadVideo(1, first);
+      await Future<void>.delayed(Duration.zero);
+      expect(restarted.audio.single.id, 'auto');
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
 }

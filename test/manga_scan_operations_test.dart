@@ -18,6 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
 
+const bool _expectA15Fixes = bool.fromEnvironment('EXPECT_A15_FIXES');
+
 class _ScanGate {
   final started = Completer<void>();
   final release = Completer<void>();
@@ -37,6 +39,8 @@ class _GatedMangaSource implements MangaSourceAccess {
   @override
   bool isLocalLocation(String location) => false;
 
+  bool failNextTree = false;
+
   @override
   Future<MangaDocumentTree?> scanTree(String root) async {
     scanRoots.add(root);
@@ -45,6 +49,10 @@ class _GatedMangaSource implements MangaSourceAccess {
       final gate = _gates[index];
       if (!gate.started.isCompleted) gate.started.complete();
       await gate.release.future;
+    }
+    if (failNextTree) {
+      failNextTree = false;
+      throw const MangaScanException('Folder access revoked');
     }
     return const MangaDocumentTree(name: 'Library', entries: []);
   }
@@ -63,7 +71,17 @@ class _RecordingMangaRepository extends MemoryMangaRepository {
   int resolveCalls = 0;
   int resolveFailuresRemaining = 0;
   int removeRootCalls = 0;
+  bool failNextDeleteManga = false;
   final List<String> removedRoots = [];
+
+  @override
+  Future<void> deleteManga(int id) async {
+    if (failNextDeleteManga) {
+      failNextDeleteManga = false;
+      throw StateError('deleteManga failed');
+    }
+    return super.deleteManga(id);
+  }
 
   @override
   Future<List<Manga>> reconcileScan(
@@ -527,5 +545,83 @@ void main() {
       expect(repository.reconcileCalls, 0);
       expect(repository.resolveCalls, 0);
     },
+  );
+
+  test('failed rescan preserves previously saved manga and progress', () async {
+    const root = 'content://hialyth/manga-unavailable';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final harness = await _ScanHarness.create(folders: [root]);
+    addTearDown(harness.dispose);
+    final seeded = (await harness.repository.reconcileScan(root, [
+      Manga()
+        ..sourceKey = '$normalized::Series'
+        ..title = 'Series'
+        ..rootPath = normalized
+        ..relativePath = 'Series'
+        ..folderPath = '$normalized/Series'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 1',
+            source: '$normalized/Series/ch1',
+            stableKey: 'ch-1',
+            pages: [
+              MangaPage.image(source: 'p1.jpg'),
+              MangaPage.image(source: 'p2.jpg'),
+            ],
+          ),
+        ],
+    ])).single;
+    await harness.repository.saveProgressByKey(seeded.id, 'ch-1', 1);
+
+    final controller = harness.controller();
+    harness.source.failNextTree = true;
+    await controller.rescanRoot(root);
+
+    expect(controller.state.error, contains('Folder access revoked'));
+    final stored = await harness.repository.getMangaById(seeded.id);
+    expect(stored, isNotNull);
+    expect(stored!.currentChapterKey, 'ch-1');
+    expect(stored.currentPage, 1);
+  });
+
+  test(
+    'removeMangaFromLibrary does not leave orphaned ignoredEntries when deleteManga fails',
+    () async {
+      const root = 'content://hialyth/manga-remove-fail';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final harness = await _ScanHarness.create(folders: [root]);
+      addTearDown(harness.dispose);
+      final seeded = (await harness.repository.reconcileScan(root, [
+        Manga()
+          ..sourceKey = '$normalized::Series'
+          ..title = 'Series'
+          ..rootPath = normalized
+          ..relativePath = 'Series'
+          ..folderPath = '$normalized/Series'
+          ..chapters = [
+            MangaChapter.from(
+              title: 'Chapter 1',
+              source: '$normalized/Series/ch1',
+              stableKey: 'ch-1',
+              pages: [MangaPage.image(source: 'p1.jpg')],
+            ),
+          ],
+      ])).single;
+
+      final controller = harness.controller();
+      await harness.preferences.writeProgress(
+        seeded.id,
+        const MangaProgress(chapterKey: 'ch-1', chapter: 0, page: 0),
+      );
+      harness.repository.failNextDeleteManga = true;
+      await controller.removeMangaFromLibrary(seeded);
+
+      expect(controller.state.error, contains('deleteManga failed'));
+      expect(harness.preferences.readIgnoredEntries(), isEmpty);
+      expect(harness.preferences.readProgress(seeded.id), isNotNull);
+    },
+    skip: _expectA15Fixes
+        ? false
+        : 'Pending A1.5 fix (AUD-006): removeMangaFromLibrary writes ignoredEntries and removes progress before deleteManga without rollback',
   );
 }

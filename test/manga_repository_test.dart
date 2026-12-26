@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
+import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/domain/manga.dart';
@@ -1256,6 +1257,96 @@ void main() {
     expect(resolved, isEmpty);
     expect(await repository.getMangaById(seeded.id), isNull);
     expect(await repository.getAllMangas(), isEmpty);
+  });
+
+  test('persists manga progress, chapters and metadata across actual Isar close and disk reopen', () async {
+    final root = databaseDirectory.path;
+    final seeded = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Series',
+        title: 'Persisted Manga',
+        chapters: [
+          ['p1.jpg', 'p2.jpg'],
+          ['p3.jpg', 'p4.jpg', 'p5.jpg'],
+        ],
+      )
+        ..chapters[1].mergedSourceKeys = ['chapter-2', 'chapter-2-alt']
+        ..mergedSourceKeys = ['$root::Series', '$root::SeriesAlt'],
+    ])).single;
+    await repository.saveProgressByKey(seeded.id, 'chapter-2', 2);
+    await repository.setManualCover(
+      seeded.id,
+      '$root/manual_cover.png',
+      focus: MangaCoverFocus.right,
+    );
+    await repository.updateMetadata(
+      seeded.id,
+      description: 'Clean synopsis',
+      genres: const ['Drama', 'Mystery'],
+      alternativeTitles: const ['Alt Title'],
+      author: 'Author Name',
+      status: 'ongoing',
+      year: 2024,
+      metadataSource: 'shikimori',
+      externalId: '42',
+      metadataCoverUrl: 'https://example.test/m.jpg',
+      metadataCoverCachePath: '$root/meta.jpg',
+      metadataUpdatedAt: DateTime(2026, 12, 26),
+    );
+    await repository.completeManga(seeded.id);
+
+    // Close without deleting disk files and reopen in a fresh Isar instance.
+    await isar.close();
+    isar = await Isar.open(
+      [MangaSchema],
+      name: 'manga',
+      directory: databaseDirectory.path,
+      inspector: false,
+    );
+    repository = MangaRepository(isar);
+
+    final reopened = await repository.getMangaById(seeded.id);
+    expect(reopened, isNotNull);
+    expect(reopened!.title, 'Persisted Manga');
+    expect(reopened.currentChapterKey, 'chapter-2');
+    expect(reopened.currentChapter, 1);
+    expect(reopened.currentPage, 2);
+    expect(reopened.completed, isTrue);
+    expect(reopened.completedAt, isNotNull);
+    expect(reopened.coverCachePath, '$root/manual_cover.png');
+    expect(reopened.coverSourceKey, 'manual:right');
+    expect(reopened.description, 'Clean synopsis');
+    expect(reopened.genres, ['Drama', 'Mystery']);
+    expect(reopened.mergedSourceKeys, ['$root::Series', '$root::SeriesAlt']);
+    expect(reopened.chapters[1].mergedSourceKeys, ['chapter-2', 'chapter-2-alt']);
+    expect(
+      await repository.getProgress(seeded.id),
+      const MangaProgress(
+        chapterKey: 'chapter-2',
+        chapter: 1,
+        page: 2,
+        completed: true,
+      ),
+    );
+
+    // Rescanning after reopen preserves progress, manual cover and explicit metadata.
+    final rescanned = (await repository.reconcileScan(root, [
+      _manga(
+        root: root,
+        relativePath: 'Series',
+        title: 'Persisted Manga',
+        chapters: [
+          ['p1.jpg', 'p2.jpg'],
+          ['p3.jpg', 'p4.jpg', 'p5.jpg'],
+        ],
+      ),
+    ])).single;
+    expect(rescanned.currentChapterKey, 'chapter-2');
+    expect(rescanned.currentPage, 2);
+    expect(rescanned.completed, isTrue);
+    expect(rescanned.coverCachePath, '$root/manual_cover.png');
+    expect(rescanned.description, 'Clean synopsis');
   });
 }
 
