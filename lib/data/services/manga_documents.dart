@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 import 'document_access.dart';
@@ -139,6 +141,7 @@ class MangaDocuments {
     try {
       await DocumentAccess.clearCache();
     } on MissingPluginException {
+      if (Platform.isAndroid) rethrow;
       // Desktop/no SAF host: there is no materialized archive cache.
     } on PlatformException catch (error) {
       throw MangaDocumentsException(
