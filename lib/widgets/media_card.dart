@@ -29,7 +29,7 @@ double animeCardTextBlockHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
   final titleStyle = theme.textTheme.titleMedium!.copyWith(
     color: tokens.textPrimary,
-    height: 1.25,
+    height: 1.2,
   );
   final titleHeight =
       scaler.scale(titleStyle.fontSize!) * titleStyle.height! * 2;
@@ -37,7 +37,9 @@ double animeCardTextBlockHeight(BuildContext context) {
   final infoLineHeight =
       scaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
   final infoHeight = infoLineHeight > 14 ? infoLineHeight : 14.0;
-  return AppSpacing.sm * 2 + titleHeight + AppSpacing.xxs + infoHeight;
+  return (AppSpacing.s10 * 2 + titleHeight + AppSpacing.xxs + infoHeight)
+          .ceilToDouble() +
+      2;
 }
 
 class AnimeCard extends ConsumerStatefulWidget {
@@ -163,11 +165,9 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
     );
     final titleStyle = theme.textTheme.titleMedium!.copyWith(
       color: tokens.textPrimary,
-      height: 1.25,
+      height: 1.2,
     );
     final textScaler = MediaQuery.textScalerOf(context);
-    final titleHeight =
-        textScaler.scale(titleStyle.fontSize!) * titleStyle.height! * 2;
     final infoStyle = theme.textTheme.bodySmall!;
     final infoLineHeight =
         textScaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
@@ -220,7 +220,7 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: active ? tokens.container : tokens.cardSurface,
-                borderRadius: BorderRadius.circular(AppRadii.lg),
+                borderRadius: BorderRadius.circular(AppRadii.xl),
                 border: _isFocused ? Border.all(color: scheme.primary) : null,
               ),
               child: Column(
@@ -359,18 +359,18 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.s10,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            height: titleHeight,
-                            child: Text(
-                              widget.anime.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: titleStyle,
-                            ),
+                          Text(
+                            widget.anime.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
                           ),
                           const SizedBox(height: AppSpacing.xxs),
                           SizedBox(

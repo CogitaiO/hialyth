@@ -4,6 +4,7 @@ import '../../domain/anime.dart';
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
@@ -29,14 +30,16 @@ class ContinueWatchingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final cardHeight = (64.0 + 84.0 * textScale).clamp(148.0, 260.0);
+    final cardHeight = (68.0 + 84.0 * textScale).clamp(152.0, 268.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final phone = width < 600;
         final inset = phone ? 16.0 : 24.0;
         final cardWidth = phone
-            ? (width * .80).clamp(240.0, 340.0)
+            ? (anime.length == 1
+                  ? width - inset * 2
+                  : (width * .80).clamp(240.0, 340.0))
             : ((width - 72) / 3).clamp(280.0, 360.0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,7 +114,7 @@ class ContinueWatchingCard extends StatelessWidget {
     return Material(
       color: colors.cardSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
+        borderRadius: BorderRadius.circular(AppRadii.xl),
       ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
@@ -137,7 +140,8 @@ class ContinueWatchingCard extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
+                    horizontal: AppSpacing.s14,
+                    vertical: AppSpacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,12 +175,12 @@ class ContinueWatchingCard extends StatelessWidget {
                           backgroundColor: colors.borderSubtle,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: AppSpacing.s10),
                       SizedBox(
                         height:
                             MediaQuery.textScalerOf(context).scale(1.0) > 1.2
                             ? null
-                            : 34,
+                            : 36,
                         child: Tooltip(
                           message: context.l10n.detailsContinue(episodeNumber),
                           child: FilledButton.icon(
@@ -200,13 +204,14 @@ class ContinueWatchingCard extends StatelessWidget {
                             ),
                             style: FilledButton.styleFrom(
                               minimumSize: Size.zero,
-                              backgroundColor: AppSurfaces.controlSurface(
-                                accent,
-                                colors.cardSurface,
-                              ),
-                              foregroundColor: ink,
+                              backgroundColor: ink,
+                              foregroundColor: AppPalette.onAccent(ink),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: AppSpacing.s14,
+                              ),
+                              shape: const StadiumBorder(),
+                              textStyle: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
                               visualDensity: VisualDensity.compact,
                             ),

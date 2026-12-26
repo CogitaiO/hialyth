@@ -39,6 +39,7 @@ Future<void> _mountShell(
   WidgetTester tester, {
   Size size = const Size(390, 800),
   double textScale = 1,
+  List<Anime>? animes,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -52,7 +53,9 @@ Future<void> _mountShell(
     ProviderScope(
       overrides: [
         sharedPrefsProvider.overrideWithValue(prefs),
-        libraryProvider.overrideWith((ref) => Stream.value(_animes())),
+        libraryProvider.overrideWith(
+          (ref) => Stream.value(animes ?? _animes()),
+        ),
         scannerProvider.overrideWithValue(
           FileDiscoveryService(_UnusedAnimeRepository()),
         ),
@@ -155,4 +158,49 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'phone places Continue Watching full-width above compact filters and tight card metadata',
+    (tester) async {
+      final single = [
+        Anime()
+          ..id = 1
+          ..title = 'Chainsaw Man'
+          ..episodePaths = [for (var i = 1; i <= 12; i++) '/c/$i.mkv']
+          ..watchedEpisodes = ['/c/1.mkv']
+          ..lastWatchedAt = DateTime(2026, 1, 2),
+      ];
+      await _mountShell(tester, size: const Size(390, 800), animes: single);
+      expect(tester.takeException(), isNull);
+
+      final continueRect = tester.getRect(find.byType(ContinueWatchingSection));
+      final continueCardRect = tester.getRect(
+        find.byType(ContinueWatchingCard),
+      );
+      final filterRect = tester.getRect(
+        find.byKey(const ValueKey('library-filter-strip')),
+      );
+      final gridCard = find.byType(AnimeCard);
+      final gridCardRect = tester.getRect(gridCard);
+
+      expect(continueCardRect.left, closeTo(16, .5));
+      expect(continueCardRect.right, closeTo(390 - 16, .5));
+      expect(continueRect.bottom, lessThanOrEqualTo(filterRect.top));
+      expect(filterRect.bottom, lessThanOrEqualTo(gridCardRect.top));
+
+      final chipTapTarget = tester.getSize(
+        find.byKey(const ValueKey('library-filter-chip-0')),
+      );
+      expect(chipTapTarget.height, greaterThanOrEqualTo(48));
+
+      final titleRect = tester.getRect(
+        find.descendant(of: gridCard, matching: find.text('Chainsaw Man')),
+      );
+      final countRect = tester.getRect(
+        find.descendant(of: gridCard, matching: find.text('1 / 12')),
+      );
+      expect(countRect.top - titleRect.bottom, lessThanOrEqualTo(8));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
