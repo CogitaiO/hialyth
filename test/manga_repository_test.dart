@@ -148,9 +148,8 @@ void main() {
       ])).firstWhere((manga) => manga.title == 'Keep');
       final originalAdded = first.dateAdded;
       await repository.saveProgress(first.id, 1, 1);
-      final lastedBefore = (await repository.getMangaById(
-        first.id,
-      ))!.lastReadAt!;
+      final lastedBefore = (await repository.getMangaById(first.id))!
+          .lastReadAt!;
 
       final rescanned = (await repository.reconcileScan(root, [
         _manga(
@@ -233,6 +232,50 @@ void main() {
         .toList();
     expect(titles, ['Vol 2', 'Vol 10']);
   });
+
+  test(
+    'unchanged duplicate resolution skips writes and library emissions',
+    () async {
+      final root = databaseDirectory.path;
+      final seeded = await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Alpha',
+          title: 'Alpha',
+          chapters: [
+            ['a1.jpg', 'a2.jpg'],
+            ['b1.jpg'],
+          ],
+        ),
+        _manga(
+          root: root,
+          relativePath: 'Beta',
+          title: 'Beta',
+          chapters: [
+            ['x1.jpg'],
+          ],
+        ),
+      ]);
+      expect(seeded, hasLength(2));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final events = <List<Manga>>[];
+      final subscription = repository.watchLibrary().skip(1).listen(events.add);
+      addTearDown(subscription.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(events, isEmpty);
+
+      final resolved = await repository.resolveLibraryDuplicates(
+        const MangaScanOptions(),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(resolved.map((manga) => manga.title), ['Alpha', 'Beta']);
+      expect(events, isEmpty);
+      expect((await repository.getAllMangas()).map((manga) => manga.title), [
+        'Alpha',
+        'Beta',
+      ]);
+    },
+  );
 
   test(
     'adding a chapter before current keeps the saved stable chapter and page',
@@ -1263,14 +1306,14 @@ void main() {
     final root = databaseDirectory.path;
     final seeded = (await repository.reconcileScan(root, [
       _manga(
-        root: root,
-        relativePath: 'Series',
-        title: 'Persisted Manga',
-        chapters: [
-          ['p1.jpg', 'p2.jpg'],
-          ['p3.jpg', 'p4.jpg', 'p5.jpg'],
-        ],
-      )
+          root: root,
+          relativePath: 'Series',
+          title: 'Persisted Manga',
+          chapters: [
+            ['p1.jpg', 'p2.jpg'],
+            ['p3.jpg', 'p4.jpg', 'p5.jpg'],
+          ],
+        )
         ..chapters[1].mergedSourceKeys = ['chapter-2', 'chapter-2-alt']
         ..mergedSourceKeys = ['$root::Series', '$root::SeriesAlt'],
     ])).single;
@@ -1319,7 +1362,10 @@ void main() {
     expect(reopened.description, 'Clean synopsis');
     expect(reopened.genres, ['Drama', 'Mystery']);
     expect(reopened.mergedSourceKeys, ['$root::Series', '$root::SeriesAlt']);
-    expect(reopened.chapters[1].mergedSourceKeys, ['chapter-2', 'chapter-2-alt']);
+    expect(reopened.chapters[1].mergedSourceKeys, [
+      'chapter-2',
+      'chapter-2-alt',
+    ]);
     expect(
       await repository.getProgress(seeded.id),
       const MangaProgress(

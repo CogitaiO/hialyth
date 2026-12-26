@@ -28,6 +28,7 @@ class _MangaCoverState extends State<MangaCover> {
   MangaCoverState _state = const MangaCoverState.missing();
   MangaImageDimensions? _dimensions;
   String _resolvedSignature = '';
+  bool _probeInFlight = false;
 
   @override
   void initState() {
@@ -47,31 +48,52 @@ class _MangaCoverState extends State<MangaCover> {
       '${manga.coverSourceKey ?? ''}';
 
   void _resolve() {
-    _resolvedSignature = _signature(widget.manga);
+    final signature = _signature(widget.manga);
+    _resolvedSignature = signature;
     _dimensions = null;
-    var state = MangaCoverCache.resolveState(widget.manga);
+    _probeInFlight = false;
+    final state = MangaCoverCache.resolveState(widget.manga);
     if (state.isLoading && state.path != null) {
-      try {
-        _dimensions = MangaCoverCache.probeDimensionsSync(state.path!);
-        state = MangaCoverState.loading(
-          path: state.path!,
-          origin: state.origin,
-          focus: state.focus,
-          hasCachedFile: true,
-          dimensions: _dimensions,
-        );
-      } on FileSystemException {
-        state = MangaCoverState.error(
-          failure: MangaCoverFailure.unreadable,
-          path: state.path,
-          origin: state.origin,
-          focus: state.focus,
-          hasCachedFile: true,
-        );
-      }
+      _state = state;
+      _notify();
+      _probeInFlight = true;
+      _probeDimensions(state.path!, signature);
+      return;
     }
     _state = state;
     _notify();
+  }
+
+  Future<void> _probeDimensions(String path, String signature) async {
+    MangaImageDimensions? dimensions;
+    try {
+      dimensions = await MangaCoverCache.probeDimensionsAsync(path);
+    } on FileSystemException {
+      if (!mounted || signature != _resolvedSignature) return;
+      final current = _state;
+      if (current.path != path || !current.isLoading) return;
+      _setState(
+        MangaCoverState.error(
+          failure: MangaCoverFailure.unreadable,
+          path: path,
+          origin: current.origin,
+          focus: current.focus,
+          hasCachedFile: true,
+        ),
+      );
+      return;
+    }
+    if (!mounted || signature != _resolvedSignature) return;
+    final current = _state;
+    if (current.path != path || !current.isLoading) return;
+    setState(() {
+      _probeInFlight = false;
+      _dimensions = dimensions;
+      if (dimensions != null) {
+        _state = current.copyWith(dimensions: dimensions);
+      }
+    });
+    if (dimensions != null) _notify();
   }
 
   void _notify() {
@@ -85,6 +107,7 @@ class _MangaCoverState extends State<MangaCover> {
 
   void _setState(MangaCoverState next) {
     if (!mounted) return;
+    _probeInFlight = false;
     setState(() => _state = next);
     _notify();
   }
@@ -186,6 +209,9 @@ class _MangaCoverState extends State<MangaCover> {
     }
     if (state.isError) {
       return _semanticFrame(context, _errorPlaceholder(context));
+    }
+    if (_probeInFlight) {
+      return _semanticFrame(context, _loadingPlaceholder(context));
     }
     final path = state.path!;
     return _semanticFrame(

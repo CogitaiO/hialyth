@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
+import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
@@ -30,6 +31,38 @@ import 'package:talker_flutter/talker_flutter.dart' show TalkerScreen;
 import 'manga_test_support.dart';
 
 class _UnusedAnimeRepository extends Fake implements AnimeRepository {}
+
+class _TrackingMangaRepository extends MemoryMangaRepository {
+  int libraryListeners = 0;
+
+  @override
+  Stream<List<Manga>> watchLibrary() {
+    final source = super.watchLibrary();
+    return Stream<List<Manga>>.multi((listener) {
+      libraryListeners++;
+      var active = true;
+      late final StreamSubscription<List<Manga>> subscription;
+      subscription = source.listen(
+        listener.add,
+        onError: listener.addError,
+        onDone: () {
+          if (!active) return;
+          active = false;
+          libraryListeners--;
+          listener.close();
+        },
+      );
+      listener.onCancel = () {
+        if (!active) return Future<void>.value();
+        active = false;
+        libraryListeners--;
+        return subscription.cancel();
+      };
+      listener.onPause = subscription.pause;
+      listener.onResume = subscription.resume;
+    });
+  }
+}
 
 class _ControlledMangaScanner extends MangaScanner {
   _ControlledMangaScanner(Directory coverDir)
@@ -59,6 +92,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   double textScale = 1.0,
   bool disableAnimations = false,
   MangaScanner? mangaScanner,
+  MangaRepository? mangaRepository,
   Widget? root,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -85,7 +119,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
     ...prefValues,
   });
   final prefs = await SharedPreferences.getInstance();
-  final repo = MemoryMangaRepository();
+  final repo = mangaRepository ?? MemoryMangaRepository();
   final coverDir = Directory.systemTemp.createTempSync('hialyth_shell_cover_');
   addTearDown(() => coverDir.delete(recursive: true));
   final container = ProviderContainer(
@@ -313,6 +347,26 @@ void main() {
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+  });
+
+  testWidgets('hidden manga tab keeps the library stream paused', (
+    tester,
+  ) async {
+    final repository = _TrackingMangaRepository();
+    await _mountShell(tester, mangaRepository: repository);
+    expect(repository.libraryListeners, 0);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 1);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 0);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 1);
   });
 
   testWidgets(
