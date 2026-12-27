@@ -25,12 +25,21 @@
   "libraryNoResultsBody": "Change your query or reset filters.",
   "libraryDatabaseError": "Database error: {error}",
   "networkRecommendationTitle": "Network recommendation",
-  "networkRecommendationBody": "Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.",
+  "networkRecommendationBody": "Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.",
   "networkRecommendationGotIt": "Got it",
   "detailsContinue": "Continue from episode {episode}",
   "detailsTitleNotFound": "Title not found",
   "detailsEpisodeNumber": "Episode {episode}",
   "detailsEpisodesLabel": "Episodes",
+  "detailsGenres": "Genres",
+  "detailsMetadata": "Metadata",
+  "detailsProgressLabel": "Progress",
+  "detailsMetadataSource": "Source: {source}",
+  "@detailsMetadataSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
   "detailsError": "Error: {error}",
   "detailsCollection": "Collection",
   "detailsAddToCollection": "Add to collection",
@@ -47,6 +56,13 @@
   "detailsChooseImage": "Select from computer",
   "detailsSyncingMetadata": "Looking up data for \"{title}\"...",
   "detailsMetadataUpdated": "Data updated successfully!",
+  "detailsMetadataNoData": "Unable to find data on {source}",
+  "@detailsMetadataNoData": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "detailsSearchMetadata": "Search metadata",
   "detailsShikimoriNoData": "Unable to find data on Shikimori",
   "detailsHours": "~{hours} hours",
   "detailsMoreOptions": "More options",
@@ -155,6 +171,11 @@
   "settingsAdvanced": "Advanced",
   "settingsTheme": "Theme",
   "settingsThemeColors": "Theme & Colors",
+  "settingsThemePreset": "Theme preset",
+  "settingsThemePresetClassic": "Classic dark",
+  "settingsThemePresetNamidaDark": "Namida dark",
+  "settingsThemePresetLinenDark": "Linen dark",
+  "settingsThemePresetLinenLight": "Linen light",
   "settingsReduceTransparencyDescription": "Use opaque player controls for clarity and lower rendering cost.",
   "settingsAppAccentColor": "App Accent Color",
   "settingsThemeSystem": "System",
@@ -247,6 +268,22 @@
   "libraryTitleCount": "{count, plural, =1{1 title} other{{count} titles}}",
   "libraryClearSearch": "Clear search",
   "libraryResetFilters": "Reset filters",
+  "libraryFilterGenres": "Filter by genre",
+  "libraryFilterGenresActive": "{count, plural, =1{1 genre filter active} other{{count} genre filters active}}",
+  "@libraryFilterGenresActive": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "genreFilterTitle": "Filter by genre",
+  "genreFilterNoGenres": "No genres",
+  "genreFilterClear": "Clear",
+  "genreFilterMixedSources": "Genres in this library come from more than one source ({sources}). Labels are shown exactly as saved and may differ.",
+  "@genreFilterMixedSources": {
+    "placeholders": {
+      "sources": { "type": "String" }
+    }
+  },
   "libraryNavigation": "Library navigation",
   "libraryBrowse": "Your local anime collection",
   "libraryScanError": "Unable to scan the folder. Check access and try again.",
@@ -339,6 +376,13 @@
     }
   },
   "mangaNotStarted": "Not started",
+  "mangaDetailsPosition": "Ch. {chapter} · p. {page}",
+  "@mangaDetailsPosition": {
+    "placeholders": {
+      "chapter": { "type": "int" },
+      "page": { "type": "int" }
+    }
+  },
   "mangaChooseChapter": "Choose chapter",
   "mangaChapterSheetTitle": "Chapters",
   "mangaChapterNumber": "Chapter {number}",
@@ -467,10 +511,114 @@
   "mangaDetailsDescription": "Description",
   "mangaDetailsAlternativeTitles": "Alternative titles",
   "mangaDetailsAuthor": "Author",
-  "mangaDetailsGenres": "Genres",
   "mangaDetailsStatus": "Status",
   "mangaDetailsYear": "Year",
-  "mangaDetailsMetadata": "Metadata",
+  "metadataSearchTitle": "Search {source}",
+  "@metadataSearchTitle": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSourceLabel": "Source",
+  "metadataAnimeSearchHint": "Anime title",
+  "mangaMetadataSearchHint": "Manga title",
+  "metadataSourceOverrideHint": "Not your default source. Genres and matches may differ.",
+  "metadataNoResults": "Nothing found on {source}",
+  "@metadataNoResults": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSearchAction": "Search",
+  "metadataUpdated": "Metadata updated",
+  "metadataFailed": "Unable to fetch metadata",
+  "metadataSearchOptionHint": "Pick a match from {source} results",
+  "@metadataSearchOptionHint": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataDetailsNone": "No metadata yet. Lookup uses {source} and works offline once cached.",
+  "@metadataDetailsNone": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "settingsMetadataSources": "Metadata sources",
+  "settingsAnimeMetadataSource": "Anime source",
+  "settingsMangaMetadataSource": "Manga source",
+  "settingsMetadataSourcesNote": "Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.",
+  "metadataSourceSwitchTitle": "Switch {kind} metadata source?",
+  "@metadataSourceSwitchTitle": {
+    "placeholders": {
+      "kind": { "type": "String" }
+    }
+  },
+  "metadataSourceSwitchBody": "{count, plural, =1{1 title keeps its current metadata source.} other{{count} titles keep their current metadata sources.}} New lookups use {source}. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).",
+  "@metadataSourceSwitchBody": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSourceSwitchConfirm": "Switch",
+  "bulkRefreshAnimeTitle": "Refresh anime metadata",
+  "bulkRefreshMangaTitle": "Refresh manga metadata",
+  "bulkRefreshSubtitle": "Refresh titles with the active source",
+  "bulkRefreshUsesSource": "Uses {source}. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.",
+  "@bulkRefreshUsesSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "bulkRefreshModeMissingMetadata": "Missing metadata only",
+  "bulkRefreshModeMissingMetadataDescription": "Titles without saved metadata",
+  "bulkRefreshModeMissingGenres": "Missing genres only",
+  "bulkRefreshModeMissingGenresDescription": "Titles that have metadata but no genres",
+  "bulkRefreshModeAll": "All titles from the active source",
+  "bulkRefreshModeAllDescription": "Re-fetch every title using {source}",
+  "@bulkRefreshModeAllDescription": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "bulkRefreshStart": "Start",
+  "bulkRefreshCancel": "Cancel refresh",
+  "bulkRefreshRunning": "Refreshing {processed} of {total}",
+  "@bulkRefreshRunning": {
+    "placeholders": {
+      "processed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "bulkRefreshCompleteTitle": "Metadata refresh complete",
+  "bulkRefreshCancelledTitle": "Metadata refresh cancelled",
+  "bulkRefreshReportUpdated": "Updated: {count}",
+  "bulkRefreshReportSkipped": "Skipped: {count}",
+  "bulkRefreshReportAmbiguous": "Left unchanged (ambiguous): {count}",
+  "bulkRefreshReportFailed": "Failed: {count}",
+  "@bulkRefreshReportUpdated": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportSkipped": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportAmbiguous": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportFailed": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bulkRefreshError": "Unable to start metadata refresh",
+
   "mangaDetailsMetadataSource": "Source: {source} · Updated {date}",
   "@mangaDetailsMetadataSource": {
     "placeholders": {

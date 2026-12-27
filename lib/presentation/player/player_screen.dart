@@ -17,6 +17,7 @@ import 'dart:io';
 
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_motion.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import 'widgets/player_status_overlay.dart';
 import 'widgets/player_subtitle_layer.dart';
 import 'widgets/next_episode_overlay.dart';
@@ -96,6 +97,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return DarkPlayerThemeScope(builder: (context) => _buildPlayer(context));
+  }
+
+  Widget _buildPlayer(BuildContext context) {
     final notifier = ref.read(playerProvider.notifier);
     final playerState = ref.watch(
       playerProvider.select(

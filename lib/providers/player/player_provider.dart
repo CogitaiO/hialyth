@@ -30,8 +30,9 @@ import '../settings_provider.dart';
 import '../standalone_notifier.dart';
 import '../../data/services/discord_service.dart';
 
-final playbackBackendProvider = Provider<PlaybackBackend>(
-  (ref) => PlaybackEngine(),
+final playbackBackendFactoryProvider = Provider<PlaybackBackend Function()>(
+  (ref) =>
+      () => PlaybackEngine(),
 );
 
 final desktopWindowControllerProvider = Provider<DesktopWindowController>(
@@ -239,7 +240,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         _configure(
           repository,
           prefs,
-          engine: ref.read(playbackBackendProvider),
+          engine: ref.read(playbackBackendFactoryProvider)(),
           desktopWindow: ref.read(desktopWindowControllerProvider),
           aniSkipService: ref.read(aniSkipServiceProvider),
           discordService: ref.read(discordServiceProvider),
@@ -737,12 +738,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
     if (episode == null) return;
     try {
-      final skips = await _aniSkipService.getSkipTimes(
-        anime.shikimoriId!,
-        episode,
-      );
+      final malId = anime.shikimoriId!;
+      final skips = await _aniSkipService.getSkipTimes(malId, episode);
       if (!_current(generation) || skips.isEmpty) return;
-      await _repository.cacheSkipData(
+      final accepted = await _repository.cacheSkipData(
         anime.id,
         EpisodeSkipData()
           ..episodePath = path
@@ -754,8 +753,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
                   ..endTime = s.endTime,
               )
               .toList(),
+        expectedMalId: malId,
       );
-      if (!_current(generation)) return;
+      if (!accepted || !_current(generation)) return;
       state = state.copyWith(
         playback: state.playback.copyWith(skipIntervals: skips),
       );

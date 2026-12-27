@@ -16,6 +16,7 @@ import 'domain/anime.dart';
 import 'domain/manga.dart';
 import 'data/repositories/anime_repository.dart';
 import 'data/repositories/manga_repository.dart';
+import 'data/services/preferences_store.dart';
 import 'providers/repositories_provider.dart';
 import 'providers/manga_provider.dart';
 import 'presentation/library/media_library_shell.dart';
@@ -69,6 +70,7 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       _showcasePreferencesPrefixSet = true;
     }
     final prefs = await SharedPreferences.getInstance();
+    await PreferencesStore(prefs).ensureMetadataSourceDefaults();
     final databaseDirectory = showcaseMode
         ? Directory(
             ShowcaseStorage.databasePath(

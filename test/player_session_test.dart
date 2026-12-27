@@ -23,8 +23,14 @@ class _SkipRepository extends fakes.Repository {
   final cached = <String, List<SkipIntervalDb>>{};
 
   @override
-  Future<void> cacheSkipData(int id, EpisodeSkipData data) async {
+  Future<bool> cacheSkipData(
+    int id,
+    EpisodeSkipData data, {
+    required int expectedMalId,
+  }) async {
+    if (records[id]?.shikimoriId != expectedMalId) return false;
     cached[data.episodePath ?? ''] = data.intervals;
+    return true;
   }
 }
 

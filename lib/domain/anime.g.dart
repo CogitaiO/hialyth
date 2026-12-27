@@ -52,57 +52,72 @@ const AnimeSchema = CollectionSchema(
       name: r'folderPath',
       type: IsarType.string,
     ),
-    r'isHidden': PropertySchema(id: 7, name: r'isHidden', type: IsarType.bool),
+    r'genres': PropertySchema(
+      id: 7,
+      name: r'genres',
+      type: IsarType.stringList,
+    ),
+    r'isHidden': PropertySchema(id: 8, name: r'isHidden', type: IsarType.bool),
     r'lastWatchedAt': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'lastWatchedAt',
       type: IsarType.dateTime,
     ),
+    r'metadataExternalId': PropertySchema(
+      id: 10,
+      name: r'metadataExternalId',
+      type: IsarType.string,
+    ),
+    r'metadataSource': PropertySchema(
+      id: 11,
+      name: r'metadataSource',
+      type: IsarType.string,
+    ),
     r'notes': PropertySchema(
-      id: 9,
+      id: 12,
       name: r'notes',
       type: IsarType.objectList,
 
       target: r'EpisodeNote',
     ),
     r'playbackPositions': PropertySchema(
-      id: 10,
+      id: 13,
       name: r'playbackPositions',
       type: IsarType.objectList,
 
       target: r'PlaybackEntry',
     ),
     r'scanTitle': PropertySchema(
-      id: 11,
+      id: 14,
       name: r'scanTitle',
       type: IsarType.string,
     ),
     r'shikimoriId': PropertySchema(
-      id: 12,
+      id: 15,
       name: r'shikimoriId',
       type: IsarType.long,
     ),
     r'skipData': PropertySchema(
-      id: 13,
+      id: 16,
       name: r'skipData',
       type: IsarType.objectList,
 
       target: r'EpisodeSkipData',
     ),
     r'sourceFolders': PropertySchema(
-      id: 14,
+      id: 17,
       name: r'sourceFolders',
       type: IsarType.stringList,
     ),
     r'status': PropertySchema(
-      id: 15,
+      id: 18,
       name: r'status',
       type: IsarType.byte,
       enumMap: _AnimestatusEnumValueMap,
     ),
-    r'title': PropertySchema(id: 16, name: r'title', type: IsarType.string),
+    r'title': PropertySchema(id: 19, name: r'title', type: IsarType.string),
     r'watchedEpisodes': PropertySchema(
-      id: 17,
+      id: 20,
       name: r'watchedEpisodes',
       type: IsarType.stringList,
     ),
@@ -180,6 +195,25 @@ int _animeEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  bytesCount += 3 + object.genres.length * 3;
+  {
+    for (var i = 0; i < object.genres.length; i++) {
+      final value = object.genres[i];
+      bytesCount += value.length * 3;
+    }
+  }
+  {
+    final value = object.metadataExternalId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
+  {
+    final value = object.metadataSource;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.notes.length * 3;
   {
     final offsets = allOffsets[EpisodeNote]!;
@@ -249,32 +283,35 @@ void _animeSerialize(
   writer.writeString(offsets[4], object.descripion);
   writer.writeStringList(offsets[5], object.episodePaths);
   writer.writeString(offsets[6], object.folderPath);
-  writer.writeBool(offsets[7], object.isHidden);
-  writer.writeDateTime(offsets[8], object.lastWatchedAt);
+  writer.writeStringList(offsets[7], object.genres);
+  writer.writeBool(offsets[8], object.isHidden);
+  writer.writeDateTime(offsets[9], object.lastWatchedAt);
+  writer.writeString(offsets[10], object.metadataExternalId);
+  writer.writeString(offsets[11], object.metadataSource);
   writer.writeObjectList<EpisodeNote>(
-    offsets[9],
+    offsets[12],
     allOffsets,
     EpisodeNoteSchema.serialize,
     object.notes,
   );
   writer.writeObjectList<PlaybackEntry>(
-    offsets[10],
+    offsets[13],
     allOffsets,
     PlaybackEntrySchema.serialize,
     object.playbackPositions,
   );
-  writer.writeString(offsets[11], object.scanTitle);
-  writer.writeLong(offsets[12], object.shikimoriId);
+  writer.writeString(offsets[14], object.scanTitle);
+  writer.writeLong(offsets[15], object.shikimoriId);
   writer.writeObjectList<EpisodeSkipData>(
-    offsets[13],
+    offsets[16],
     allOffsets,
     EpisodeSkipDataSchema.serialize,
     object.skipData,
   );
-  writer.writeStringList(offsets[14], object.sourceFolders);
-  writer.writeByte(offsets[15], object.status.index);
-  writer.writeString(offsets[16], object.title);
-  writer.writeStringList(offsets[17], object.watchedEpisodes);
+  writer.writeStringList(offsets[17], object.sourceFolders);
+  writer.writeByte(offsets[18], object.status.index);
+  writer.writeString(offsets[19], object.title);
+  writer.writeStringList(offsets[20], object.watchedEpisodes);
 }
 
 Anime _animeDeserialize(
@@ -291,12 +328,15 @@ Anime _animeDeserialize(
   object.descripion = reader.readStringOrNull(offsets[4]);
   object.episodePaths = reader.readStringList(offsets[5]) ?? [];
   object.folderPath = reader.readStringOrNull(offsets[6]);
+  object.genres = reader.readStringList(offsets[7]) ?? [];
   object.id = id;
-  object.isHidden = reader.readBool(offsets[7]);
-  object.lastWatchedAt = reader.readDateTimeOrNull(offsets[8]);
+  object.isHidden = reader.readBool(offsets[8]);
+  object.lastWatchedAt = reader.readDateTimeOrNull(offsets[9]);
+  object.metadataExternalId = reader.readStringOrNull(offsets[10]);
+  object.metadataSource = reader.readStringOrNull(offsets[11]);
   object.notes =
       reader.readObjectList<EpisodeNote>(
-        offsets[9],
+        offsets[12],
         EpisodeNoteSchema.deserialize,
         allOffsets,
         EpisodeNote(),
@@ -304,28 +344,28 @@ Anime _animeDeserialize(
       [];
   object.playbackPositions =
       reader.readObjectList<PlaybackEntry>(
-        offsets[10],
+        offsets[13],
         PlaybackEntrySchema.deserialize,
         allOffsets,
         PlaybackEntry(),
       ) ??
       [];
-  object.scanTitle = reader.readStringOrNull(offsets[11]);
-  object.shikimoriId = reader.readLongOrNull(offsets[12]);
+  object.scanTitle = reader.readStringOrNull(offsets[14]);
+  object.shikimoriId = reader.readLongOrNull(offsets[15]);
   object.skipData =
       reader.readObjectList<EpisodeSkipData>(
-        offsets[13],
+        offsets[16],
         EpisodeSkipDataSchema.deserialize,
         allOffsets,
         EpisodeSkipData(),
       ) ??
       [];
-  object.sourceFolders = reader.readStringList(offsets[14]) ?? [];
+  object.sourceFolders = reader.readStringList(offsets[17]) ?? [];
   object.status =
-      _AnimestatusValueEnumMap[reader.readByteOrNull(offsets[15])] ??
+      _AnimestatusValueEnumMap[reader.readByteOrNull(offsets[18])] ??
       AnimeStatus.planned;
-  object.title = reader.readString(offsets[16]);
-  object.watchedEpisodes = reader.readStringList(offsets[17]) ?? [];
+  object.title = reader.readString(offsets[19]);
+  object.watchedEpisodes = reader.readStringList(offsets[20]) ?? [];
   return object;
 }
 
@@ -351,10 +391,16 @@ P _animeDeserializeProp<P>(
     case 6:
       return (reader.readStringOrNull(offset)) as P;
     case 7:
-      return (reader.readBool(offset)) as P;
+      return (reader.readStringList(offset) ?? []) as P;
     case 8:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 9:
+      return (reader.readDateTimeOrNull(offset)) as P;
+    case 10:
+      return (reader.readStringOrNull(offset)) as P;
+    case 11:
+      return (reader.readStringOrNull(offset)) as P;
+    case 12:
       return (reader.readObjectList<EpisodeNote>(
                 offset,
                 EpisodeNoteSchema.deserialize,
@@ -363,7 +409,7 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 10:
+    case 13:
       return (reader.readObjectList<PlaybackEntry>(
                 offset,
                 PlaybackEntrySchema.deserialize,
@@ -372,11 +418,11 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 11:
+    case 14:
       return (reader.readStringOrNull(offset)) as P;
-    case 12:
+    case 15:
       return (reader.readLongOrNull(offset)) as P;
-    case 13:
+    case 16:
       return (reader.readObjectList<EpisodeSkipData>(
                 offset,
                 EpisodeSkipDataSchema.deserialize,
@@ -385,15 +431,15 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 14:
+    case 17:
       return (reader.readStringList(offset) ?? []) as P;
-    case 15:
+    case 18:
       return (_AnimestatusValueEnumMap[reader.readByteOrNull(offset)] ??
               AnimeStatus.planned)
           as P;
-    case 16:
+    case 19:
       return (reader.readString(offset)) as P;
-    case 17:
+    case 20:
       return (reader.readStringList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1629,6 +1675,207 @@ extension AnimeQueryFilter on QueryBuilder<Anime, Anime, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genres',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genres',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genres',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genres', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresElementIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genres', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresLengthEqualTo(
+    int length,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'genres', length, true, length, true);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'genres', 0, true, 0, true);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'genres', 0, false, 999999, true);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'genres', 0, true, length, include);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(r'genres', length, include, 999999, true);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> genresLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'genres',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterFilterCondition> idEqualTo(Id value) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -1767,6 +2014,332 @@ extension AnimeQueryFilter on QueryBuilder<Anime, Anime, QFilterCondition> {
           upper: upper,
           includeUpper: includeUpper,
         ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'metadataExternalId'),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition>
+  metadataExternalIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'metadataExternalId'),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition>
+  metadataExternalIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'metadataExternalId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition>
+  metadataExternalIdStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'metadataExternalId',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'metadataExternalId',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition>
+  metadataExternalIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'metadataExternalId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition>
+  metadataExternalIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'metadataExternalId', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'metadataSource'),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'metadataSource'),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'metadataSource',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'metadataSource',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'metadataSource',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'metadataSource', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataSourceIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'metadataSource', value: ''),
       );
     });
   }
@@ -2891,6 +3464,30 @@ extension AnimeQuerySortBy on QueryBuilder<Anime, Anime, QSortBy> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByMetadataExternalId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataExternalId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByMetadataExternalIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataExternalId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByMetadataSource() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataSource', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByMetadataSourceDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataSource', Sort.desc);
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterSortBy> sortByScanTitle() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'scanTitle', Sort.asc);
@@ -3037,6 +3634,30 @@ extension AnimeQuerySortThenBy on QueryBuilder<Anime, Anime, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByMetadataExternalId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataExternalId', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByMetadataExternalIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataExternalId', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByMetadataSource() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataSource', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByMetadataSourceDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'metadataSource', Sort.desc);
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterSortBy> thenByScanTitle() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'scanTitle', Sort.asc);
@@ -3135,6 +3756,12 @@ extension AnimeQueryWhereDistinct on QueryBuilder<Anime, Anime, QDistinct> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QDistinct> distinctByGenres() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genres');
+    });
+  }
+
   QueryBuilder<Anime, Anime, QDistinct> distinctByIsHidden() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'isHidden');
@@ -3144,6 +3771,28 @@ extension AnimeQueryWhereDistinct on QueryBuilder<Anime, Anime, QDistinct> {
   QueryBuilder<Anime, Anime, QDistinct> distinctByLastWatchedAt() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'lastWatchedAt');
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QDistinct> distinctByMetadataExternalId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'metadataExternalId',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QDistinct> distinctByMetadataSource({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'metadataSource',
+        caseSensitive: caseSensitive,
+      );
     });
   }
 
@@ -3238,6 +3887,12 @@ extension AnimeQueryProperty on QueryBuilder<Anime, Anime, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Anime, List<String>, QQueryOperations> genresProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genres');
+    });
+  }
+
   QueryBuilder<Anime, bool, QQueryOperations> isHiddenProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'isHidden');
@@ -3247,6 +3902,18 @@ extension AnimeQueryProperty on QueryBuilder<Anime, Anime, QQueryProperty> {
   QueryBuilder<Anime, DateTime?, QQueryOperations> lastWatchedAtProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'lastWatchedAt');
+    });
+  }
+
+  QueryBuilder<Anime, String?, QQueryOperations> metadataExternalIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'metadataExternalId');
+    });
+  }
+
+  QueryBuilder<Anime, String?, QQueryOperations> metadataSourceProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'metadataSource');
     });
   }
 

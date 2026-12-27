@@ -8,6 +8,7 @@ import '../../../../domain/anime.dart';
 import '../../../../widgets/anime_artwork.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
+import '../../../../widgets/details_progress.dart';
 import '../../../../widgets/primary_action_button.dart';
 import '../../player/player_screen.dart';
 import '../dialogs/anime_dialogs.dart';
@@ -39,7 +40,7 @@ class LeftControlPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showPoster)
+        if (showPoster) ...[
           AspectRatio(
             aspectRatio: 2 / 3,
             child: Hero(
@@ -55,7 +56,18 @@ class LeftControlPanel extends ConsumerWidget {
               ),
             ),
           ),
-        if (showPoster) const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (paths.isNotEmpty) ...[
+          DetailsProgress(
+            progressKey: const ValueKey('anime-details-progress'),
+            label: anime.progressFraction,
+            percent: anime.progressPercentage,
+            value: anime.watchProgress,
+            semanticsLabel: context.l10n.detailsProgressLabel,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (targetPath != null && continueLabel != null) ...[
           PrimaryActionButton(
             buttonKey: const ValueKey('anime-details-continue'),
@@ -76,7 +88,7 @@ class LeftControlPanel extends ConsumerWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final textScale = MediaQuery.textScalerOf(context).scale(1);
-            if (constraints.maxWidth < 300 || textScale > 1.3) {
+            if (constraints.maxWidth < 260 || textScale > 1.3) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -285,6 +297,7 @@ class _MoreMenu extends ConsumerWidget {
       platform: platform,
     );
     return PopupMenuButton<String>(
+      popUpAnimationStyle: AppMotion.popup(context),
       color: tokens.menuSurface,
       tooltip: context.l10n.detailsMoreOptions,
       offset: const Offset(0, 50),
@@ -377,9 +390,6 @@ class _HoverButtonState extends State<_HoverButton> {
                   ? tokens.quietSelectionSurface
                   : tokens.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadii.lg),
-              border: Border.all(
-                color: isHovered ? tokens.accent : tokens.borderSubtle,
-              ),
             ),
             child: Icon(widget.icon, color: tokens.accentInk, size: 24),
           ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'library/genre_filter_button.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
@@ -14,10 +15,12 @@ import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
 
 import '../../data/services/preferences_store.dart';
 import '../../providers/library_provider.dart';
+import '../../providers/genre_filter_provider.dart';
 import '../../providers/media_library_mode.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../core/localization/l10n.dart';
+import '../widgets/library_card.dart';
 import '../widgets/media_card.dart';
 import '../widgets/custom_title_bar.dart';
 import '../theme/app_icons.dart';
@@ -81,6 +84,9 @@ class LibraryScreen extends ConsumerWidget {
                                       width: 48,
                                       height: 48,
                                       child: PopupMenuButton<LibrarySort>(
+                                        popUpAnimationStyle: AppMotion.popup(
+                                          context,
+                                        ),
                                         tooltip: context.l10n.librarySort,
                                         initialValue: view.sort,
                                         padding: EdgeInsets.zero,
@@ -113,6 +119,7 @@ class LibraryScreen extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
+                                    const AnimeGenreFilterButton(),
                                     LibraryToolbarAction(
                                       key: const ValueKey(
                                         'library-view-toggle',
@@ -641,6 +648,9 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                               ref
                                   .read(selectedCollectionProvider.notifier)
                                   .select(null);
+                              ref
+                                  .read(selectedAnimeGenresProvider.notifier)
+                                  .clear();
                             },
                             child: Text(context.l10n.libraryResetFilters),
                           ),
@@ -762,13 +772,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               SliverLayoutBuilder(
                 builder: (context, constraints) {
                   final cross = constraints.crossAxisExtent;
-                  final columns = cross >= 1100
-                      ? 5
-                      : cross >= 800
-                      ? 4
-                      : cross >= 540
-                      ? 3
-                      : 2;
+                  final columns = libraryGridColumns(cross);
                   const inset = AppSpacing.md;
                   const gap = AppSpacing.xs;
                   final cardWidth =
@@ -1031,7 +1035,9 @@ class _CollectionChips extends ConsumerWidget {
                 color: isSelected ? tokens.accentInk : tokens.textSecondary,
               ),
               side: BorderSide(
-                color: isSelected ? tokens.accent : Colors.transparent,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.transparent,
               ),
               onSelected: (value) {
                 ref

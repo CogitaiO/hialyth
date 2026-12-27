@@ -2,6 +2,15 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.6] - 2026-12-27
+
+- Metadata: Anime and Manga can each use Shikimori, AniList, or Jikan as their metadata source in Integrations, with a mixed-source warning, persisted per-title source bindings and genres, and manual per-title search from the action menu.
+- Metadata refresh: added explicit bulk refresh for missing metadata, missing genres, or all titles of the active source, with cancellation and a per-run report; descriptions now strip inline HTML tags and preserve line breaks.
+- Libraries: added a shared genre filter sheet to the Anime and Manga toolbars with genre counts, an active-filter badge, and reset; unified anime and manga grid/list cards, confirmation dialogs, menus, and bottom sheets while preserving existing routes, keys, performance caches, and `Classic dark` visuals.
+- Details: refined Anime and Manga details with genre chips, progress summaries, metadata source/update info, alternative titles, and separated secondary and dangerous actions.
+- Themes: added `Namida dark`, `Linen dark`, and `Linen light` presets alongside `Classic dark` in Settings > Appearance, with flat surfaces, contrast-safe accents, ink action buttons, outlined cards, and dark player chrome under light presets.
+- Player: reopening the player in the same app session now creates a fresh playback backend instead of reusing a disposed engine.
+
 ## [0.7.4-beta.5] - 2026-12-27
 
 - Manga: clearing the cache preserves manually selected covers and reports cleanup failures. Rescanning restores generated covers without restarting the app and skips redundant generation for titles with manual covers.

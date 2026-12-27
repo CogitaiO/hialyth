@@ -71,6 +71,13 @@ void main() {
       );
     });
 
+    test('strips HTML breaks and inline formatting tags idempotently', () {
+      const raw = 'First paragraph.<br><br/><i>Italic</i> and <b>Bold</b>.';
+      final once = MetadataSanitizer.cleanDescription(raw);
+      expect(once, 'First paragraph.\n\nItalic and Bold.');
+      expect(MetadataSanitizer.cleanDescription(once), once);
+    });
+
     test('is idempotent and keeps empty descriptions empty', () {
       const raw =
           '[b]Описание[/b]\n[[Миямото]] &amp; друг\n\n[url=/x]ссылка[/url]';
@@ -93,7 +100,7 @@ void main() {
       if (request.url.path == '/api/animes') {
         return http.Response(
           jsonEncode([
-            {'id': 42},
+            {'id': 42, 'name': 'Test'},
           ]),
           200,
         );
@@ -102,6 +109,8 @@ void main() {
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
+              'id': 42,
+              'name': 'Test',
               'image': {'original': '/images/42.jpg'},
               'description':
                   '[b]Описание[/b]\n[[Миямото]] &amp; 日本語 🎉\n'
@@ -117,9 +126,11 @@ void main() {
     final result = await ShikimoriService(client: client)
         .fetchAnimeDetails('Test');
     expect(result, isNotNull);
-    expect(result!['description'], 'Описание\nМиямото & 日本語 🎉\nссылка');
-    expect(result['description'], isNot(contains('[[')));
-    expect(result['description'], isNot(contains('[b]')));
-    expect(result['coverUrl'], 'https://shikimori.one/images/42.jpg');
+    expect(result!.description, 'Описание\nМиямото & 日本語 🎉\nссылка');
+    expect(result.description, isNot(contains('[[')));
+    expect(result.description, isNot(contains('[b]')));
+    expect(result.coverUrl, 'https://shikimori.one/images/42.jpg');
+    expect(result.malId, 42);
+    expect(result.externalId, '42');
   });
 }

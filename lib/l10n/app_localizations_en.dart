@@ -92,7 +92,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkRecommendationBody =>
-      'Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.';
+      'Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.';
 
   @override
   String get networkRecommendationGotIt => 'Got it';
@@ -112,6 +112,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailsEpisodesLabel => 'Episodes';
+
+  @override
+  String get detailsGenres => 'Genres';
+
+  @override
+  String get detailsMetadata => 'Metadata';
+
+  @override
+  String get detailsProgressLabel => 'Progress';
+
+  @override
+  String detailsMetadataSource(String source) {
+    return 'Source: $source';
+  }
 
   @override
   String detailsError(Object error) {
@@ -164,6 +178,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailsMetadataUpdated => 'Data updated successfully!';
+
+  @override
+  String detailsMetadataNoData(String source) {
+    return 'Unable to find data on $source';
+  }
+
+  @override
+  String get detailsSearchMetadata => 'Search metadata';
 
   @override
   String get detailsShikimoriNoData => 'Unable to find data on Shikimori';
@@ -516,6 +538,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsThemeColors => 'Theme & Colors';
 
   @override
+  String get settingsThemePreset => 'Theme preset';
+
+  @override
+  String get settingsThemePresetClassic => 'Classic dark';
+
+  @override
+  String get settingsThemePresetNamidaDark => 'Namida dark';
+
+  @override
+  String get settingsThemePresetLinenDark => 'Linen dark';
+
+  @override
+  String get settingsThemePresetLinenLight => 'Linen light';
+
+  @override
   String get settingsReduceTransparencyDescription =>
       'Use opaque player controls for clarity and lower rendering cost.';
 
@@ -834,6 +871,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryResetFilters => 'Reset filters';
 
   @override
+  String get libraryFilterGenres => 'Filter by genre';
+
+  @override
+  String libraryFilterGenresActive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count genre filters active',
+      one: '1 genre filter active',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get genreFilterTitle => 'Filter by genre';
+
+  @override
+  String get genreFilterNoGenres => 'No genres';
+
+  @override
+  String get genreFilterClear => 'Clear';
+
+  @override
+  String genreFilterMixedSources(String sources) {
+    return 'Genres in this library come from more than one source ($sources). Labels are shown exactly as saved and may differ.';
+  }
+
+  @override
   String get libraryNavigation => 'Library navigation';
 
   @override
@@ -1052,6 +1117,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaNotStarted => 'Not started';
+
+  @override
+  String mangaDetailsPosition(int chapter, int page) {
+    return 'Ch. $chapter · p. $page';
+  }
 
   @override
   String get mangaChooseChapter => 'Choose chapter';
@@ -1302,16 +1372,160 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaDetailsAuthor => 'Author';
 
   @override
-  String get mangaDetailsGenres => 'Genres';
-
-  @override
   String get mangaDetailsStatus => 'Status';
 
   @override
   String get mangaDetailsYear => 'Year';
 
   @override
-  String get mangaDetailsMetadata => 'Metadata';
+  String metadataSearchTitle(String source) {
+    return 'Search $source';
+  }
+
+  @override
+  String get metadataSourceLabel => 'Source';
+
+  @override
+  String get metadataAnimeSearchHint => 'Anime title';
+
+  @override
+  String get mangaMetadataSearchHint => 'Manga title';
+
+  @override
+  String get metadataSourceOverrideHint =>
+      'Not your default source. Genres and matches may differ.';
+
+  @override
+  String metadataNoResults(String source) {
+    return 'Nothing found on $source';
+  }
+
+  @override
+  String get metadataSearchAction => 'Search';
+
+  @override
+  String get metadataUpdated => 'Metadata updated';
+
+  @override
+  String get metadataFailed => 'Unable to fetch metadata';
+
+  @override
+  String metadataSearchOptionHint(String source) {
+    return 'Pick a match from $source results';
+  }
+
+  @override
+  String metadataDetailsNone(String source) {
+    return 'No metadata yet. Lookup uses $source and works offline once cached.';
+  }
+
+  @override
+  String get settingsMetadataSources => 'Metadata sources';
+
+  @override
+  String get settingsAnimeMetadataSource => 'Anime source';
+
+  @override
+  String get settingsMangaMetadataSource => 'Manga source';
+
+  @override
+  String get settingsMetadataSourcesNote =>
+      'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.';
+
+  @override
+  String metadataSourceSwitchTitle(String kind) {
+    return 'Switch $kind metadata source?';
+  }
+
+  @override
+  String metadataSourceSwitchBody(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count titles keep their current metadata sources.',
+      one: '1 title keeps its current metadata source.',
+    );
+    return '$_temp0 New lookups use $source. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).';
+  }
+
+  @override
+  String get metadataSourceSwitchConfirm => 'Switch';
+
+  @override
+  String get bulkRefreshAnimeTitle => 'Refresh anime metadata';
+
+  @override
+  String get bulkRefreshMangaTitle => 'Refresh manga metadata';
+
+  @override
+  String get bulkRefreshSubtitle => 'Refresh titles with the active source';
+
+  @override
+  String bulkRefreshUsesSource(String source) {
+    return 'Uses $source. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.';
+  }
+
+  @override
+  String get bulkRefreshModeMissingMetadata => 'Missing metadata only';
+
+  @override
+  String get bulkRefreshModeMissingMetadataDescription =>
+      'Titles without saved metadata';
+
+  @override
+  String get bulkRefreshModeMissingGenres => 'Missing genres only';
+
+  @override
+  String get bulkRefreshModeMissingGenresDescription =>
+      'Titles that have metadata but no genres';
+
+  @override
+  String get bulkRefreshModeAll => 'All titles from the active source';
+
+  @override
+  String bulkRefreshModeAllDescription(String source) {
+    return 'Re-fetch every title using $source';
+  }
+
+  @override
+  String get bulkRefreshStart => 'Start';
+
+  @override
+  String get bulkRefreshCancel => 'Cancel refresh';
+
+  @override
+  String bulkRefreshRunning(int processed, int total) {
+    return 'Refreshing $processed of $total';
+  }
+
+  @override
+  String get bulkRefreshCompleteTitle => 'Metadata refresh complete';
+
+  @override
+  String get bulkRefreshCancelledTitle => 'Metadata refresh cancelled';
+
+  @override
+  String bulkRefreshReportUpdated(int count) {
+    return 'Updated: $count';
+  }
+
+  @override
+  String bulkRefreshReportSkipped(int count) {
+    return 'Skipped: $count';
+  }
+
+  @override
+  String bulkRefreshReportAmbiguous(int count) {
+    return 'Left unchanged (ambiguous): $count';
+  }
+
+  @override
+  String bulkRefreshReportFailed(int count) {
+    return 'Failed: $count';
+  }
+
+  @override
+  String get bulkRefreshError => 'Unable to start metadata refresh';
 
   @override
   String mangaDetailsMetadataSource(String source, String date) {
@@ -1337,9 +1551,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';
-
-  @override
-  String get mangaMetadataSearchHint => 'Manga title';
 
   @override
   String get mangaMetadataSearchAction => 'Search';

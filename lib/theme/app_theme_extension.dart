@@ -189,44 +189,73 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
   List<Color> get accentSpectrum => preset.accentSpectrum;
 
   Color get onAccent => AppPalette.onAccent(accent);
-  Color get accentInk => AppSurfaces.accentInk(accent);
+  Color get accentInk => accentInkFor(accent);
   Color get accentContainer => accent.withValues(alpha: 0.16);
   Color get accentContainerSoft => accent.withValues(alpha: 0.12);
 
-  Color accentInkFor(Color artwork) => AppSurfaces.accentInk(artwork);
+  Color accentInkFor(Color artwork) {
+    if (preset.flatSurfaces || preset.brightness == Brightness.light) {
+      final background = preset.brightness == Brightness.light
+          ? preset.palette.raised
+          : preset.palette.container;
+      return AppPalette.highlightFor(
+        artwork,
+        brightness: preset.brightness,
+        background: background,
+      );
+    }
+    return AppSurfaces.accentInk(artwork);
+  }
+
   Color onAccentFor(Color color) => AppPalette.onAccent(color);
 
   /// Lifts [surface] with [artwork]'s hue using the active preset's base
-  /// surface vocabulary.
+  /// surface vocabulary, or keeps [surface] flat when the preset disables
+  /// artwork washes.
   Color artworkWash(Color artwork, Color surface, {double strength = .36}) =>
-      AppSurfaces.artworkWash(artwork, surface, strength: strength);
+      preset.flatSurfaces
+      ? surface
+      : AppSurfaces.artworkWash(artwork, surface, strength: strength);
 
-  Color controlSurfaceOn(Color surface, {Color? color}) =>
-      AppSurfaces.artworkWash(color ?? accent, surface, strength: .31);
+  Color controlSurfaceOn(Color surface, {Color? color}) {
+    if (preset.flatSurfaces) {
+      return Color.alphaBlend(
+        accentInkFor(color ?? accent).withValues(alpha: 0.14),
+        surface,
+      );
+    }
+    return AppSurfaces.artworkWash(color ?? accent, surface, strength: .31);
+  }
 
-  Color artworkMenu({Color? color}) => AppSurfaces.artworkWash(
-    color ?? accent,
-    preset.palette.containerHigh,
-    strength: .19,
-  );
+  Color artworkMenu({Color? color}) => preset.flatSurfaces
+      ? preset.palette.containerHigh
+      : AppSurfaces.artworkWash(
+          color ?? accent,
+          preset.palette.containerHigh,
+          strength: .19,
+        );
 
   /// Resolved semantic surfaces derived from the active preset and accent.
   Color get menuSurface => artworkMenu();
   Color get selectedSurface => controlSurfaceOn(container);
   Color get selectedCardSurface => controlSurfaceOn(cardSurface);
   Color get selectedContainerHighSurface => controlSurfaceOn(containerHigh);
-  Color get detailsChipSurface =>
-      artworkWash(accent, preset.palette.quiet, strength: .12);
+  Color get detailsChipSurface => preset.flatSurfaces
+      ? preset.palette.container
+      : artworkWash(accent, preset.palette.quiet, strength: .12);
   Color get quietSelectionSurface =>
-      artworkWash(accent, preset.palette.quiet, strength: .31);
+      controlSurfaceOn(preset.palette.quiet, color: accent);
   Color get brandSurface => artworkWash(accent, containerHigh, strength: .38);
-  Color get drawerSelectedSurface =>
-      Color.alphaBlend(accent.withValues(alpha: .28), containerHigh);
+  Color get drawerSelectedSurface => preset.flatSurfaces
+      ? controlSurfaceOn(containerHigh)
+      : Color.alphaBlend(accent.withValues(alpha: .28), containerHigh);
   Color get backdropWash => artworkWash(accent, pageSurface, strength: .31);
 
   /// Glass surface composed with the scrim, before opacity reduction.
   Color get glassFill =>
-      Color.alphaBlend(preset.palette.scrim, glass).withValues(alpha: .80);
+      preset.flatSurfaces && preset.brightness == Brightness.light
+      ? glass
+      : Color.alphaBlend(preset.palette.scrim, glass).withValues(alpha: .80);
 
   /// Border color for a non-opaque glass surface.
   Color get glassBorder =>

@@ -71,6 +71,10 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             .select((color) => color.value),
                       );
                     }
+                    final screenWidth = MediaQuery.sizeOf(context).width;
+                    final horizontalPadding = screenWidth < 1000
+                        ? AppSpacing.md
+                        : AppSpacing.lg;
                     return ArtworkThemeScope(
                       artworkColor: ambient,
                       builder: (context) => Stack(
@@ -87,11 +91,11 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 1200),
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  8,
-                                  24,
-                                  24,
+                                padding: EdgeInsets.fromLTRB(
+                                  horizontalPadding,
+                                  AppSpacing.xs,
+                                  horizontalPadding,
+                                  AppSpacing.lg,
                                 ),
                                 child: Column(
                                   children: [
@@ -111,14 +115,15 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                             final ultraCompact =
                                                 constraints.maxWidth < 300;
                                             final posterWidth = ultraCompact
-                                                ? 120.0
+                                                ? 112.0
+                                                : constraints.maxWidth < 420
+                                                ? 136.0
                                                 : 160.0;
-                                            final posterHeight = ultraCompact
-                                                ? 180.0
-                                                : 240.0;
+                                            final posterHeight =
+                                                posterWidth * 3 / 2;
                                             final posterGap = ultraCompact
-                                                ? 16.0
-                                                : 24.0;
+                                                ? AppSpacing.sm
+                                                : AppSpacing.md;
                                             return RightInfoPanel(
                                               anime: anime,
                                               showTitle: false,

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
+import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 
 void main() {
@@ -30,6 +31,93 @@ void main() {
     await isar.close(deleteFromDisk: true);
     await databaseDirectory.delete(recursive: true);
   });
+
+  test(
+    'opens pre-M1 Isar data and preserves local edits across rescan',
+    () async {
+      await isar.close();
+      // Synthetic Linux x64 database written with the schema at 10dd246.
+      final fixture = await File('test/fixtures/anime-pre-m1.isar.gz')
+          .readAsBytes();
+      await File('${databaseDirectory.path}/default.isar')
+          .writeAsBytes(gzip.decode(fixture));
+      isar = await Isar.open(
+        [AnimeSchema],
+        directory: databaseDirectory.path,
+        inspector: false,
+      );
+      repository = AnimeRepository(isar);
+      final original = (await repository.getAnimeByTitle('Custom'))!;
+      expect(original.genres, isEmpty);
+      expect(original.metadataSource, isNull);
+      expect(original.boundSource, 'shikimori');
+      expect(original.boundExternalId, '42');
+      expect(original.hasMetadata, isTrue);
+      await repository.reconcileScan('/legacy', {
+        'Original': ['/legacy/01.mkv', '/legacy/02.mkv'],
+      });
+      final saved = (await repository.getAnimeById(original.id))!;
+      expect(saved.episodePaths, hasLength(2));
+      expect(saved.title, 'Custom');
+      expect(saved.descripion, 'legacy');
+      expect(saved.coverUrl, '/cover.png');
+      expect(saved.savedSecondsFor('/legacy/01.mkv'), 42);
+      expect(saved.notes.single.text, 'OP');
+      expect(saved.customCollections, ['Favorites']);
+    },
+    skip: Abi.current() != Abi.linuxX64,
+  );
+
+  test(
+    'rebind without MAL ID rejects late AniSkip and scanner responses',
+    () async {
+      final anime = Anime()
+        ..title = 'Local'
+        ..coverUrl = '/manual.png'
+        ..shikimoriId = 42;
+      await repository.saveAnime(anime);
+      final data = EpisodeSkipData()..episodePath = 'episode';
+      expect(
+        await repository.cacheSkipData(anime.id, data, expectedMalId: 42),
+        isTrue,
+      );
+      const same = MetadataDetails(
+        source: 'jikan',
+        externalId: '42',
+        title: 'Title',
+        malId: 42,
+      );
+      await repository.applyMetadata(anime.id, same);
+      expect((await repository.getAnimeById(anime.id))!.skipData, hasLength(1));
+      const other = MetadataDetails(
+        source: 'anilist',
+        externalId: '101',
+        title: 'Title',
+        coverUrl: 'https://example.org/poster',
+        description: '[b]Clean[/b]',
+        genres: [' Action ', 'Экшен', 'Action', ''],
+      );
+      expect(await repository.applyMetadata(anime.id, other), isTrue);
+      expect(
+        await repository.cacheSkipData(anime.id, data, expectedMalId: 42),
+        isFalse,
+      );
+      expect(
+        await repository.applyMetadata(anime.id, same, onlyIfMissing: true),
+        isFalse,
+      );
+      final saved = (await repository.getAnimeById(anime.id))!;
+      expect(saved.hasMetadata, isTrue);
+      expect(saved.boundExternalId, '101');
+      expect(saved.boundSource, 'anilist');
+      expect(saved.shikimoriId, isNull);
+      expect(saved.skipData, isEmpty);
+      expect(saved.title, 'Local');
+      expect(saved.coverUrl, '/manual.png');
+      expect(saved.descripion, 'Clean');
+      expect(saved.genres, ['Action', 'Экшен']);
+    },
+  );
 
   test('persists anime without evaluating derived episode getters', () async {
     final anime = _AnimeWithGuardedGetters()
@@ -293,63 +381,68 @@ void main() {
     );
   });
 
-  test('persists anime state across actual Isar database close and disk reopen', () async {
-    final root = databaseDirectory.path;
-    final ep1 = '$root/Show/01.mkv';
-    final ep2 = '$root/Show/02.mkv';
-    final seeded = (await repository.reconcileScan(root, {
-      'Original Name': [ep1, ep2],
-    })).single;
-    await repository.editAnimeDetails(seeded, 'Custom Display', '/cover.png');
-    await repository.savePlaybackPosition(seeded.id, ep1, 42);
-    await repository.markEpisodeAsWatched(seeded.id, ep1);
-    await repository.addNote(seeded.id, ep1, 12, 'OP starts');
-    await repository.addToCollection(seeded.id, 'Favorites');
-    await repository.updateAmbientColor(seeded.id, '/cover.png', 0xFF336699);
-    await repository.cacheSkipData(
-      seeded.id,
-      EpisodeSkipData()
-        ..episodePath = ep1
-        ..intervals = [
-          SkipIntervalDb()
-            ..type = 'op'
-            ..startTime = 10.0
-            ..endTime = 100.0,
-        ],
-    );
+  test(
+    'persists anime state across actual Isar database close and disk reopen',
+    () async {
+      final root = databaseDirectory.path;
+      final ep1 = '$root/Show/01.mkv';
+      final ep2 = '$root/Show/02.mkv';
+      final seeded = (await repository.reconcileScan(root, {
+        'Original Name': [ep1, ep2],
+      })).single;
+      await repository.editAnimeDetails(seeded, 'Custom Display', '/cover.png');
+      await repository.savePlaybackPosition(seeded.id, ep1, 42);
+      await repository.markEpisodeAsWatched(seeded.id, ep1);
+      await repository.addNote(seeded.id, ep1, 12, 'OP starts');
+      await repository.addToCollection(seeded.id, 'Favorites');
+      await repository.updateAmbientColor(seeded.id, '/cover.png', 0xFF336699);
+      await repository.updateMetadata(seeded.id, shikimoriId: 42);
+      await repository.cacheSkipData(
+        seeded.id,
+        expectedMalId: 42,
+        EpisodeSkipData()
+          ..episodePath = ep1
+          ..intervals = [
+            SkipIntervalDb()
+              ..type = 'op'
+              ..startTime = 10.0
+              ..endTime = 100.0,
+          ],
+      );
 
-    // Close without deleting files and reopen from the same directory.
-    await isar.close();
-    isar = await Isar.open(
-      [AnimeSchema],
-      directory: databaseDirectory.path,
-      inspector: false,
-    );
-    repository = AnimeRepository(isar);
+      // Close without deleting files and reopen from the same directory.
+      await isar.close();
+      isar = await Isar.open(
+        [AnimeSchema],
+        directory: databaseDirectory.path,
+        inspector: false,
+      );
+      repository = AnimeRepository(isar);
 
-    final reopened = await repository.getAnimeById(seeded.id);
-    expect(reopened, isNotNull);
-    expect(reopened!.title, 'Custom Display');
-    expect(reopened.scanTitle, 'Original Name');
-    expect(reopened.coverUrl, '/cover.png');
-    expect(reopened.ambientColorValue, 0xFF336699);
-    expect(reopened.status, AnimeStatus.watching);
-    expect(reopened.watchedEpisodes, [ep1]);
-    expect(reopened.savedSecondsFor(ep1), 42);
-    expect(reopened.notes.single.text, 'OP starts');
-    expect(reopened.customCollections, ['Favorites']);
-    expect(reopened.skipData.single.intervals.single.endTime, 100.0);
+      final reopened = await repository.getAnimeById(seeded.id);
+      expect(reopened, isNotNull);
+      expect(reopened!.title, 'Custom Display');
+      expect(reopened.scanTitle, 'Original Name');
+      expect(reopened.coverUrl, '/cover.png');
+      expect(reopened.ambientColorValue, 0xFF336699);
+      expect(reopened.status, AnimeStatus.watching);
+      expect(reopened.watchedEpisodes, [ep1]);
+      expect(reopened.savedSecondsFor(ep1), 42);
+      expect(reopened.notes.single.text, 'OP starts');
+      expect(reopened.customCollections, ['Favorites']);
+      expect(reopened.skipData.single.intervals.single.endTime, 100.0);
 
-    // Subsequent rescan matches by preserved scanTitle and keeps user state.
-    await repository.reconcileScan(root, {
-      'Original Name': [ep1, ep2],
-    });
-    final rescanned = await repository.getAnimeById(seeded.id);
-    expect(rescanned!.title, 'Custom Display');
-    expect(rescanned.savedSecondsFor(ep1), 42);
-    expect(rescanned.notes.single.text, 'OP starts');
-    expect(rescanned.customCollections, ['Favorites']);
-  });
+      // Subsequent rescan matches by preserved scanTitle and keeps user state.
+      await repository.reconcileScan(root, {
+        'Original Name': [ep1, ep2],
+      });
+      final rescanned = await repository.getAnimeById(seeded.id);
+      expect(rescanned!.title, 'Custom Display');
+      expect(rescanned.savedSecondsFor(ep1), 42);
+      expect(rescanned.notes.single.text, 'OP starts');
+      expect(rescanned.customCollections, ['Favorites']);
+    },
+  );
 
   test('temporarily empty root preserves notes, collections and saved positions when files return', () async {
     final root = '${databaseDirectory.path}/root_a';
@@ -381,45 +474,42 @@ void main() {
     expect(restored.notes.single.text, 'keep note');
   });
 
-  test(
-    'reconcileScan handles collision when a renamed anime matches an incoming scan title',
-    () async {
-      final rootA = '${databaseDirectory.path}/root_a';
-      final rootB = '${databaseDirectory.path}/root_b';
-      final seeded = (await repository.reconcileScan(rootA, {
-        'Original Title': ['$rootA/01.mkv'],
-      })).single;
-      await repository.editAnimeDetails(seeded, 'Target Title', '');
+  test('reconcileScan handles collision when a renamed anime matches an incoming scan title', () async {
+    final rootA = '${databaseDirectory.path}/root_a';
+    final rootB = '${databaseDirectory.path}/root_b';
+    final seeded = (await repository.reconcileScan(rootA, {
+      'Original Title': ['$rootA/01.mkv'],
+    })).single;
+    await repository.editAnimeDetails(seeded, 'Target Title', '');
 
-      // Scanning another folder whose parsed title equals the manually renamed
-      // title must not throw IsarError on Anime.title unique index.
-      await repository.reconcileScan(rootB, {
-        'Target Title': ['$rootB/01.mkv'],
-      });
+    // Scanning another folder whose parsed title equals the manually renamed
+    // title must not throw IsarError on Anime.title unique index.
+    await repository.reconcileScan(rootB, {
+      'Target Title': ['$rootB/01.mkv'],
+    });
 
-      final all = await isar.animes.where().findAll();
-      expect(all, hasLength(2));
-      final original = all.singleWhere((a) => a.id == seeded.id);
-      expect(original.title, 'Target Title');
-      expect(original.scanTitle, 'Original Title');
-      expect(original.episodePaths, ['$rootA/01.mkv']);
-      final incomer = all.singleWhere((a) => a.id != seeded.id);
-      expect(incomer.title, 'Target Title (2)');
-      expect(incomer.scanTitle, 'Target Title');
-      expect(incomer.episodePaths, ['$rootB/01.mkv']);
+    final all = await isar.animes.where().findAll();
+    expect(all, hasLength(2));
+    final original = all.singleWhere((a) => a.id == seeded.id);
+    expect(original.title, 'Target Title');
+    expect(original.scanTitle, 'Original Title');
+    expect(original.episodePaths, ['$rootA/01.mkv']);
+    final incomer = all.singleWhere((a) => a.id != seeded.id);
+    expect(incomer.title, 'Target Title (2)');
+    expect(incomer.scanTitle, 'Target Title');
+    expect(incomer.episodePaths, ['$rootB/01.mkv']);
 
-      // A repeated scan resolves through scanTitle and creates no duplicates.
-      await repository.reconcileScan(rootB, {
-        'Target Title': ['$rootB/01.mkv'],
-      });
-      final rescanned = await isar.animes.where().findAll();
-      expect(rescanned, hasLength(2));
-      expect(
-        rescanned.singleWhere((a) => a.id == seeded.id).title,
-        'Target Title',
-      );
-    },
-  );
+    // A repeated scan resolves through scanTitle and creates no duplicates.
+    await repository.reconcileScan(rootB, {
+      'Target Title': ['$rootB/01.mkv'],
+    });
+    final rescanned = await isar.animes.where().findAll();
+    expect(rescanned, hasLength(2));
+    expect(
+      rescanned.singleWhere((a) => a.id == seeded.id).title,
+      'Target Title',
+    );
+  });
 }
 
 class _AnimeWithGuardedGetters extends Anime {

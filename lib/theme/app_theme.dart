@@ -39,6 +39,18 @@ abstract final class AppTheme {
     );
   }
 
+  /// Builds the tonal Namida dark theme.
+  static ThemeData namidaDark({Color? accent}) =>
+      forPreset(AppThemePreset.namidaDark, accent: accent);
+
+  /// Builds the warm charcoal Zen Linen dark theme.
+  static ThemeData linenDark({Color? accent}) =>
+      forPreset(AppThemePreset.linenDark, accent: accent);
+
+  /// Builds the warm paper Zen Linen light theme.
+  static ThemeData linenLight({Color? accent}) =>
+      forPreset(AppThemePreset.linenLight, accent: accent);
+
   /// Neutral theme for title surfaces without usable poster color.
   static ThemeData neutral({AppThemePreset? preset}) {
     final resolved = preset ?? AppThemePresets.defaultPreset;
@@ -62,19 +74,39 @@ abstract final class AppTheme {
     );
   }
 
+  /// Resolves a dark theme for video playback chrome so overlays stay legible
+  /// over dark video even when a light visual preset is active.
+  static ThemeData forDarkPlayerContext(BuildContext context) {
+    final host = Theme.of(context);
+    if (host.brightness == Brightness.dark) return host;
+    final tokens = host.extension<AppThemeExtension>();
+    final fallback =
+        AppThemePresets.tryParse(AppThemePreset.linenDarkId) ??
+        AppThemePresets.defaultPreset;
+    return forPreset(
+      fallback,
+      accent: tokens?.accent ?? fallback.defaultAccent,
+    ).copyWith(platform: host.platform);
+  }
+
   /// Resolves and preserves the host platform and active preset for local
-  /// title themes.
+  /// title themes. Presets with [AppThemePreset.useArtworkAccent] disabled keep
+  /// the host theme rather than overriding the user's accent from the poster.
   static ThemeData forArtworkContext(
     BuildContext context,
     Color? artworkColor,
   ) {
+    final host = Theme.of(context);
     final preset =
-        Theme.of(context).extension<AppThemeExtension>()?.preset ??
+        host.extension<AppThemeExtension>()?.preset ??
         AppThemePresets.defaultPreset;
+    if (!preset.useArtworkAccent) {
+      return host.copyWith(platform: host.platform);
+    }
     return artwork(
       artworkColor,
       preset: preset,
-    ).copyWith(platform: Theme.of(context).platform);
+    ).copyWith(platform: host.platform);
   }
 
   static ThemeData _resolve({
@@ -90,32 +122,17 @@ abstract final class AppTheme {
       accent: accent,
       artworkColor: artworkColor,
     );
+    Color wash(Color surface, double strength) =>
+        strength <= 0 || preset.flatSurfaces
+        ? surface
+        : AppSurfaces.artworkWash(accent, surface, strength: strength);
     final extension = base.copyWith(
-      titleBarSurface: AppSurfaces.artworkWash(
-        accent,
-        base.titleBarSurface,
-        strength: preset.titleBarWash,
-      ),
-      cardSurface: AppSurfaces.artworkWash(
-        accent,
-        base.cardSurface,
-        strength: preset.cardWash,
-      ),
-      container: AppSurfaces.artworkWash(
-        accent,
-        base.container,
-        strength: preset.containerWash,
-      ),
-      containerHigh: AppSurfaces.artworkWash(
-        accent,
-        base.containerHigh,
-        strength: preset.containerHighWash,
-      ),
-      hover: AppSurfaces.artworkWash(
-        accent,
-        base.hover,
-        strength: preset.hoverWash,
-      ),
+      pageSurface: wash(base.pageSurface, preset.pageWash),
+      titleBarSurface: wash(base.titleBarSurface, preset.titleBarWash),
+      cardSurface: wash(base.cardSurface, preset.cardWash),
+      container: wash(base.container, preset.containerWash),
+      containerHigh: wash(base.containerHigh, preset.containerHighWash),
+      hover: wash(base.hover, preset.hoverWash),
     );
     final scheme = _buildColorScheme(accent, preset.brightness, extension);
 
@@ -189,15 +206,23 @@ abstract final class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
-          return states.contains(WidgetState.selected)
-              ? extension.accentInk
-              : extension.textMuted;
+          if (!states.contains(WidgetState.selected)) {
+            return extension.textMuted;
+          }
+          if (extension.preset.flatSurfaces) {
+            return extension.preset.brightness == Brightness.light
+                ? extension.cardSurface
+                : extension.pageSurface;
+          }
+          return extension.accentInk;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
-          return states.contains(WidgetState.selected)
-              ? extension.controlSurfaceOn(extension.containerHigh)
-              : extension.container;
+          if (!states.contains(WidgetState.selected)) {
+            return extension.container;
+          }
+          if (extension.preset.flatSurfaces) return scheme.primary;
+          return extension.controlSurfaceOn(extension.containerHigh);
         }),
       ),
 
@@ -242,6 +267,7 @@ abstract final class AppTheme {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: extension.containerHigh,
         modalBackgroundColor: extension.containerHigh,
+        clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(AppRadii.sheet),
@@ -300,48 +326,67 @@ abstract final class AppTheme {
     AppThemeExtension surfaces,
   ) {
     final palette = surfaces.preset.palette;
-    final onAccent = AppPalette.onAccent(accent);
-    final base = brightness == Brightness.dark ? palette.page : Colors.white;
+    final flat = surfaces.preset.flatSurfaces;
+    final highlightBackground = brightness == Brightness.light
+        ? surfaces.titleBarSurface
+        : surfaces.container;
+    final primary = flat || brightness == Brightness.light
+        ? AppPalette.highlightFor(
+            accent,
+            brightness: brightness,
+            background: highlightBackground,
+          )
+        : accent;
+    final onPrimary = AppPalette.onAccent(primary);
+    final action = surfaces.preset.useInkPrimaryActions
+        ? (brightness == Brightness.light
+              ? const Color(0xFF2E2E2E)
+              : const Color(0xFFD1CFC0))
+        : primary;
+    final onAction = surfaces.preset.useInkPrimaryActions
+        ? (brightness == Brightness.light
+              ? const Color(0xFFE6E4D7)
+              : const Color(0xFF363636))
+        : onPrimary;
 
     return ColorScheme.fromSeed(
-      seedColor: accent,
+      seedColor: primary,
       brightness: brightness,
     ).copyWith(
-      primary: accent,
-      onPrimary: onAccent,
-      primaryContainer: accent.withValues(alpha: 0.16),
-      onPrimaryContainer: brightness == Brightness.dark
-          ? palette.contentPrimary
-          : Colors.black,
-      secondary: accent,
-      onSecondary: onAccent,
-      secondaryContainer: accent.withValues(alpha: 0.12),
-      onSecondaryContainer: brightness == Brightness.dark
-          ? palette.contentPrimary
-          : Colors.black,
-      surface: base,
-      onSurface: brightness == Brightness.dark
-          ? palette.contentPrimary
-          : Colors.black,
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryContainer: primary.withValues(alpha: 0.16),
+      onPrimaryContainer: surfaces.textPrimary,
+      secondary: action,
+      onSecondary: onAction,
+      secondaryContainer: primary.withValues(alpha: 0.12),
+      onSecondaryContainer: surfaces.textPrimary,
+      tertiary: primary,
+      onTertiary: onPrimary,
+      tertiaryContainer: primary.withValues(alpha: 0.16),
+      onTertiaryContainer: surfaces.textPrimary,
+      surface: surfaces.pageSurface,
+      onSurface: surfaces.textPrimary,
       surfaceContainer: surfaces.container,
-      surfaceContainerLow: palette.quiet,
-      surfaceContainerLowest: palette.page,
+      surfaceContainerLow: surfaces.cardSurface,
+      surfaceContainerLowest: surfaces.pageSurface,
       surfaceContainerHigh: surfaces.containerHigh,
-      surfaceContainerHighest: palette.hover,
-      onSurfaceVariant: brightness == Brightness.dark
-          ? palette.contentMuted
-          : Colors.grey.shade600,
+      surfaceContainerHighest: surfaces.hover,
+      onSurfaceVariant: brightness == Brightness.light
+          ? surfaces.textSecondary
+          : surfaces.textMuted,
       outline: palette.borderSubtle,
       outlineVariant: palette.borderFaint,
       shadow: Colors.black,
       scrim: palette.scrim,
+      surfaceTint: Colors.transparent,
       inverseSurface: brightness == Brightness.dark
-          ? Colors.white
-          : palette.page,
+          ? surfaces.textPrimary
+          : const Color(0xFF2E2E2E),
       onInverseSurface: brightness == Brightness.dark
-          ? Colors.black
-          : palette.contentPrimary,
-      inversePrimary: accent,
+          ? const Color(0xFF1E1E1E)
+          : const Color(0xFFE6E4D7),
+      inversePrimary: primary,
       error: palette.danger,
       onError: AppPalette.onAccent(palette.danger),
       errorContainer: palette.danger.withValues(alpha: 0.16),
@@ -353,10 +398,26 @@ abstract final class AppTheme {
   // Component theme builders
   // ──────────────────────────────────────────────────────────────
 
+  static Color _actionBackground(ColorScheme scheme, AppThemeExtension ext) {
+    if (!ext.preset.useInkPrimaryActions) return scheme.primary;
+    return ext.preset.brightness == Brightness.light
+        ? const Color(0xFF2E2E2E)
+        : const Color(0xFFD1CFC0);
+  }
+
+  static Color _actionForeground(ColorScheme scheme, AppThemeExtension ext) {
+    if (!ext.preset.useInkPrimaryActions) return scheme.onPrimary;
+    return ext.preset.brightness == Brightness.light
+        ? const Color(0xFFE6E4D7)
+        : const Color(0xFF363636);
+  }
+
   static ElevatedButtonThemeData _elevatedButtonTheme(
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final action = _actionBackground(scheme, ext);
+    final onAction = _actionForeground(scheme, ext);
     return ElevatedButtonThemeData(
       style: ButtonStyle(
         animationDuration: AppMotion.medium,
@@ -372,23 +433,21 @@ abstract final class AppTheme {
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.surfaceDisabled;
           if (states.contains(WidgetState.hovered)) {
-            return scheme.primary.withValues(alpha: 0.9);
+            return action.withValues(alpha: 0.9);
           }
           if (states.contains(WidgetState.focused)) {
-            return scheme.primary.withValues(alpha: 0.95);
+            return action.withValues(alpha: 0.95);
           }
           if (states.contains(WidgetState.pressed)) {
-            return scheme.primary.withValues(alpha: 1.0);
+            return action.withValues(alpha: 1.0);
           }
-          return scheme.primary;
+          return action;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.textDisabled;
-          return scheme.onPrimary;
+          return onAction;
         }),
-        overlayColor: WidgetStateProperty.all(
-          scheme.onPrimary.withValues(alpha: 0.12),
-        ),
+        overlayColor: WidgetStateProperty.all(onAction.withValues(alpha: 0.12)),
         elevation: WidgetStateProperty.all(0),
         shadowColor: WidgetStateProperty.all(Colors.transparent),
         side: WidgetStateProperty.all(BorderSide.none),
@@ -401,6 +460,8 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final action = _actionBackground(scheme, ext);
+    final onAction = _actionForeground(scheme, ext);
     return FilledButtonThemeData(
       style: ButtonStyle(
         animationDuration: AppMotion.medium,
@@ -416,23 +477,21 @@ abstract final class AppTheme {
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.surfaceDisabled;
           if (states.contains(WidgetState.hovered)) {
-            return scheme.primary.withValues(alpha: 0.9);
+            return action.withValues(alpha: 0.9);
           }
           if (states.contains(WidgetState.focused)) {
-            return scheme.primary.withValues(alpha: 0.95);
+            return action.withValues(alpha: 0.95);
           }
           if (states.contains(WidgetState.pressed)) {
-            return scheme.primary.withValues(alpha: 1.0);
+            return action.withValues(alpha: 1.0);
           }
-          return scheme.primary;
+          return action;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.textDisabled;
-          return scheme.onPrimary;
+          return onAction;
         }),
-        overlayColor: WidgetStateProperty.all(
-          scheme.onPrimary.withValues(alpha: 0.12),
-        ),
+        overlayColor: WidgetStateProperty.all(onAction.withValues(alpha: 0.12)),
         elevation: WidgetStateProperty.all(0),
         textStyle: WidgetStateProperty.all(AppTypography.label),
       ),
@@ -443,6 +502,7 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final action = _actionBackground(scheme, ext);
     return OutlinedButtonThemeData(
       style: ButtonStyle(
         animationDuration: AppMotion.medium,
@@ -457,9 +517,7 @@ abstract final class AppTheme {
         ),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.textDisabled;
-          if (states.contains(WidgetState.hovered)) return scheme.primary;
-          if (states.contains(WidgetState.focused)) return scheme.primary;
-          return scheme.primary;
+          return action;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.hovered)) {
@@ -497,6 +555,7 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final action = _actionBackground(scheme, ext);
     return TextButtonThemeData(
       style: ButtonStyle(
         animationDuration: AppMotion.medium,
@@ -511,9 +570,7 @@ abstract final class AppTheme {
         ),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return ext.textDisabled;
-          if (states.contains(WidgetState.hovered)) return scheme.primary;
-          if (states.contains(WidgetState.focused)) return scheme.primary;
-          return scheme.primary;
+          return action;
         }),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.hovered)) {
@@ -536,14 +593,15 @@ abstract final class AppTheme {
   }
 
   static CardThemeData _cardTheme(ColorScheme scheme, AppThemeExtension ext) {
+    final outlined = ext.preset.outlinedSurfaces;
     return CardThemeData(
       color: ext.cardSurface,
       surfaceTintColor: Colors.transparent,
-      elevation: 2,
+      elevation: outlined ? 0 : 2,
       shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.card),
-        side: BorderSide.none,
+        side: outlined ? BorderSide(color: ext.borderSubtle) : BorderSide.none,
       ),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -554,13 +612,15 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final outlined = ext.preset.outlinedSurfaces;
     return DialogThemeData(
       backgroundColor: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 2,
+      elevation: outlined ? 0 : 2,
       shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.dialog),
+        side: outlined ? BorderSide(color: ext.borderSubtle) : BorderSide.none,
       ),
       titleTextStyle: AppTypography.titleLarge.copyWith(color: ext.textPrimary),
       contentTextStyle: AppTypography.body.copyWith(color: ext.textSecondary),
@@ -570,11 +630,12 @@ abstract final class AppTheme {
   }
 
   static MenuThemeData _menuTheme(ColorScheme scheme, AppThemeExtension ext) {
+    final outlined = ext.preset.outlinedSurfaces;
     return MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStateProperty.all(ext.containerHigh),
         surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-        elevation: WidgetStateProperty.all(2),
+        elevation: WidgetStateProperty.all(outlined ? 0 : 2),
         shadowColor: WidgetStateProperty.all(AppShadows.color),
         shape: WidgetStateProperty.all(
           RoundedRectangleBorder(
@@ -594,10 +655,11 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final outlined = ext.preset.outlinedSurfaces;
     return PopupMenuThemeData(
       color: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 2,
+      elevation: outlined ? 0 : 2,
       shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -713,6 +775,7 @@ abstract final class AppTheme {
     ColorScheme scheme,
     AppThemeExtension ext,
   ) {
+    final outlined = ext.preset.outlinedSurfaces;
     return SnackBarThemeData(
       backgroundColor: ext.containerHigh,
       contentTextStyle: AppTypography.body.copyWith(color: ext.textPrimary),
@@ -720,6 +783,7 @@ abstract final class AppTheme {
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: outlined ? BorderSide(color: ext.borderSubtle) : BorderSide.none,
       ),
       elevation: 0,
       showCloseIcon: true,
