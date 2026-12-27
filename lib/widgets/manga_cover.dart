@@ -39,7 +39,13 @@ class _MangaCoverState extends State<MangaCover> {
   @override
   void didUpdateWidget(MangaCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_signature(widget.manga) != _resolvedSignature) _resolve();
+    if (_signature(widget.manga) != _resolvedSignature) {
+      _resolve();
+    } else if (_state.failure == MangaCoverFailure.fileMissing) {
+      // Rescans recreate generated covers under the same stable path.
+      final restored = MangaCoverCache.resolveState(widget.manga);
+      if (restored.isLoading) _resolve(restored);
+    }
   }
 
   static String _signature(Manga manga) =>
@@ -47,12 +53,12 @@ class _MangaCoverState extends State<MangaCover> {
       '${manga.metadataCoverCachePath ?? ''}|'
       '${manga.coverSourceKey ?? ''}';
 
-  void _resolve() {
+  void _resolve([MangaCoverState? restored]) {
     final signature = _signature(widget.manga);
     _resolvedSignature = signature;
     _dimensions = null;
     _probeInFlight = false;
-    final state = MangaCoverCache.resolveState(widget.manga);
+    final state = restored ?? MangaCoverCache.resolveState(widget.manga);
     if (state.isLoading && state.path != null) {
       _state = state;
       _notify();

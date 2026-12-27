@@ -198,6 +198,28 @@ void main() {
     expect(tall.height, greaterThanOrEqualTo(300));
   });
 
+  testWidgets('rescan restores a missing cover at the same path', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('hialyth_rescan_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/generated.cover');
+    Widget library() => _host(
+      MangaCover(
+        manga: _manga(coverPath: file.path, sourceKey: 'image:cover.png'),
+      ),
+    );
+    await tester.pumpWidget(library());
+    final original = tester.state(find.byType(MangaCover));
+    expect(find.byKey(const ValueKey('manga-cover-error')), findsOneWidget);
+    file.writeAsBytesSync(buildPng(width: 120, height: 180));
+    await tester.pumpWidget(library());
+    await _waitForImage(tester);
+    expect(tester.state(find.byType(MangaCover)), same(original));
+    expect(find.byKey(const ValueKey('manga-cover-error')), findsNothing);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
   testWidgets('missing covers show a monogram instead of an error', (
     tester,
   ) async {
