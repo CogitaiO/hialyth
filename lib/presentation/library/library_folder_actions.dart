@@ -36,6 +36,8 @@ Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
               ? l10n.libraryScanCancelled
               : !saved
               ? l10n.commonOperationFailed
+              : result.unclassified > 0
+              ? l10n.libraryUnclassified(result.unclassified)
               : result.warnings > 0
               ? l10n.libraryMetadataWarning
               : l10n.libraryFolderAdded,

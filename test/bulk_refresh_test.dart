@@ -7,6 +7,7 @@ import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/bulk_metadata_refresh_service.dart';
 import 'package:nekaido_pre/data/services/metadata_source.dart';
+import 'package:nekaido_pre/data/services/metadata_request.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
@@ -80,7 +81,7 @@ BulkMetadataRefreshService _service({
     required bool replaceCover,
   })
   applyAnime,
-  Future<Manga?> Function(Manga manga, MetadataDetails details)? applyManga,
+  BulkMangaApplier? applyManga,
 }) {
   return BulkMetadataRefreshService(
     animeRepository: _AnimeRepo(animes),
@@ -89,11 +90,11 @@ BulkMetadataRefreshService _service({
     applyAnime: applyAnime,
     applyManga:
         applyManga ??
-        (manga, details) async {
+        (manga, details, request) async {
           manga.metadataSource = details.source;
           manga.externalId = details.externalId;
           manga.metadataUpdatedAt = DateTime.now();
-          return manga;
+          return (manga: manga, coverFailed: false);
         },
   );
 }
@@ -175,7 +176,9 @@ void main() {
       expect(report.updated, 1);
       expect(report.skipped, 1);
       expect(report.ambiguous, 1);
-      expect(report.failed, 2);
+      expect(report.failed, 1);
+      expect(report.issues[MetadataReason.empty], 1);
+      expect(report.processed, 5);
       expect(report.cancelled, isFalse);
       expect(source.queries, ['Unique', 'Ambiguous', 'Nothing', 'Broken']);
       expect(applied, [(1, false)]);
@@ -336,11 +339,11 @@ void main() {
         animes: const [],
         mangas: mangas,
         applyAnime: (_, _, {required replaceCover}) async => true,
-        applyManga: (manga, details) async {
+        applyManga: (manga, details, request) async {
           applied.add(manga.id);
           manga.metadataSource = details.source;
           manga.externalId = details.externalId;
-          return manga;
+          return (manga: manga, coverFailed: false);
         },
       );
       var cancelled = false;
@@ -465,6 +468,7 @@ class _FakeBulkService extends Fake implements BulkMetadataRefreshService {
     required String sourceId,
     required bool Function() isCancelled,
     required void Function(BulkRefreshProgress) onProgress,
+    void Function(MetadataRequest)? onRequest,
   }) {
     scopeSeen = scope;
     modeSeen = mode;

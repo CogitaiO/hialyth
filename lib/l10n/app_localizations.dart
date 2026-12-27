@@ -2743,6 +2743,78 @@ abstract class AppLocalizations {
   /// **'Unable to fetch metadata'**
   String get metadataFailed;
 
+  /// No description provided for @metadataEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches found.'**
+  String get metadataEmpty;
+
+  /// No description provided for @metadataAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'No unique match. Use manual search to choose a title.'**
+  String get metadataAmbiguous;
+
+  /// No description provided for @metadataOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach the source. Check your connection and try again.'**
+  String get metadataOffline;
+
+  /// No description provided for @metadataTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The lookup timed out. Try again later.'**
+  String get metadataTimeout;
+
+  /// No description provided for @metadataRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'The source limits requests. Try again later.'**
+  String get metadataRateLimited;
+
+  /// No description provided for @metadataRetryAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Request limit reached. Try again in {seconds} s.'**
+  String metadataRetryAfter(int seconds);
+
+  /// No description provided for @metadataRemoteFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'The source could not complete the request. Try again later.'**
+  String get metadataRemoteFailure;
+
+  /// No description provided for @metadataInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The source returned invalid data.'**
+  String get metadataInvalidResponse;
+
+  /// No description provided for @metadataWriteRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save metadata. Check the title and retry.'**
+  String get metadataWriteRejected;
+
+  /// No description provided for @metadataCoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata saved. The cover could not be updated.'**
+  String get metadataCoverUnavailable;
+
+  /// No description provided for @metadataConflictsUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check the library. Existing titles may use other sources. Keep their saved metadata and switch the default for new lookups?'**
+  String get metadataConflictsUnknown;
+
+  /// No description provided for @libraryUnclassified.
+  ///
+  /// In en, this message translates to:
+  /// **'Files with no usable title: {count}.'**
+  String libraryUnclassified(int count);
+
   /// No description provided for @metadataSearchOptionHint.
   ///
   /// In en, this message translates to:

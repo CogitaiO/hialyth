@@ -3,51 +3,30 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'metadata_sanitizer.dart';
+import 'metadata_request.dart';
 import 'metadata_source.dart';
 import 'shikimori_service.dart';
 
 /// The caller owns [client]. Keep one registry per application so scans and
 /// manual lookups share each site's request budget.
-MetadataRegistry builtInMetadataSources(http.Client client) =>
-    MetadataRegistry(_PacedSource(ShikimoriService(client: client), 90), [
-      _PacedSource(AniListSource(client), 30),
-      _PacedSource(JikanSource(client), 60),
-    ]);
-
-class _PacedSource implements MetadataSource {
-  _PacedSource(this.source, int perMinute)
-    : interval = Duration(milliseconds: (60000 / perMinute).ceil());
-
-  final MetadataSource source;
-  final Duration interval;
-  Future<void> _ready = Future.value();
-
-  @override
-  String get id => source.id;
-  @override
-  String get displayName => source.displayName;
-
-  Future<T> _run<T>(Future<T> Function() request) {
-    final result = _ready.then((_) => request());
-    _ready = result.then<void>(
-      (_) => Future<void>.delayed(interval),
-      onError: (Object error) => Future<void>.delayed(
-        error is MetadataRateLimit ? error.delay : interval,
-      ),
-    );
-    return result;
-  }
-
-  @override
-  Future<List<MetadataCandidate>> search(MetadataKind kind, String query) =>
-      _run(() => source.search(kind, query));
-
-  @override
-  Future<MetadataDetails?> fetchDetails(MetadataKind kind, String externalId) =>
-      _run(() => source.fetchDetails(kind, externalId));
-}
+MetadataRegistry builtInMetadataSources(http.Client client) => MetadataRegistry(
+  PacedMetadataSource(ShikimoriService(client: client), 90),
+  [
+    PacedMetadataSource(AniListSource(client), 30),
+    PacedMetadataSource(JikanSource(client), 60),
+  ],
+);
 
 typedef _Json = Map<String, dynamic>;
+
+List<MetadataCandidate> _results(
+  List rows,
+  MetadataDetails? Function(_Json) parse,
+) => rows.map((row) {
+  final item = row is _Json ? parse(row) : null;
+  if (item == null) throw const FormatException('Invalid metadata item');
+  return item;
+}).toList();
 
 _Json _decode(http.Response response) {
   checkMetadataResponse(response);
@@ -117,11 +96,7 @@ class AniListSource implements MetadataSource {
     );
     final rows = data['Page']?['media'];
     if (rows is! List) throw const FormatException('Missing AniList results');
-    return rows
-        .whereType<_Json>()
-        .map(_parse)
-        .whereType<MetadataCandidate>()
-        .toList();
+    return _results(rows, _parse);
   }
 
   @override
@@ -216,11 +191,7 @@ class JikanSource implements MetadataSource {
     if (query.trim().isEmpty) return [];
     final rows = await _get(kind.name, {'q': query.trim(), 'limit': '10'});
     if (rows is! List) throw const FormatException('Missing Jikan results');
-    return rows
-        .whereType<_Json>()
-        .map(_parse)
-        .whereType<MetadataCandidate>()
-        .toList();
+    return _results(rows, _parse);
   }
 
   @override

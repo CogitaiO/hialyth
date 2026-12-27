@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/operation.dart';
 import '../../data/services/app_data_reset_service.dart';
 import '../../data/services/bulk_metadata_refresh_service.dart';
+import '../../data/services/metadata_request.dart';
 import '../../data/services/preferences_store.dart';
 import '../../widgets/bulk_refresh_sheet.dart';
 import '../../widgets/escapable.dart';
@@ -741,6 +742,7 @@ class _IntegrationsSettings extends ConsumerWidget {
 
     Future<void> selectSource({required bool anime, required String id}) async {
       final next = registry.resolve(id);
+      var unknown = false;
       var animeLibrary = const <Anime>[];
       var mangaLibrary = const <Manga>[];
       final subscription = anime
@@ -748,13 +750,17 @@ class _IntegrationsSettings extends ConsumerWidget {
           : ref.listenManual(mangaLibraryProvider, (_, _) {});
       try {
         if (anime) {
-          animeLibrary = await ref.read(libraryProvider.future);
+          animeLibrary = await ref
+              .read(libraryProvider.future)
+              .timeout(const Duration(seconds: 8));
         } else {
-          mangaLibrary = await ref.read(mangaLibraryProvider.future);
+          mangaLibrary = await ref
+              .read(mangaLibraryProvider.future)
+              .timeout(const Duration(seconds: 8));
         }
-      } catch (_) {
-        // Offline library read failure counts as no conflicting titles; the
-        // saved source preference can still change.
+      } catch (error) {
+        unknown = true;
+        reportMetadataIssue(next.id, 'library', metadataFailure(error).reason);
       } finally {
         subscription.close();
       }
@@ -776,7 +782,7 @@ class _IntegrationsSettings extends ConsumerWidget {
                 )
                 .length;
       if (!context.mounted) return;
-      if (count > 0) {
+      if (unknown || count > 0) {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => ConfirmationDialog(
@@ -786,16 +792,18 @@ class _IntegrationsSettings extends ConsumerWidget {
                   ? dialogContext.l10n.libraryMediaAnime
                   : dialogContext.l10n.libraryMediaManga,
             ),
-            body: dialogContext.l10n.metadataSourceSwitchBody(
-              count,
-              next.displayName,
-            ),
+            body: unknown
+                ? dialogContext.l10n.metadataConflictsUnknown
+                : dialogContext.l10n.metadataSourceSwitchBody(
+                    count,
+                    next.displayName,
+                  ),
             confirmKey: const ValueKey('metadata-source-switch-confirm'),
             confirmLabel: dialogContext.l10n.metadataSourceSwitchConfirm,
             destructive: false,
           ),
         );
-        if (confirmed != true) return;
+        if (confirmed != true || !context.mounted) return;
       }
       final notifier = ref.read(settingsProvider.notifier);
       if (anime) {

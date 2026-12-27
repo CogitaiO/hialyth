@@ -1,11 +1,15 @@
+import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart' show getCrc32;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_cover_cache.dart';
 import '../data/services/manga_metadata_service.dart';
 import '../data/services/metadata_source.dart';
+import '../data/services/metadata_request.dart';
 import '../domain/manga.dart';
 import 'manga_provider.dart';
 import 'metadata_provider.dart';
@@ -27,6 +31,7 @@ class MangaLookupResult {
   const MangaLookupResult({
     required this.query,
     this.manga,
+    this.issue,
     this.candidates = const [],
   });
 
@@ -35,6 +40,7 @@ class MangaLookupResult {
 
   /// Applied manga when a unique exact result was selected.
   final Manga? manga;
+  final MetadataFailure? issue;
 
   /// Candidates waiting for manual selection when [manga] is null.
   final List<MangaMetadataCandidate> candidates;
@@ -62,10 +68,11 @@ final mangaMetadataProvider = Provider<MangaMetadataController>((ref) {
 class MangaMetadataController {
   MangaMetadataController({
     required this._repository,
-    required this._service,
+    required MangaMetadataService service,
     required this._coverCache,
-    this.sourceId = 'shikimori',
-  });
+    String sourceId = 'shikimori',
+  }) : _service = service,
+       sourceId = service.preferredSource(sourceId);
 
   final MangaRepository _repository;
   final MangaMetadataService _service;
@@ -77,27 +84,12 @@ class MangaMetadataController {
   Future<List<MangaMetadataCandidate>> search(
     String query, {
     String? sourceId,
-  }) async {
-    try {
-      return await _service.search(query, sourceId: sourceId ?? this.sourceId);
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<MangaMetadata?> fetchBestMatch(
-    String title, {
-    String? sourceId,
-  }) async {
-    try {
-      return await _service.fetchBestMatch(
-        title,
-        sourceId: sourceId ?? this.sourceId,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+    MetadataRequest? request,
+  }) => _service.search(
+    query,
+    sourceId: sourceId ?? this.sourceId,
+    request: request,
+  );
 
   /// Searches by the local title and applies a single exact/high-confidence
   /// result. Ambiguous or missing matches return null so the UI can open manual
@@ -107,99 +99,142 @@ class MangaMetadataController {
     return result.manga;
   }
 
-  /// Resolves [manga] against Shikimori once for both automatic lookup and the
-  /// details screen. Exact normalized title/alternative matches are applied
-  /// automatically; ambiguity is returned so the UI can open manual selection
-  /// with the cleaned local title already filled in.
-  Future<MangaLookupResult> lookup(Manga manga) async {
+  Future<MangaLookupResult> lookup(
+    Manga manga, {
+    MetadataRequest? request,
+  }) async {
     final query = cleanMangaTitle(manga.title);
-    final candidates = await search(query);
-    if (candidates.isEmpty) {
-      return MangaLookupResult(query: query);
-    }
-    final exact = _exactMatches(manga, query, candidates);
-    if (exact.length != 1) {
-      return MangaLookupResult(query: query, candidates: candidates);
-    }
-    final updated = await selectCandidate(manga, exact.single);
-    if (updated == null) {
-      return MangaLookupResult(query: query);
-    }
-    return MangaLookupResult(query: query, manga: updated);
-  }
-
-  List<MangaMetadataCandidate> _exactMatches(
-    Manga manga,
-    String query,
-    List<MangaMetadataCandidate> candidates,
-  ) {
-    final localNames = <String>{
-      query,
-      ...manga.alternativeTitles.map(cleanMangaTitle),
-    }.map(_normalize).where((name) => name.isNotEmpty).toSet();
-    if (localNames.isEmpty) return const [];
-    return candidates.where((candidate) {
-      final names = {
-        candidate.title,
-        ...candidate.alternativeTitles,
-      }.map(_normalize);
-      return names.any(localNames.contains);
-    }).toList();
-  }
-
-  String _normalize(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-      .trim();
-
-  Future<Manga?> selectCandidate(
-    Manga manga,
-    MangaMetadataCandidate candidate,
-  ) async {
-    MangaMetadata? metadata;
+    final job = request ?? MetadataRequest();
     try {
-      metadata = await _service.fetchDetails(
+      final candidates = await search(query, request: job);
+      if (candidates.isEmpty) {
+        return MangaLookupResult(
+          query: query,
+          issue: const MetadataFailure(MetadataReason.empty),
+        );
+      }
+      final exact = exactMetadataMatches(candidates, [
+        query,
+        ...manga.alternativeTitles.map(cleanMangaTitle),
+      ]);
+      if (exact.length != 1 ||
+          (manga.hasMetadata &&
+              (manga.metadataSource != exact.single.source ||
+                  manga.externalId != exact.single.externalId))) {
+        return MangaLookupResult(query: query, candidates: candidates);
+      }
+      return await selectCandidate(manga, exact.single, request: job);
+    } catch (error) {
+      return MangaLookupResult(query: query, issue: metadataFailure(error));
+    }
+  }
+
+  Future<MangaLookupResult> selectCandidate(
+    Manga manga,
+    MangaMetadataCandidate candidate, {
+    MetadataRequest? request,
+  }) async {
+    final query = cleanMangaTitle(manga.title);
+    final job = request ?? MetadataRequest();
+    try {
+      final metadata = await _service.fetchDetails(
         candidate.externalId,
         sourceId: candidate.source,
+        request: job,
       );
-    } catch (_) {
-      metadata = null;
+      final result = await applyMetadata(manga, metadata, job);
+      return MangaLookupResult(
+        query: query,
+        manga: result.manga,
+        issue: result.coverFailed
+            ? const MetadataFailure(MetadataReason.coverUnavailable)
+            : null,
+      );
+    } catch (error) {
+      return MangaLookupResult(query: query, issue: metadataFailure(error));
     }
-    if (metadata == null) return null;
-    return applyMetadata(manga, metadata);
   }
 
-  Future<Manga?> applyMetadata(Manga manga, MangaMetadata metadata) async {
+  Future<MangaMetadataWrite> applyMetadata(
+    Manga manga,
+    MangaMetadata metadata,
+    MetadataRequest request,
+  ) async {
     String? cachedCoverPath;
-    if (metadata.coverUrl != null && metadata.coverUrl!.isNotEmpty) {
-      final bytes = await _service.downloadCover(metadata.coverUrl);
-      if (bytes != null && bytes.isNotEmpty) {
-        await _storeCover(metadata, bytes);
-        cachedCoverPath = _coverCache.pathFor(_coverKey(metadata));
-      } else if (manga.metadataCoverUrl == metadata.coverUrl) {
-        cachedCoverPath = manga.metadataCoverCachePath;
+    var url = metadata.coverUrl;
+    var coverFailed = false;
+    if (url != null && url.isNotEmpty) {
+      final bytes = await request.read(() => _service.downloadCover(url));
+      if (bytes != null && await _decodes(bytes)) {
+        request.check();
+        // The same URL can serve new artwork. A rejected DB update must
+        // leave the bytes referenced by the previous record intact.
+        final key = '${_coverKey(metadata)}|${bytes.length}|${getCrc32(bytes)}';
+        cachedCoverPath = await _coverCache.store(key, bytes);
       }
-    } else {
-      cachedCoverPath = manga.metadataCoverCachePath;
+      coverFailed = cachedCoverPath == null;
     }
-    return _repository.updateMetadata(
-      manga.id,
-      description: metadata.description.isEmpty ? null : metadata.description,
-      genres: metadata.genres,
-      alternativeTitles: metadata.alternativeTitles,
-      author: metadata.author,
-      status: metadata.status.isEmpty ? null : metadata.status,
-      year: metadata.year,
-      metadataSource: metadata.source,
-      externalId: metadata.externalId,
-      metadataCoverUrl: metadata.coverUrl,
-      metadataCoverCachePath: cachedCoverPath,
-      metadataUpdatedAt: DateTime.now(),
+    final previous = manga.metadataCoverCachePath;
+    if (cachedCoverPath == null &&
+        previous != null &&
+        manga.metadataSource == metadata.source &&
+        manga.externalId == metadata.externalId &&
+        File(previous).parent.path == _coverCache.directory.path) {
+      try {
+        if (await _decodes(await File(previous).readAsBytes())) {
+          cachedCoverPath = previous;
+          url = manga.metadataCoverUrl;
+        }
+      } on FileSystemException {
+        // A missing old cache file cannot be used as a fallback.
+      }
+    }
+    request.check();
+    final updated = await saveMetadata(
+      metadata.source,
+      () => _repository.updateMetadata(
+        manga.id,
+        expected: manga,
+        description: metadata.description.isEmpty ? null : metadata.description,
+        genres: metadata.genres,
+        alternativeTitles: metadata.alternativeTitles,
+        author: metadata.author,
+        status: metadata.status.isEmpty ? null : metadata.status,
+        year: metadata.year,
+        metadataSource: metadata.source,
+        externalId: metadata.externalId,
+        metadataCoverUrl: url,
+        metadataCoverCachePath: cachedCoverPath,
+        metadataUpdatedAt: DateTime.now(),
+      ),
     );
+    if (coverFailed) {
+      reportMetadataIssue(
+        metadata.source,
+        'cover',
+        MetadataReason.coverUnavailable,
+      );
+    }
+    return (manga: updated!, coverFailed: coverFailed);
   }
 
-  Future<void> _storeCover(MangaMetadata metadata, Uint8List bytes) async {
-    await _coverCache.store(_coverKey(metadata), bytes);
+  Future<bool> _decodes(Uint8List bytes) async {
+    if (bytes.isEmpty) return false;
+    try {
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 1,
+        targetHeight: 1,
+      );
+      try {
+        (await codec.getNextFrame()).image.dispose();
+        return true;
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      return false;
+    }
   }
 
   String _coverKey(MangaMetadata metadata) =>

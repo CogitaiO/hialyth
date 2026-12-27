@@ -66,6 +66,16 @@ class _BlockingMangaRepository extends MemoryMangaRepository {
   }
 }
 
+class _RetryMetadataRepository extends MemoryMangaRepository {
+  bool failWrite = false;
+
+  @override
+  Future<Manga?> getMangaById(int id) {
+    if (failWrite) throw StateError('private write failure');
+    return super.getMangaById(id);
+  }
+}
+
 Future<void> _pumpUntil(
   WidgetTester tester,
   bool Function() condition, {
@@ -361,59 +371,80 @@ void main() {
     expect(preferences.readIgnoredEntries(), hasLength(1));
   });
 
-  testWidgets('details fetch applies exact metadata and keeps local cover', (
-    tester,
-  ) async {
-    final root = Directory.systemTemp.createTempSync('hialyth_ui_meta_');
-    final coverDir = Directory.systemTemp.createTempSync(
-      'hialyth_ui_meta_cov_',
-    );
-    addTearDown(() {
-      root.deleteSync(recursive: true);
-      coverDir.deleteSync(recursive: true);
-    });
-    final repository = MemoryMangaRepository();
-    await _seedDetailsManga(tester, repository, root);
-    final localCover = File('${root.path}/local.cover');
-    final service = MangaMetadataService(
-      client: _metadataClient(
-        query: 'Ambiguous',
-        searchResults: [_searchJson(1, 'Ambiguous', 'Неоднозначный')],
-        details: {1: _detailsJson(1, 'Ambiguous', 'Неоднозначный')},
-      ),
-    );
-    final mounted = await _mount(
-      tester,
-      MangaDetailsScreen(mangaId: repository.mangasForTest.single.id),
-      repository: repository,
-      coverDir: coverDir,
-      metadataService: service,
-    );
-    expect(
-      find.text(
-        'No metadata yet. Lookup uses Shikimori and works offline once cached.',
-      ),
-      findsWidgets,
-    );
-    await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
-    await _pumpUntil(
-      tester,
-      () =>
-          find.text('Detailed summary for Неоднозначный').evaluate().isNotEmpty,
-    );
-    final updated = repository.mangasForTest.single;
-    expect(updated.metadataSource, 'shikimori');
-    expect(updated.externalId, '1');
-    expect(updated.description, contains('Detailed summary'));
-    expect(updated.genres, contains('Экшен'));
-    expect(updated.author, 'Автор Один');
-    expect(localCover.readAsBytesSync(), [1, 2, 3]);
-    expect(File(updated.metadataCoverCachePath!).readAsBytesSync(), [9, 8, 7]);
-    expect(mounted.prefs, isNotNull);
-    service.dispose();
-  });
+  testWidgets(
+    'details fetch recovers after a thrown write and keeps local cover',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync('hialyth_ui_meta_');
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_ui_meta_cov_',
+      );
+      addTearDown(() {
+        root.deleteSync(recursive: true);
+        coverDir.deleteSync(recursive: true);
+      });
+      final repository = _RetryMetadataRepository();
+      await _seedDetailsManga(tester, repository, root);
+      final localCover = File('${root.path}/local.cover');
+      final service = MangaMetadataService(
+        client: _metadataClient(
+          query: 'Ambiguous',
+          searchResults: [_searchJson(1, 'Ambiguous', 'Неоднозначный')],
+          details: {1: _detailsJson(1, 'Ambiguous', 'Неоднозначный')},
+          coverBytes: buildPng(width: 2, height: 3),
+        ),
+      );
+      final mounted = await _mount(
+        tester,
+        MangaDetailsScreen(mangaId: repository.mangasForTest.single.id),
+        repository: repository,
+        coverDir: coverDir,
+        metadataService: service,
+      );
+      expect(
+        find.text(
+          'No metadata yet. Lookup uses Shikimori and works offline once cached.',
+        ),
+        findsWidgets,
+      );
+      repository.failWrite = true;
+      await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
+      await _pumpUntil(
+        tester,
+        () => find
+            .textContaining('Could not save metadata')
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(repository.mangasForTest.single.hasMetadata, isFalse);
+      expect(find.textContaining('private write failure'), findsNothing);
+      repository.failWrite = false;
+      await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
+      await _pumpUntil(
+        tester,
+        () => find
+            .text('Detailed summary for Неоднозначный')
+            .evaluate()
+            .isNotEmpty,
+      );
+      final updated = repository.mangasForTest.single;
+      expect(updated.metadataSource, 'shikimori');
+      expect(updated.externalId, '1');
+      expect(updated.description, contains('Detailed summary'));
+      expect(updated.genres, contains('Экшен'));
+      expect(updated.author, 'Автор Один');
+      expect(localCover.readAsBytesSync(), [1, 2, 3]);
+      expect(
+        File(updated.metadataCoverCachePath!).readAsBytesSync(),
+        buildPng(width: 2, height: 3),
+      );
+      expect(mounted.prefs, isNotNull);
+      service.dispose();
+    },
+  );
 
   testWidgets('ambiguous metadata opens manual search and selection', (
     tester,

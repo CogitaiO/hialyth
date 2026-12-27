@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/services/bulk_metadata_refresh_service.dart';
+import '../data/services/metadata_request.dart';
 import 'manga_metadata_provider.dart';
 import 'manga_provider.dart';
 import 'metadata_provider.dart';
@@ -16,8 +17,13 @@ final bulkRefreshServiceProvider = Provider<BulkMetadataRefreshService>((ref) {
     animeRepository: animeRepository,
     mangaRepository: mangaRepository,
     registry: registry,
-    applyAnime: (anime, details, {required replaceCover}) => animeRepository
-        .applyMetadata(anime.id, details, replaceCover: replaceCover),
+    applyAnime: (anime, details, {required replaceCover}) =>
+        animeRepository.applyMetadata(
+          anime.id,
+          details,
+          expected: anime,
+          replaceCover: replaceCover,
+        ),
     applyManga: mangaController.applyMetadata,
   );
 });
@@ -43,7 +49,7 @@ class BulkRefreshState {
   final int total;
   final String? currentTitle;
   final BulkRefreshReport? report;
-  final String? error;
+  final MetadataReason? error;
 
   bool get hasFinished => !running && report != null;
 }
@@ -55,9 +61,24 @@ final bulkRefreshProvider =
 
 class BulkRefreshController extends Notifier<BulkRefreshState> {
   bool _cancelRequested = false;
+  MetadataRequest? _active;
 
   @override
-  BulkRefreshState build() => const BulkRefreshState();
+  BulkRefreshState build() {
+    ref.onDispose(() => _active?.cancel());
+    ref.listen(settingsProvider, (previous, next) {
+      if (previous == null || !state.running) return;
+      final changed = switch (state.scope) {
+        BulkRefreshScope.anime =>
+          previous.animeMetadataSource != next.animeMetadataSource,
+        BulkRefreshScope.manga =>
+          previous.mangaMetadataSource != next.mangaMetadataSource,
+        null => false,
+      };
+      if (changed) cancel();
+    });
+    return const BulkRefreshState();
+  }
 
   Future<void> start({
     required BulkRefreshScope scope,
@@ -78,7 +99,8 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
             scope: scope,
             mode: mode,
             sourceId: sourceId,
-            isCancelled: () => _cancelRequested,
+            isCancelled: () => _cancelRequested || !ref.mounted,
+            onRequest: (request) => _active = request,
             onProgress: (progress) {
               if (!ref.mounted) return;
               state = BulkRefreshState(
@@ -102,13 +124,18 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
       );
     } catch (error) {
       if (!ref.mounted) return;
-      state = BulkRefreshState(scope: scope, mode: mode, error: '$error');
+      final reason = metadataFailure(error).reason;
+      reportMetadataIssue(sourceId, 'library', reason);
+      state = BulkRefreshState(scope: scope, mode: mode, error: reason);
+    } finally {
+      _active = null;
     }
   }
 
   void cancel() {
     if (!state.running) return;
     _cancelRequested = true;
+    _active?.cancel();
     state = BulkRefreshState(
       running: true,
       cancelling: true,

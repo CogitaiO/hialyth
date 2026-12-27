@@ -3,6 +3,7 @@ import '../repositories/manga_repository.dart';
 import '../../domain/anime.dart';
 import '../../domain/manga.dart';
 import 'genre_facets.dart';
+import 'metadata_request.dart';
 import 'metadata_source.dart';
 import 'manga_metadata_service.dart';
 
@@ -30,6 +31,7 @@ class BulkRefreshReport {
     required this.failed,
     required this.ambiguous,
     required this.cancelled,
+    this.issues = const {},
   });
 
   final int total;
@@ -38,13 +40,20 @@ class BulkRefreshReport {
   final int failed;
   final int ambiguous;
   final bool cancelled;
+  final Map<MetadataReason, int> issues;
 
-  int get processed => updated + skipped + failed + ambiguous;
+  int get processed =>
+      updated +
+      skipped +
+      failed +
+      ambiguous +
+      (issues[MetadataReason.empty] ?? 0);
 }
 
-typedef BulkMangaApplier = Future<Manga?> Function(
+typedef BulkMangaApplier = Future<MangaMetadataWrite> Function(
   Manga manga,
   MetadataDetails details,
+  MetadataRequest request,
 );
 typedef BulkAnimeApplier = Future<bool> Function(
   Anime anime,
@@ -52,8 +61,6 @@ typedef BulkAnimeApplier = Future<bool> Function(
   required bool replaceCover,
 });
 
-/// Explicit bulk metadata refresh with cooperative cancellation. Ambiguous or
-/// unmatched titles are never written; existing saved metadata stays intact.
 class BulkMetadataRefreshService {
   const BulkMetadataRefreshService({
     required this.animeRepository,
@@ -75,204 +82,106 @@ class BulkMetadataRefreshService {
     required String sourceId,
     required bool Function() isCancelled,
     required void Function(BulkRefreshProgress) onProgress,
-  }) => switch (scope) {
-    BulkRefreshScope.anime => _refreshAnime(
-      mode: mode,
-      sourceId: sourceId,
-      isCancelled: isCancelled,
-      onProgress: onProgress,
-    ),
-    BulkRefreshScope.manga => _refreshManga(
-      mode: mode,
-      sourceId: sourceId,
-      isCancelled: isCancelled,
-      onProgress: onProgress,
-    ),
-  };
-
-  Future<BulkRefreshReport> _refreshAnime({
-    required BulkRefreshMode mode,
-    required String sourceId,
-    required bool Function() isCancelled,
-    required void Function(BulkRefreshProgress) onProgress,
+    void Function(MetadataRequest)? onRequest,
   }) async {
-    final items = await animeRepository.getAllAnimes();
     final source = registry.resolve(sourceId);
-    var updated = 0, skipped = 0, failed = 0, ambiguous = 0;
-    var processed = 0;
+    final kind = scope == BulkRefreshScope.anime
+        ? MetadataKind.anime
+        : MetadataKind.manga;
+    final List<Object> items = switch (scope) {
+      BulkRefreshScope.anime => await animeRepository.getAllAnimes(),
+      BulkRefreshScope.manga => await mangaRepository.getAllMangas(),
+    };
+    var updated = 0, skipped = 0, failed = 0, ambiguous = 0, processed = 0;
     var cancelled = false;
-    onProgress(BulkRefreshProgress(processed: 0, total: items.length));
-    for (final anime in items) {
-      if (isCancelled()) {
-        cancelled = true;
-        break;
-      }
-      if (!_animeNeedsRefresh(anime, mode)) {
-        skipped++;
-        processed++;
-        onProgress(
-          BulkRefreshProgress(
-            processed: processed,
-            total: items.length,
-            currentTitle: anime.title,
-          ),
-        );
-        continue;
-      }
-      onProgress(
-        BulkRefreshProgress(
-          processed: processed,
-          total: items.length,
-          currentTitle: anime.title,
-        ),
-      );
-      try {
-        final candidates = await source.search(MetadataKind.anime, anime.title);
-        if (isCancelled()) {
-          cancelled = true;
-          break;
-        }
-        if (candidates.isEmpty) {
-          failed++;
-        } else {
-          final exact = _exactMatches(candidates, {
-            anime.title,
-            if (anime.scanTitle?.trim().isNotEmpty ?? false)
-              anime.scanTitle!.trim(),
-          });
-          if (exact.length != 1) {
-            ambiguous++;
-          } else {
-            final details = await source.fetchDetails(
-              MetadataKind.anime,
-              exact.single.externalId,
-            );
-            if (isCancelled()) {
-              cancelled = true;
-              break;
-            }
-            if (details == null) {
-              failed++;
-            } else {
-              final applied = await applyAnime(
-                anime,
-                details,
-                replaceCover: mode == BulkRefreshMode.all,
-              );
-              if (applied) {
-                updated++;
-              } else {
-                failed++;
-              }
-            }
-          }
-        }
-      } catch (_) {
-        failed++;
-      }
-      processed++;
-      onProgress(
-        BulkRefreshProgress(
-          processed: processed,
-          total: items.length,
-          currentTitle: anime.title,
-        ),
-      );
-    }
-    return BulkRefreshReport(
-      total: items.length,
-      updated: updated,
-      skipped: skipped,
-      failed: failed,
-      ambiguous: ambiguous,
-      cancelled: cancelled,
+    final issues = <MetadataReason, int>{};
+    void count(MetadataReason reason) =>
+        issues.update(reason, (n) => n + 1, ifAbsent: () => 1);
+    void progress(String? title) => onProgress(
+      BulkRefreshProgress(
+        processed: processed,
+        total: items.length,
+        currentTitle: title,
+      ),
     );
-  }
 
-  Future<BulkRefreshReport> _refreshManga({
-    required BulkRefreshMode mode,
-    required String sourceId,
-    required bool Function() isCancelled,
-    required void Function(BulkRefreshProgress) onProgress,
-  }) async {
-    final items = await mangaRepository.getAllMangas();
-    final source = registry.resolve(sourceId);
-    var updated = 0, skipped = 0, failed = 0, ambiguous = 0;
-    var processed = 0;
-    var cancelled = false;
-    onProgress(BulkRefreshProgress(processed: 0, total: items.length));
-    for (final manga in items) {
+    progress(null);
+    for (final item in items) {
       if (isCancelled()) {
         cancelled = true;
         break;
       }
-      if (!_mangaNeedsRefresh(manga, mode)) {
-        skipped++;
-        processed++;
-        onProgress(
-          BulkRefreshProgress(
-            processed: processed,
-            total: items.length,
-            currentTitle: manga.title,
-          ),
-        );
-        continue;
-      }
-      onProgress(
-        BulkRefreshProgress(
-          processed: processed,
-          total: items.length,
-          currentTitle: manga.title,
+      final (title, query, aliases, bound, genres) = switch (item) {
+        Anime a => (
+          a.title,
+          a.title,
+          [if (a.scanTitle != null) a.scanTitle!],
+          a.hasMetadata,
+          a.genres,
         ),
-      );
-      try {
-        final query = cleanMangaTitle(manga.title);
-        final candidates = await source.search(MetadataKind.manga, query);
-        if (isCancelled()) {
-          cancelled = true;
-          break;
-        }
-        if (candidates.isEmpty) {
-          failed++;
-        } else {
-          final exact = _exactMatches(candidates, {
+        Manga m => (
+          m.title,
+          cleanMangaTitle(m.title),
+          m.alternativeTitles.map(cleanMangaTitle),
+          m.hasMetadata,
+          m.genres,
+        ),
+        _ => throw StateError('Unknown media kind'),
+      };
+      final needed = switch (mode) {
+        BulkRefreshMode.missingMetadata => !bound,
+        BulkRefreshMode.missingGenres =>
+          bound && savedTrimmedGenres(genres).isEmpty,
+        BulkRefreshMode.all => true,
+      };
+      if (!needed) {
+        skipped++;
+      } else {
+        progress(title);
+        final request = MetadataRequest(isCancelled: isCancelled);
+        onRequest?.call(request);
+        try {
+          final details = await request.match(
+            source,
+            kind,
             query,
-            ...manga.alternativeTitles.map(cleanMangaTitle),
-          });
-          if (exact.length != 1) {
+            aliases: aliases,
+          );
+          request.check();
+          if (details == null) {
+            count(MetadataReason.empty);
+          } else {
+            switch (item) {
+              case Anime():
+                await saveMetadata(
+                  source.id,
+                  () => applyAnime(
+                    item,
+                    details,
+                    replaceCover: mode == BulkRefreshMode.all,
+                  ),
+                );
+              case Manga():
+                final result = await applyManga(item, details, request);
+                if (result.coverFailed) count(MetadataReason.coverUnavailable);
+            }
+            updated++;
+          }
+        } catch (error) {
+          final reason = metadataFailure(error).reason;
+          if (reason == MetadataReason.cancelled) {
+            cancelled = true;
+            break;
+          } else if (reason == MetadataReason.ambiguous) {
             ambiguous++;
           } else {
-            final details = await source.fetchDetails(
-              MetadataKind.manga,
-              exact.single.externalId,
-            );
-            if (isCancelled()) {
-              cancelled = true;
-              break;
-            }
-            if (details == null) {
-              failed++;
-            } else {
-              final applied = await applyManga(manga, details);
-              if (applied != null) {
-                updated++;
-              } else {
-                failed++;
-              }
-            }
+            count(reason);
+            failed++;
           }
         }
-      } catch (_) {
-        failed++;
       }
       processed++;
-      onProgress(
-        BulkRefreshProgress(
-          processed: processed,
-          total: items.length,
-          currentTitle: manga.title,
-        ),
-      );
+      progress(title);
     }
     return BulkRefreshReport(
       total: items.length,
@@ -280,40 +189,8 @@ class BulkMetadataRefreshService {
       skipped: skipped,
       failed: failed,
       ambiguous: ambiguous,
-      cancelled: cancelled,
+      cancelled: cancelled || isCancelled(),
+      issues: issues,
     );
-  }
-
-  bool _animeNeedsRefresh(Anime anime, BulkRefreshMode mode) => switch (mode) {
-    BulkRefreshMode.missingMetadata => !anime.hasMetadata,
-    BulkRefreshMode.missingGenres =>
-      anime.hasMetadata && savedTrimmedGenres(anime.genres).isEmpty,
-    BulkRefreshMode.all => true,
-  };
-
-  bool _mangaNeedsRefresh(Manga manga, BulkRefreshMode mode) => switch (mode) {
-    BulkRefreshMode.missingMetadata => !manga.hasMetadata,
-    BulkRefreshMode.missingGenres =>
-      manga.hasMetadata && savedTrimmedGenres(manga.genres).isEmpty,
-    BulkRefreshMode.all => true,
-  };
-
-  List<MetadataCandidate> _exactMatches(
-    List<MetadataCandidate> candidates,
-    Set<String> localNames,
-  ) {
-    final normalizedLocal = localNames
-        .map(normalizeMetadataTitle)
-        .where((name) => name.isNotEmpty)
-        .toSet();
-    if (normalizedLocal.isEmpty) return const [];
-    return [
-      for (final candidate in candidates)
-        if ({
-          candidate.title,
-          ...candidate.alternativeTitles,
-        }.map(normalizeMetadataTitle).any(normalizedLocal.contains))
-          candidate,
-    ];
   }
 }

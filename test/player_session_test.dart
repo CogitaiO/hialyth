@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,11 +12,13 @@ import 'player_loading_test.dart' as fakes;
 class _SkipService extends Fake implements AniSkipService {
   final calls = <(int, int)>[];
   List<SkipInterval> intervals = const [];
+  Completer<void>? gate;
 
   @override
-  Future<List<SkipInterval>> getSkipTimes(int malId, int episodeNumber) async {
+  Future<SkipLookup> getSkipTimes(int malId, int episodeNumber) async {
     calls.add((malId, episodeNumber));
-    return intervals;
+    if (gate != null) await gate!.future;
+    return SkipLookup(intervals);
   }
 }
 
@@ -27,6 +30,7 @@ class _SkipRepository extends fakes.Repository {
     int id,
     EpisodeSkipData data, {
     required int expectedMalId,
+    bool Function()? isCurrent,
   }) async {
     if (records[id]?.shikimoriId != expectedMalId) return false;
     cached[data.episodePath ?? ''] = data.intervals;
@@ -72,6 +76,19 @@ void main() {
       expect(notifier.state.skipIntervals, hasLength(1));
       expect(notifier.state.skipIntervals.single.type, 'op');
       expect(repo.cached[path], hasLength(1));
+
+      final delayedPath = (await File(
+        '${dir.path}/Show - 02.mkv',
+      ).create()).path;
+      repo.records[1]!.episodePaths = [path, delayedPath];
+      skipService.gate = Completer<void>();
+      await notifier.loadVideo(1, delayedPath);
+      expect(notifier.state.isPlaying, isTrue);
+      expect(skipService.calls.last, (42, 2));
+      notifier.cancelPendingLoad();
+      skipService.gate!.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.cached.containsKey(delayedPath), isFalse);
     },
   );
 }

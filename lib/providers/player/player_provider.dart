@@ -875,7 +875,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (episode == null) return;
     try {
       final malId = anime.shikimoriId!;
-      final skips = await _aniSkipService.getSkipTimes(malId, episode);
+      final skips = (await _aniSkipService.getSkipTimes(
+        malId,
+        episode,
+      )).intervals;
       if (!_current(generation) || skips.isEmpty) return;
       final accepted = await _repository.cacheSkipData(
         anime.id,
@@ -890,6 +893,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
               )
               .toList(),
         expectedMalId: malId,
+        isCurrent: () => _current(generation),
       );
       if (!accepted || !_current(generation)) return;
       state = state.copyWith(

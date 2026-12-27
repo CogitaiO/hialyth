@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'metadata_sanitizer.dart';
+import 'metadata_request.dart';
 import 'metadata_source.dart';
 
 class ShikimoriService implements MetadataSource {
@@ -20,15 +21,8 @@ class ShikimoriService implements MetadataSource {
   final String baseUrl;
   final Duration timeout;
 
-  Future<MetadataDetails?> fetchAnimeDetails(String title) async {
-    try {
-      final matches = await search(MetadataKind.anime, title, limit: 1);
-      if (matches.isEmpty) return null;
-      return await fetchDetails(MetadataKind.anime, matches.first.externalId);
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<MetadataDetails?> fetchAnimeDetails(String title) =>
+      MetadataRequest().match(this, MetadataKind.anime, title);
 
   @override
   Future<List<MetadataCandidate>> search(
@@ -43,14 +37,16 @@ class ShikimoriService implements MetadataSource {
     );
     final response = await _get(uri);
     final data = jsonDecode(utf8.decode(response.bodyBytes));
-    if (data is! List) return const [];
+    if (data is! List) throw const FormatException();
     final results = <MetadataCandidate>[];
     for (final raw in data) {
-      if (raw is! Map) continue;
+      if (raw is! Map) throw const FormatException();
       final map = Map<String, dynamic>.from(raw);
       final malId = int.tryParse('${map['id']}');
       final name = (map['name'] as String? ?? '').trim();
-      if (malId == null || malId <= 0 || name.isEmpty) continue;
+      if (malId == null || malId <= 0 || name.isEmpty) {
+        throw const FormatException();
+      }
       final russian = (map['russian'] as String? ?? '').trim();
       results.add(
         MetadataCandidate(

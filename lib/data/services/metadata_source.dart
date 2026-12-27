@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
 
 enum MetadataKind { anime, manga }
@@ -12,18 +14,52 @@ class MetadataRateLimit implements Exception {
   final Duration delay;
 }
 
+class MetadataHttpFailure implements Exception {
+  const MetadataHttpFailure(this.status);
+  final int status;
+}
+
 void checkMetadataResponse(http.Response response) {
   if (response.statusCode == 429) {
-    final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+    final value = response.headers['retry-after']?.trim() ?? '';
+    var seconds = int.tryParse(value);
+    if (seconds == null && value.isNotEmpty) {
+      try {
+        seconds =
+            (HttpDate.parse(value).difference(DateTime.now()).inMilliseconds /
+                    1000)
+                .ceil();
+      } on HttpException {
+        // Use the default cooldown when the server omits a usable delay.
+      }
+    }
     throw MetadataRateLimit(
-      Duration(seconds: seconds != null && seconds > 0 ? seconds : 60),
+      Duration(
+        seconds: seconds != null && seconds > 0 ? seconds.clamp(1, 86400) : 60,
+      ),
     );
   }
   if (response.statusCode != 200) {
-    throw http.ClientException(
-      'Metadata request failed: ${response.statusCode}',
-    );
+    throw MetadataHttpFailure(response.statusCode);
   }
+}
+
+List<MetadataCandidate> exactMetadataMatches(
+  Iterable<MetadataCandidate> candidates,
+  Iterable<String> titles,
+) {
+  final names = titles
+      .map(normalizeMetadataTitle)
+      .where((s) => s.isNotEmpty)
+      .toSet();
+  return [
+    for (final candidate in candidates)
+      if ([
+        candidate.title,
+        ...candidate.alternativeTitles,
+      ].map(normalizeMetadataTitle).any(names.contains))
+        candidate,
+  ];
 }
 
 class MetadataCandidate {
@@ -110,4 +146,6 @@ class MetadataRegistry {
   /// For preferences only. Never reinterpret a saved ID on another site.
   MetadataSource resolve(String? id) => _sources[id] ?? fallback;
   MetadataSource? byId(String id) => _sources[id];
+  MetadataSource require(String id) =>
+      byId(id) ?? (throw const FormatException('Unknown metadata source'));
 }

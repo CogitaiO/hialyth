@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/localization/l10n.dart';
+import '../core/localization/metadata_messages.dart';
 import '../l10n/app_localizations.dart';
 import '../data/services/bulk_metadata_refresh_service.dart';
 import '../providers/bulk_refresh_provider.dart';
@@ -238,7 +239,7 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
         if (state.error != null) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            state.error!,
+            l10n.metadataMessage(state.error!),
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: tokens.textMuted),
           ),
@@ -281,6 +282,8 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
         Text(l10n.bulkRefreshReportAmbiguous(report.ambiguous)),
         const SizedBox(height: AppSpacing.xs),
         Text(l10n.bulkRefreshReportFailed(report.failed)),
+        for (final entry in report.issues.entries)
+          Text('${entry.value} · ${l10n.metadataMessage(entry.key)}'),
         const SizedBox(height: AppSpacing.lg),
         FilledButton(
           key: const ValueKey('bulk-refresh-close'),

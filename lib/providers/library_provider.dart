@@ -271,7 +271,8 @@ final scannerProvider = Provider<FileDiscoveryService>((ref) {
   final repo = ref.watch(animeRepoProvider);
   return FileDiscoveryService(
     repo,
-    metadataLookup: (title) => ref.read(animeMetadataFetcherProvider)(title),
+    metadataLookup: (title, request) =>
+        ref.read(animeMetadataFetcherProvider)(title, request),
   );
 });
 

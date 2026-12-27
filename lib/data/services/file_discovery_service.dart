@@ -5,6 +5,7 @@ import 'dart:isolate';
 import '../repositories/anime_repository.dart';
 import 'anime_filename_parser.dart';
 import 'android_documents.dart';
+import 'metadata_request.dart';
 import 'metadata_source.dart';
 import 'shikimori_service.dart';
 
@@ -12,16 +13,23 @@ class ScanResult {
   const ScanResult({
     this.titles = 0,
     this.files = 0,
+    this.unclassified = 0,
+    this.metadataIssues = const {},
     this.warnings = const [],
     this.cancelled = false,
   });
   final int titles;
   final int files;
+  final int unclassified;
+  final Map<MetadataReason, int> metadataIssues;
   final List<String> warnings;
   final bool cancelled;
 }
 
-typedef MetadataLookup = Future<MetadataDetails?> Function(String title);
+typedef MetadataLookup = Future<MetadataDetails?> Function(
+  String title,
+  MetadataRequest request,
+);
 typedef DirectoryScanWorker = void Function((String, SendPort));
 typedef AndroidScanGroupWorker = Future<Map<String, List<String>>> Function(
   List<Map<String, String>> files,
@@ -35,9 +43,7 @@ Map<String, List<String>> _groupAndroidFiles(List<Map<String, String>> files) {
   final grouped = <String, List<String>>{};
   for (final file in files) {
     final title = AnimeFilenameParser.parseTitle(file['name']!);
-    if (title.isNotEmpty) {
-      grouped.putIfAbsent(title, () => []).add(file['uri']!);
-    }
+    grouped.putIfAbsent(title, () => []).add(file['uri']!);
   }
   return grouped;
 }
@@ -49,7 +55,7 @@ class FileDiscoveryService {
     DirectoryScanWorker? scanWorker,
     AndroidScanGroupWorker? androidScanWorker,
     this.scanTimeout = const Duration(minutes: 2),
-  }) : _lookup = metadataLookup ?? ShikimoriService().fetchAnimeDetails,
+  }) : _lookup = metadataLookup ?? _defaultLookup(),
        _scanWorker = scanWorker ?? _runScan,
        _androidScanWorker = androidScanWorker ?? _groupAndroidFilesInIsolate;
   final AnimeRepository _repository;
@@ -57,6 +63,11 @@ class FileDiscoveryService {
   final DirectoryScanWorker _scanWorker;
   final AndroidScanGroupWorker _androidScanWorker;
   final Duration scanTimeout;
+
+  static MetadataLookup _defaultLookup() {
+    final source = PacedMetadataSource(ShikimoriService(), 90);
+    return (title, request) => request.match(source, MetadataKind.anime, title);
+  }
 
   Future<ScanResult> scanAndGroupFiles(
     String folderPath, {
@@ -86,42 +97,66 @@ class FileDiscoveryService {
     if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
     // Import local media before any network request. Progress and notes are
     // preserved by transactional field updates in the repository.
-    final affected = await _repository.reconcileScan(root, grouped);
+    final unclassified = grouped[''] ?? const <String>[];
+    final titles = {...grouped}..remove('');
+    final affected = await _repository.reconcileScan(
+      root,
+      titles,
+      unclassified: unclassified.toSet(),
+    );
     final warnings = <String>[];
+    final issues = <MetadataReason, int>{};
+    MetadataRequest? active;
+    var stopped = false;
+    cancellation?.then((_) {
+      stopped = true;
+      active?.cancel();
+    });
+    bool cancelled() => stopped || isCancelled?.call() == true;
     for (final anime in affected) {
-      if (isCancelled?.call() == true) {
-        return ScanResult(
-          titles: grouped.length,
-          files: grouped.values.fold(0, (n, paths) => n + paths.length),
-          warnings: warnings,
-          cancelled: true,
-        );
-      }
-      if (anime.isHidden || anime.episodePaths.isEmpty || anime.hasMetadata) {
+      if (cancelled()) break;
+      if (anime.isHidden ||
+          anime.episodePaths.isEmpty ||
+          anime.hasMetadata ||
+          !titles.containsKey(anime.scanTitle ?? anime.title)) {
         continue;
       }
       try {
-        final metadata = await _lookup(anime.scanTitle ?? anime.title)
-            .timeout(const Duration(seconds: 18));
-        if (isCancelled?.call() == true) break;
+        final title = anime.scanTitle ?? anime.title;
+        if (!RegExp(r'\p{L}', unicode: true).hasMatch(title)) {
+          throw const MetadataFailure(MetadataReason.ambiguous);
+        }
+        final request = active = MetadataRequest(isCancelled: cancelled);
+        final metadata = await request.read(() => _lookup(title, request));
+        if (cancelled()) break;
         if (metadata == null) {
-          warnings.add(anime.title);
-        } else {
-          await _repository.applyMetadata(
+          throw const MetadataFailure(MetadataReason.empty);
+        }
+        await saveMetadata(
+          metadata.source,
+          () => _repository.applyMetadata(
             anime.id,
             metadata,
+            expected: anime,
             onlyIfMissing: true,
-          );
-        }
-      } catch (_) {
+          ),
+        );
+      } catch (error) {
+        final reason = metadataFailure(error).reason;
+        if (cancelled() || reason == MetadataReason.cancelled) break;
+        issues.update(reason, (n) => n + 1, ifAbsent: () => 1);
         warnings.add(anime.title);
+      } finally {
+        active = null;
       }
     }
     return ScanResult(
-      titles: grouped.length,
-      files: grouped.values.fold(0, (n, paths) => n + paths.length),
+      titles: titles.length,
+      files: titles.values.fold(0, (n, paths) => n + paths.length),
+      unclassified: unclassified.length,
+      metadataIssues: issues,
       warnings: warnings,
-      cancelled: isCancelled?.call() == true,
+      cancelled: cancelled(),
     );
   }
 
@@ -196,9 +231,7 @@ class FileDiscoveryService {
       final title = AnimeFilenameParser.parseTitle(
         entity.uri.pathSegments.last,
       );
-      if (title.isNotEmpty) {
-        grouped.putIfAbsent(title, () => []).add(entity.path);
-      }
+      grouped.putIfAbsent(title, () => []).add(entity.path);
     }
     return grouped;
   }

@@ -71,6 +71,23 @@ void main() {
         },
       },
       {
+        ..._entry('metadata.lookup.issue'),
+        'data': {
+          'provider': 'jikan',
+          'stage': 'search',
+          'reason': 'rateLimited',
+          'headers': [secret],
+        },
+      },
+      {
+        ..._entry('metadata.lookup.issue'),
+        'data': {
+          'provider': secret,
+          'stage': [secret],
+          'reason': secret,
+        },
+      },
+      {
         ..._entry('manga.scan.failed'),
         'data': {
           'operation': 'scan',
@@ -100,6 +117,12 @@ void main() {
         'reason': 'timeout',
       });
       expect(events[1].containsKey('data'), isFalse);
+      expect(events[2]['data'], {
+        'provider': 'jikan',
+        'stage': 'search',
+        'reason': 'rateLimited',
+      });
+      expect(events[3].containsKey('data'), isFalse);
       expect(events.last['data']['stage'], 'commit');
     }
   });

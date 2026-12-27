@@ -1619,6 +1619,7 @@ class MangaRepository {
   /// the user's local cover cache.
   Future<Manga?> updateMetadata(
     Id id, {
+    Manga? expected,
     required String? description,
     required List<String> genres,
     required List<String> alternativeTitles,
@@ -1633,6 +1634,13 @@ class MangaRepository {
   }) => _writeTxn(() async {
     final manga = await db.mangas.get(id);
     if (manga == null) return null;
+    if (expected != null &&
+        (manga.sourceKey != expected.sourceKey ||
+            manga.metadataSource != expected.metadataSource ||
+            manga.externalId != expected.externalId ||
+            manga.metadataUpdatedAt != expected.metadataUpdatedAt)) {
+      return null;
+    }
     manga
       ..description = description
       ..genres = genres

@@ -56,6 +56,7 @@ const _events = {
   'aniskip.http.unexpected.status',
   'aniskip.intervals.fetched',
   'aniskip.fetch.failed',
+  'metadata.lookup.issue',
   'discord.init.failed',
   'discord.rpc.initialized',
   'discord.rpc.init.failed',
@@ -127,6 +128,28 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
   }
 
   switch (event) {
+    case 'metadata.lookup.issue':
+      allow('provider', const {'anilist', 'jikan', 'shikimori', 'aniskip'});
+      allow('stage', const {
+        'search',
+        'details',
+        'cover',
+        'apply',
+        'library',
+        'intervals',
+      });
+      allow('reason', const {
+        'empty',
+        'ambiguous',
+        'offline',
+        'timeout',
+        'rateLimited',
+        'remoteFailure',
+        'invalidResponse',
+        'writeRejected',
+        'coverUnavailable',
+        'unknown',
+      });
     case 'storage.probe.failed' || 'storage.probe.recovered':
       allow('operation', const {'probe'});
       if (event == 'storage.probe.failed') {

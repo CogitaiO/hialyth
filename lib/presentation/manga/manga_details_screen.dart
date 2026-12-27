@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/localization/metadata_messages.dart';
+import '../../data/services/metadata_request.dart';
 import '../../core/operation.dart';
 import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_metadata_service.dart';
@@ -44,6 +46,14 @@ class MangaDetailsScreen extends ConsumerStatefulWidget {
 
 class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   bool _busy = false;
+  MetadataRequest? _metadataRequest;
+
+  @override
+  void dispose() {
+    _metadataRequest?.cancel();
+    super.dispose();
+  }
+
   List<Manga>? _lastLibrary;
 
   void _showMessage(String message) {
@@ -77,11 +87,50 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   Future<void> _fetchMetadata(BuildContext context, Manga manga) async {
+    await _runMetadata(context, manga);
+  }
+
+  Future<void> _runMetadata(
+    BuildContext context,
+    Manga manga, {
+    MetadataCandidate? candidate,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final result = await ref.read(mangaMetadataProvider).lookup(manga);
+    late final MangaLookupResult result;
+    try {
+      final controller = ref.read(mangaMetadataProvider);
+      final job = _metadataRequest = MetadataRequest(
+        isCancelled: () =>
+            !mounted ||
+            (candidate == null &&
+                ref.read(mangaMetadataProvider).sourceId !=
+                    controller.sourceId),
+      );
+      result = candidate == null
+          ? await controller.lookup(manga, request: job)
+          : await controller.selectCandidate(manga, candidate, request: job);
+    } catch (error) {
+      if (mounted && context.mounted) {
+        _showMessage(context.l10n.mangaMetadataFailed);
+      }
+      return;
+    } finally {
+      _metadataRequest = null;
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted || !context.mounted) return;
-    setState(() => _busy = false);
+    if (result.issue case final issue?) {
+      if (issue.reason != MetadataReason.cancelled) {
+        _showMessage(
+          context.l10n.metadataMessage(
+            issue.reason,
+            retryAfter: issue.retryAfter,
+          ),
+        );
+      }
+      return;
+    }
     if (result.applied) {
       _showMessage(context.l10n.mangaMetadataUpdated);
       return;
@@ -116,21 +165,12 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           initialCandidates: initialCandidates,
           sources: controller.sources,
           defaultSourceId: controller.sourceId,
-          onSearch: (sourceId, query) =>
-              controller.search(query, sourceId: sourceId),
+          kind: MetadataKind.manga,
         ),
       ),
     );
     if (candidate == null || !mounted || !context.mounted) return;
-    setState(() => _busy = true);
-    final updated = await controller.selectCandidate(manga, candidate);
-    if (!mounted || !context.mounted) return;
-    setState(() => _busy = false);
-    _showMessage(
-      updated == null
-          ? context.l10n.mangaMetadataFailed
-          : context.l10n.mangaMetadataUpdated,
-    );
+    await _runMetadata(context, manga, candidate: candidate);
   }
 
   Future<void> _openCoverDialog(BuildContext context, Manga manga) async {
