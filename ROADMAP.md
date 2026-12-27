@@ -18,7 +18,7 @@ Android-first, local-first anime and manga library, video player, and reader bui
 
 ## Upcoming work
 
-**Order of work:** Finish the current [UI/UX pass](IMPLEMENTATION_PLAN.md) and its device checks first. After the owner accepts the pass, the next ready task is [CRITICAL.md — A0](CRITICAL.md#a0--verify-the-baseline). Follow its checkpoint for subsequent work. Product experiments there require separate approval.
+**Order of work:** Finish the current UI review and device checks, then verify the Android baseline. Product experiments require separate approval.
 
 ### Screening Room player redesign
 
