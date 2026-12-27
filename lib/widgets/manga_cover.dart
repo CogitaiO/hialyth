@@ -15,9 +15,15 @@ import 'cover_image.dart';
 /// states. Landscape spreads use the saved focus (front half by default) and
 /// are decoded at a resolution sufficient for that crop.
 class MangaCover extends StatefulWidget {
-  const MangaCover({super.key, required this.manga, this.onStateChanged});
+  const MangaCover({
+    super.key,
+    required this.manga,
+    this.lastScan,
+    this.onStateChanged,
+  });
 
   final Manga manga;
+  final DateTime? lastScan;
   final ValueChanged<MangaCoverState>? onStateChanged;
 
   @override
@@ -39,7 +45,12 @@ class _MangaCoverState extends State<MangaCover> {
   @override
   void didUpdateWidget(MangaCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_signature(widget.manga) != _resolvedSignature) _resolve();
+    // A cached image can fail during decoding when cleanup removes its file.
+    // Retry once per completed scan, even if the stable path did not change.
+    if (_signature(widget.manga) != _resolvedSignature ||
+        (_state.isError && widget.lastScan != oldWidget.lastScan)) {
+      _resolve();
+    }
   }
 
   static String _signature(Manga manga) =>

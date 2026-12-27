@@ -1118,6 +1118,12 @@ class MangaScanner {
     required bool Function()? isCancelled,
   }) async {
     _throwIfCancelled(isCancelled);
+    // Reconciliation preserves the current manual selection. Do not copy
+    // a snapshot here: the user may reset it while the scan is running.
+    if (MangaCoverCache.isManualCoverSourceKey(previous?.coverSourceKey) &&
+        previous?.coverCachePath != null) {
+      return;
+    }
     final coverNodes = _sorted(
       node.children
           .where(

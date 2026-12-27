@@ -5,6 +5,7 @@ import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/app_data_reset_service.dart';
+import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/preferences_store.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/domain/manga.dart';
@@ -139,6 +140,27 @@ void main() {
     expect(videoFile.readAsStringSync(), 'user video bytes');
     expect(mangaFile.readAsStringSync(), 'user manga bytes');
   });
+
+  for (final focus in MangaCoverFocus.values) {
+    test('cache cleanup keeps manual $focus cover until full reset', () async {
+      final id = (await mangaRepository.getAllMangas()).single.id;
+      final file = File('${coverDirectory.path}/selected.cover');
+      await file.writeAsString('selected page');
+      await mangaRepository.setManualCover(id, file.path, focus: focus);
+      await service().clearCache();
+      final manga = (await mangaRepository.getMangaById(id))!;
+      expect(manga.coverCachePath, file.path);
+      expect(MangaCoverCache.resolveState(manga).focus, focus);
+      expect(await file.readAsString(), 'selected page');
+      expect(
+        await File('${coverDirectory.path}/cached.cover').exists(),
+        isFalse,
+      );
+      await service().resetApplicationData();
+      expect(await file.exists(), isFalse);
+      expect(await mangaFile.readAsString(), 'user manga bytes');
+    });
+  }
 
   test('anime library removal clears anime DB and track prefs only', () async {
     await service().removeAnimeLibrary();

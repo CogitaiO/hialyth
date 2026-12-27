@@ -1068,14 +1068,15 @@ class _AdvancedSettings extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     try {
       await action(ref.read(appDataResetServiceProvider));
-      if (!context.mounted) return;
-      refreshProvidersAfterDataReset(ref);
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.l10n.commonOperationFailed)),
         );
       }
+    } finally {
+      // A full reset may have cleared both stores before cache cleanup failed.
+      if (context.mounted) refreshProvidersAfterDataReset(ref);
     }
   }
 

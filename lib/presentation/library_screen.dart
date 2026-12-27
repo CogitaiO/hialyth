@@ -519,9 +519,6 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             vertical: 24,
           ),
           backgroundColor: context.appTheme.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-          ),
           title: Row(
             children: [
               Icon(AppIcons.shield, color: context.appTheme.warning, size: 28),
