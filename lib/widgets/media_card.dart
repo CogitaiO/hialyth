@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/operation.dart';
 import '../../providers/anime_metadata_provider.dart';
 import '../../providers/metadata_provider.dart';
 import '../../providers/repositories_provider.dart';
@@ -143,8 +144,22 @@ Future<void> _confirmDeleteAnime(
       },
     ),
   );
-  if (confirmed == true && context.mounted) {
-    await ref.read(animeRepoProvider).deleteAnime(anime.id);
+  if (confirmed != true || !context.mounted) return;
+  OperationOutcome<bool> outcome;
+  try {
+    outcome = await ref.read(animeRepoProvider).deleteAnime(anime.id);
+  } catch (error, stack) {
+    outcome = OperationFailure(
+      OperationAttempt('mutation'),
+      'delete',
+      error,
+      stack,
+    );
+  }
+  if (context.mounted && outcome is OperationFailure) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.commonOperationFailed)),
+    );
   }
 }
 

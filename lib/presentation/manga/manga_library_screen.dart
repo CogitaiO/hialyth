@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/operation.dart';
 import '../../domain/manga.dart';
 import '../../data/services/manga_cover_cache.dart';
 import '../../providers/genre_filter_provider.dart';
@@ -63,14 +64,30 @@ class MangaLibraryScreen extends ConsumerStatefulWidget {
       ),
     );
     if (result != true) return;
-    await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
+    final outcome = await ref
+        .read(mangaScanProvider.notifier)
+        .removeMangaFromLibrary(manga);
+    if (context.mounted && outcome is! Applied<void>) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
+    }
   }
 
   Future<void> _hideDuplicate(
     BuildContext context,
     WidgetRef ref,
     Manga manga,
-  ) => ref.read(mangaScanProvider.notifier).hideDuplicateTitle(manga);
+  ) async {
+    final outcome = await ref
+        .read(mangaScanProvider.notifier)
+        .hideDuplicateTitle(manga);
+    if (context.mounted && outcome is! Applied<void>) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
+    }
+  }
 
   Future<void> _mergeDuplicate(
     BuildContext context,
@@ -84,9 +101,19 @@ class MangaLibraryScreen extends ConsumerStatefulWidget {
           manga.duplicateSourceKeys.contains(item.sourceKey),
     );
     if (duplicates.isEmpty) return;
-    await ref
+    final outcome = await ref
         .read(mangaScanProvider.notifier)
         .mergeDuplicateTitles(manga, duplicates.first);
+    if (!context.mounted) return;
+    if (outcome is Partial<void>) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.l10n.mangaMergedPartial)));
+    } else if (outcome is OperationFailure) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
+    }
   }
 
   Future<void> _showChapterPicker(

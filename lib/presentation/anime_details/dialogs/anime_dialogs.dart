@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 
+import '../../../../core/operation.dart';
 import '../../../../domain/anime.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
@@ -126,7 +127,10 @@ class AnimeDialogs {
           accentColor: dialogContext.appTheme.accent,
           onSave: (name) async {
             if (!anime.customCollections.contains(name)) {
-              await repository.addToCollection(anime.id, name);
+              final outcome = await repository.addToCollection(anime.id, name);
+              if (outcome is OperationFailure) {
+                Error.throwWithStackTrace(outcome.cause, outcome.stack);
+              }
             }
           },
         ),

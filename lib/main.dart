@@ -21,6 +21,7 @@ import 'domain/manga.dart';
 import 'data/repositories/anime_repository.dart';
 import 'data/repositories/manga_repository.dart';
 import 'data/services/preferences_store.dart';
+import 'data/services/startup_migrations.dart';
 import 'providers/repositories_provider.dart';
 import 'providers/manga_provider.dart';
 import 'presentation/library/media_library_shell.dart';
@@ -137,7 +138,10 @@ Startup _createStartup(bool showcaseMode) {
       repository = AnimeRepository(isar);
     },
     StartupStage.normalization: () async {
-      await repository.normalizeProgressStatuses();
+      await migrateLegacyProgressStatusesOnce(
+        repository: repository,
+        preferences: PreferencesStore(prefs),
+      );
     },
     StartupStage.mangaDatabase: () async {
       final mangaIsar = await Isar.open(

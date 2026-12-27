@@ -356,10 +356,10 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
     ];
     manga.chapters = next;
     final currentKey = manga.currentChapterKey;
-    final pointsToRemoved =
-        currentKey.isEmpty ||
-        currentKey == removed.stableKey ||
-        removed.mergedSourceKeys.contains(currentKey);
+    final pointsToRemoved = currentKey.isEmpty
+        ? manga.currentChapter == index
+        : (currentKey == removed.stableKey ||
+              removed.mergedSourceKeys.contains(currentKey));
     if (pointsToRemoved && duplicates.isNotEmpty) {
       final replacement = duplicates.first;
       manga
@@ -370,6 +370,18 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
         ..currentPage = replacement.pages.isEmpty
             ? 0
             : manga.currentPage.clamp(0, replacement.pages.length - 1);
+    } else if (pointsToRemoved) {
+      if (currentKey.isEmpty) {
+        manga.currentChapterKey = removed.stableKey.isNotEmpty
+            ? removed.stableKey
+            : 'legacy:index:$index';
+      }
+      manga.currentChapter = next.isEmpty
+          ? 0
+          : manga.currentChapter.clamp(0, next.length - 1);
+      if (manga.currentPage < 0) manga.currentPage = 0;
+    } else if (currentKey.isEmpty && manga.currentChapter > index) {
+      manga.currentChapter = manga.currentChapter - 1;
     }
     _notify();
     return manga;

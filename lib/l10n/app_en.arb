@@ -125,6 +125,8 @@
   },
   "playerSaveNote": "Save note",
   "playerDeleteNote": "Delete note",
+  "playerNoteSaveFailed": "Note was not saved. Your text is still here.",
+  "playerNoteDeleteFailed": "Note was not deleted. Try again.",
   "playerBack": "Back",
   "playerSpeedNormal": "Normal",
   "playerDubsSubs": "Dubs & Subs",
@@ -473,6 +475,10 @@
   "mangaFinishManga": "Finish",
   "mangaProgressUnavailable": "Position unavailable",
   "mangaProgressUnavailableBody": "The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.",
+  "mangaProgressCorrupt": "Saved position could not be read",
+  "mangaProgressCorruptBody": "The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.",
+  "mangaRestorePartial": "Removed from ignored items, but the folder could not be rescanned. Try scanning again.",
+  "mangaMergedPartial": "The titles were merged, but some duplicate details could not be cleaned up.",
   "mangaChapterNoticeClose": "Got it"
 
   ,
@@ -707,6 +713,23 @@
   "settingsResetButton": "Reset",
   "settingsResetAllSettingsDescription": "Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.",
   "settingsResetAllSettingsConfirmBody": "All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.",
+  "settingsResetPartialBody": "Completed: {done}. Remaining: {remaining}. Try again to finish only the remaining steps.",
+  "@settingsResetPartialBody": {
+    "placeholders": {
+      "done": { "type": "String" },
+      "remaining": { "type": "String" }
+    }
+  },
+  "settingsResetStepNone": "None",
+  "settingsResetStepAnimeLibrary": "Anime library",
+  "settingsResetStepAnimePreferences": "Anime preferences",
+  "settingsResetStepMangaLibrary": "Manga library",
+  "settingsResetStepMangaPreferences": "Manga preferences",
+  "settingsResetStepPreferences": "Preferences",
+  "settingsResetStepSettings": "Settings",
+  "settingsResetStepCovers": "Cached covers",
+  "settingsResetStepArchiveCache": "Archive cache",
+  "settingsResetStepImageCache": "Image cache",
   "settingsFullResetTitle": "Reset app data",
   "settingsFullResetDescription": "Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.",
   "settingsFullResetConfirmTitle": "Reset all app data?",

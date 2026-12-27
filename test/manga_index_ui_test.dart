@@ -539,6 +539,48 @@ void main() {
     },
   );
 
+  testWidgets('restore reports rescan failure without false success', (
+    tester,
+  ) async {
+    final coverDir = Directory.systemTemp.createTempSync(
+      'hialyth_ui_idx_fail_',
+    );
+    addTearDown(() => coverDir.deleteSync(recursive: true));
+    final repository = MemoryMangaRepository();
+    final entry = MangaIgnoredEntry(
+      key: 'title:/missing-root::Ignored',
+      kind: MangaIgnoreKind.title,
+      rootPath: '/missing-root',
+      mangaSourceKey: '/missing-root::Ignored',
+      title: 'Ignored Title',
+    );
+    final mounted = await _mount(
+      tester,
+      const MangaIndexingScreen(),
+      repository: repository,
+      coverDir: coverDir,
+      prefValues: {
+        'manga_folders': ['/missing-root'],
+        'manga_ignored_entries': jsonEncode([entry.toJson()]),
+      },
+    );
+    expect(find.text('Ignored Title'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('manga-restore-title:/missing-root::Ignored')),
+    );
+    await _pumpUntil(
+      tester,
+      () => find
+          .textContaining('folder could not be rescanned')
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(find.text('Restored. Rescan started.'), findsNothing);
+    expect(mounted.prefs.getString('manga_ignored_entries'), '[]');
+    expect(find.text('Ignored Title'), findsNothing);
+  });
+
   testWidgets(
     'cancelling a blocked manga folder scan leaves library unchanged',
     (tester) async {

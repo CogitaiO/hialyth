@@ -66,6 +66,12 @@ class PreferencesStore {
   static const mangaIgnoredEntriesKey = 'manga_ignored_entries';
   static const mangaMergeDecisionsKey = 'manga_merge_decisions';
   static const mangaHashMismatchesKey = 'manga_hash_mismatches';
+  static const mangaQuarantineKeyPrefix = 'manga_quarantine_';
+
+  // Internal one-time migration marker. It is intentionally outside every
+  // settings category so ordinary settings resets cannot re-run the repair.
+  static const progressStatusMigrationKey =
+      'migration_progress_status_watching_v1';
 
   static const defaultAudioLanguage = 'jpn,jp,eng,en,rus,ru';
   static const defaultSubtitleLanguage = 'eng,en,rus,ru';
@@ -405,6 +411,12 @@ class PreferencesStore {
   Future<bool> writeMangaMetadataSource(String id) =>
       prefs.setString(metadataMangaSourceKey, normalizeMetadataSourceId(id));
 
+  bool readProgressStatusMigrationDone() =>
+      readBool(progressStatusMigrationKey, fallback: false);
+
+  Future<bool> writeProgressStatusMigrationDone() =>
+      prefs.setBool(progressStatusMigrationKey, true);
+
   /// Runs once during startup before any preference is written, so new
   /// installs default to AniList while pre-M1 installs keep Shikimori even
   /// after a scoped settings reset.
@@ -446,7 +458,8 @@ class PreferencesStore {
 
   Future<void> _removeKeys(Iterable<String> keys) async {
     for (final key in keys.toSet()) {
-      await prefs.remove(key);
+      final removed = await prefs.remove(key);
+      if (!removed) throw const WriteRejected();
     }
   }
 
@@ -466,7 +479,11 @@ class PreferencesStore {
   /// reading directions. Folders, reader/indexing settings and files on disk
   /// are untouched.
   Future<void> clearMangaLibraryMetadata() => _removeKeys({
-    ..._keysWithPrefixes([mangaProgressKeyPrefix, mangaDirectionKeyPrefix]),
+    ..._keysWithPrefixes([
+      mangaProgressKeyPrefix,
+      mangaDirectionKeyPrefix,
+      mangaQuarantineKeyPrefix,
+    ]),
     mangaIgnoredEntriesKey,
     mangaMergeDecisionsKey,
     mangaHashMismatchesKey,
@@ -491,6 +508,7 @@ class PreferencesStore {
 
   /// Removes every SharedPreferences entry in the active namespace.
   Future<void> clearAll() async {
-    await prefs.clear();
+    final cleared = await prefs.clear();
+    if (!cleared) throw const WriteRejected();
   }
 }

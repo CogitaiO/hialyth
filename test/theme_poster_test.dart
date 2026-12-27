@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/domain/manga.dart';
@@ -28,8 +29,9 @@ class _Repo extends Fake implements AnimeRepository {
       Stream<List<Anime>>.value(const <Anime>[]);
 
   @override
-  Future<void> addToCollection(int id, String name) async {
+  Future<OperationOutcome<bool>> addToCollection(int id, String name) async {
     addedCollections.add((id, name));
+    return const Applied(true);
   }
 }
 

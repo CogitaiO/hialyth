@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
@@ -44,13 +45,15 @@ Future<MangaScanController> _controller(
   Directory root,
   Directory coverDirectory, {
   MemoryMangaRepository? repository,
+  MangaPreferences Function(SharedPreferences prefs)? preferencesBuilder,
 }) async {
   SharedPreferences.setMockInitialValues({
     'manga_folders': [MangaRepository.normalizeRoot(root.path)],
   });
   final prefs = await SharedPreferences.getInstance();
-  final preferences = MangaPreferences(prefs);
-  final folders = MangaFoldersNotifier(preferences);
+  final resolvedPreferences =
+      preferencesBuilder?.call(prefs) ?? MangaPreferences(prefs);
+  final folders = MangaFoldersNotifier(resolvedPreferences);
   return MangaScanController(
     repository: repository ?? MemoryMangaRepository(),
     scanner: MangaScanner(
@@ -58,9 +61,40 @@ Future<MangaScanController> _controller(
       background: false,
     ),
     folders: folders,
-    preferences: preferences,
+    preferences: resolvedPreferences,
     coverDirectory: coverDirectory,
   );
+}
+
+class _FailingMergeRepository extends MemoryMangaRepository {
+  bool failNextMergeChapters = false;
+
+  @override
+  Future<Manga?> mergeChapters(
+    Id mangaId,
+    String groupKey, {
+    String contentHash = '',
+  }) async {
+    if (failNextMergeChapters) {
+      failNextMergeChapters = false;
+      throw StateError('mergeChapters failed');
+    }
+    return super.mergeChapters(mangaId, groupKey, contentHash: contentHash);
+  }
+}
+
+class _RejectDecisionPreferences extends MangaPreferences {
+  _RejectDecisionPreferences(super.prefs);
+
+  @override
+  Future<bool> addMergeDecision(MangaMergeDecision decision) async => false;
+}
+
+class _FailingCompensationPreferences extends MangaPreferences {
+  _FailingCompensationPreferences(super.prefs);
+
+  @override
+  Future<bool> removeMergeDecision(String groupKey) async => false;
 }
 
 void main() {
@@ -321,6 +355,99 @@ void main() {
       expect(preferences.mergedGroupKeys(), isNotEmpty);
     },
   );
+
+  test(
+    'failed chapter merge compensates the persisted merge decision',
+    () async {
+      final root = _duplicateRoot(pageA: pageA, pageB: pageB);
+      final cover = Directory.systemTemp.createTempSync('hialyth_dup_fail_');
+      addTearDown(() {
+        root.deleteSync(recursive: true);
+        cover.deleteSync(recursive: true);
+      });
+      final repository = _FailingMergeRepository();
+      final controller = await _controller(root, cover, repository: repository);
+      addTearDown(controller.dispose);
+      await controller.addFolder(root.path);
+      final manga = repository.mangasForTest.single;
+      final chapter = manga.chapters.first;
+      final preferences = MangaPreferences(
+        await SharedPreferences.getInstance(),
+      );
+      repository.failNextMergeChapters = true;
+
+      final outcome = await controller.mergeDuplicateChapters(
+        manga,
+        chapter.duplicateGroup,
+        contentHash: chapter.contentHash,
+      );
+
+      expect(outcome, isA<OperationFailure>());
+      expect(preferences.mergedGroupKeys(), isEmpty);
+      expect(repository.mangasForTest.single.chapters, hasLength(2));
+      expect(controller.state.error, isNull);
+    },
+  );
+
+  test('failed decision write prevents chapter merge and failed compensation is reported', () async {
+    final root = _duplicateRoot(pageA: pageA, pageB: pageB);
+    final cover = Directory.systemTemp.createTempSync('hialyth_dup_policy_');
+    addTearDown(() {
+      root.deleteSync(recursive: true);
+      cover.deleteSync(recursive: true);
+    });
+    final rejectingRepo = MemoryMangaRepository();
+    final rejectController = await _controller(
+      root,
+      cover,
+      repository: rejectingRepo,
+      preferencesBuilder: _RejectDecisionPreferences.new,
+    );
+    addTearDown(rejectController.dispose);
+    await rejectController.addFolder(root.path);
+    final rejectingManga = rejectingRepo.mangasForTest.single;
+    final rejectingChapter = rejectingManga.chapters.first;
+    final rejected = await rejectController.mergeDuplicateChapters(
+      rejectingManga,
+      rejectingChapter.duplicateGroup,
+      contentHash: rejectingChapter.contentHash,
+    );
+    expect(rejected, isA<OperationFailure>());
+    expect(rejectingRepo.mangasForTest.single.chapters, hasLength(2));
+
+    final root2 = _duplicateRoot(pageA: pageA, pageB: pageB);
+    final cover2 = Directory.systemTemp.createTempSync('hialyth_dup_comp_');
+    addTearDown(() {
+      root2.deleteSync(recursive: true);
+      cover2.deleteSync(recursive: true);
+    });
+    var compensation = _FailingCompensationPreferences(
+      await SharedPreferences.getInstance(),
+    );
+    final repository = _FailingMergeRepository();
+    final controller = await _controller(
+      root2,
+      cover2,
+      repository: repository,
+      preferencesBuilder: (prefs) {
+        compensation = _FailingCompensationPreferences(prefs);
+        return compensation;
+      },
+    );
+    addTearDown(controller.dispose);
+    await controller.addFolder(root2.path);
+    final manga = repository.mangasForTest.single;
+    final chapter = manga.chapters.first;
+    repository.failNextMergeChapters = true;
+    final outcome = await controller.mergeDuplicateChapters(
+      manga,
+      chapter.duplicateGroup,
+      contentHash: chapter.contentHash,
+    );
+    expect(outcome, isA<OperationFailure>());
+    expect((outcome as OperationFailure).stage, 'rollbackMergeDecision');
+    expect(compensation.mergedGroupKeys(), contains(chapter.duplicateGroup));
+  });
 
   test(
     'hiding one duplicate copy keeps progress on the remaining copy',

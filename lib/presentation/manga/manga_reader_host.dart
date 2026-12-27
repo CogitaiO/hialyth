@@ -69,6 +69,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   Manga? _manga;
   Object? _error;
   bool _progressUnavailable = false;
+  bool _progressCorrupt = false;
   bool _loading = true;
   bool _switchingChapter = false;
   bool _finishing = false;
@@ -177,9 +178,23 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         });
         return;
       }
-      final prefs = preferences.readProgress(manga.id);
-      final resolved = _resolveProgress(manga, prefs);
+      final progressState = preferences.readProgressState(manga.id);
       final requested = widget.initialChapter;
+      if (progressState.isCorrupt) {
+        await preferences.quarantineCorruptProgress(manga.id);
+        if (!mounted) return;
+        if (requested == null) {
+          setState(() {
+            _manga = manga;
+            _progressCorrupt = true;
+            _error = null;
+            _loading = false;
+          });
+          return;
+        }
+      }
+      final prefs = progressState.value;
+      final resolved = _resolveProgress(manga, prefs);
       if (requested == null && resolved.unresolved) {
         setState(() {
           _manga = manga;
@@ -241,6 +256,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         _saver = saver;
         _error = null;
         _progressUnavailable = false;
+        _progressCorrupt = false;
         _loading = false;
       });
       _schedulePrefetch();
@@ -416,6 +432,46 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       );
     }
     final manga = _manga;
+    if (_progressCorrupt) {
+      final l10n = context.l10n;
+      return Scaffold(
+        backgroundColor: context.appTheme.pageSurface,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.mangaProgressCorrupt,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.mangaProgressCorruptBody,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: context.appTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (_progressUnavailable) {
       final l10n = context.l10n;
       return Scaffold(

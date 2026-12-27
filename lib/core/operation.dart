@@ -71,8 +71,18 @@ final class Applied<T> extends OperationOutcome<T> {
   final T value;
 }
 
+/// The requested state already matched the confirmed state.
+final class Unchanged<T> extends OperationOutcome<T> {
+  const Unchanged(this.value);
+  final T value;
+}
+
 final class Cancelled<T> extends OperationOutcome<T> {
   const Cancelled();
+}
+
+extension OperationOutcomeStatus<T> on OperationOutcome<T> {
+  bool get isSuccess => this is Applied<T> || this is Unchanged<T>;
 }
 
 /// A partial result carries only acknowledged work. Consumers must decide
