@@ -6,6 +6,7 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
+import '../../widgets/confirmation_dialog.dart';
 import '../library/library_drawer_host.dart';
 
 /// Adds a manga folder, captures its dependencies before the first await so it
@@ -197,21 +198,11 @@ Future<bool> _confirmRemoveFolder(BuildContext context) async {
     context: context,
     builder: (dialogContext) {
       final l10n = dialogContext.l10n;
-      return AlertDialog(
-        title: Text(l10n.mangaRemoveFolderTitle),
-        content: Text(l10n.mangaRemoveFolderBody),
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.dialogCancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.dialogRemove),
-          ),
-        ],
+      return ConfirmationDialog(
+        title: l10n.mangaRemoveFolderTitle,
+        body: l10n.mangaRemoveFolderBody,
+        confirmLabel: l10n.dialogRemove,
+        destructive: false,
       );
     },
   );

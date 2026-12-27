@@ -76,6 +76,7 @@ void main() {
   });
 
   for (final (size, textScale) in const [
+    (Size(320, 640), 2.0),
     (Size(390, 800), 1.0),
     (Size(840, 560), 1.0),
     (Size(1280, 720), 1.0),
@@ -102,6 +103,20 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        final preview = find.text('Show dialog');
+        await tester.scrollUntilVisible(
+          preview,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Платформа'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
 
         final header = find.text('Library cards');
         await tester.scrollUntilVisible(

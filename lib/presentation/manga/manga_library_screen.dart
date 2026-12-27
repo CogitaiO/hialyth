@@ -12,7 +12,6 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/custom_title_bar.dart';
-import '../../widgets/destructive_action.dart';
 import '../../widgets/library_card.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/media_action_sheet.dart';
@@ -23,6 +22,7 @@ import 'manga_chapter_sheet.dart';
 import 'manga_details_screen.dart';
 import 'manga_folder_actions.dart';
 import 'manga_reader_host.dart';
+import 'remove_manga_dialog.dart';
 
 class MangaLibraryScreen extends ConsumerStatefulWidget {
   const MangaLibraryScreen({super.key});
@@ -56,27 +56,7 @@ class MangaLibraryScreen extends ConsumerStatefulWidget {
       builder: (_) => ArtworkThemeScope(
         artworkColor: artworkColor,
         artworkSource: artworkSource,
-        builder: (dialogContext) {
-          final l10n = dialogContext.l10n;
-          return AlertDialog(
-            key: const ValueKey('manga-remove-title-dialog'),
-            title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
-            content: Text(l10n.mangaRemoveTitleConfirmBody),
-            actions: [
-              TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.dialogCancel),
-              ),
-              FilledButton(
-                key: const ValueKey('manga-remove-title-confirm'),
-                style: destructiveConfirmButtonStyle(dialogContext),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.dialogRemove),
-              ),
-            ],
-          );
-        },
+        builder: (_) => RemoveMangaDialog(manga.title),
       ),
     );
     if (result != true) return;

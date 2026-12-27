@@ -14,6 +14,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
 import 'anime_artwork.dart';
 import 'artwork_theme_scope.dart';
+import 'confirmation_dialog.dart';
 import 'library_card.dart';
 import 'media_action_sheet.dart';
 
@@ -109,57 +110,32 @@ Future<void> showAnimeActionsSheet(
   );
 }
 
-void _confirmDeleteAnime(
+Future<void> _confirmDeleteAnime(
   BuildContext context,
   WidgetRef ref,
   Anime anime, {
   Color? artworkColor,
   String? artworkSource,
-}) {
-  showDialog(
+}) async {
+  final confirmed = await showDialog<bool>(
     context: context,
     builder: (_) => ArtworkThemeScope(
       artworkColor: artworkColor,
       artworkSource: artworkSource,
       builder: (dialogContext) {
-        final tokens = dialogContext.appTheme;
         final l10n = dialogContext.l10n;
-        return AlertDialog(
-          backgroundColor: tokens.containerHigh,
-          title: Text(
-            l10n.detailsRemoveConfirmTitle(anime.title),
-            style: TextStyle(color: tokens.textPrimary),
-          ),
-          content: Text(
-            l10n.detailsRemoveConfirmBody,
-            style: TextStyle(color: tokens.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(
-                l10n.dialogCancel,
-                style: TextStyle(color: tokens.textMuted),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: tokens.destructive,
-              ),
-              onPressed: () {
-                ref.read(animeRepoProvider).deleteAnime(anime.id);
-                Navigator.pop(dialogContext);
-              },
-              child: Text(
-                l10n.dialogDelete,
-                style: TextStyle(color: tokens.textPrimary),
-              ),
-            ),
-          ],
+        return ConfirmationDialog(
+          title: l10n.detailsRemoveConfirmTitle(anime.title),
+          body: l10n.detailsRemoveConfirmBody,
+          confirmLabel: l10n.dialogDelete,
+          destructive: true,
         );
       },
     ),
   );
+  if (confirmed == true && context.mounted) {
+    await ref.read(animeRepoProvider).deleteAnime(anime.id);
+  }
 }
 
 Future<void> _syncAnimeWithApi(
