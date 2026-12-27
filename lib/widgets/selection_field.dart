@@ -34,11 +34,7 @@ class SelectionField<T> extends StatelessWidget {
           initialValue: value,
           onSelected: onChanged,
           tooltip: '',
-          popUpAnimationStyle: AnimationStyle(
-            duration: AppMotion.resolveDuration(context, AppMotion.medium),
-            curve: AppMotion.enter,
-            reverseCurve: AppMotion.exit,
-          ),
+          popUpAnimationStyle: AppMotion.popup(context),
           itemBuilder: (_) => [
             for (final item in items)
               PopupMenuItem<T>(

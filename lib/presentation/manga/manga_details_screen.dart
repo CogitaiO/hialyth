@@ -15,14 +15,16 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/app_sheet.dart';
 import '../../widgets/artwork_theme_scope.dart';
-import '../../widgets/destructive_action.dart';
+import '../../widgets/dialog_cancel_button.dart';
 import '../../widgets/expandable_description.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/primary_action_button.dart';
 import '../anime_details/widgets/ambient_background.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
+import 'remove_manga_dialog.dart';
 
 class MangaDetailsScreen extends ConsumerStatefulWidget {
   const MangaDetailsScreen({super.key, required this.mangaId});
@@ -46,32 +48,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   Future<bool> _confirmRemoveTitle(BuildContext context, Manga manga) async {
     final result = await showDialog<bool>(
       context: context,
-      builder: (_) => inheritAppTheme(
-        context,
-        Builder(
-          builder: (dialogContext) {
-            final l10n = dialogContext.l10n;
-            return AlertDialog(
-              key: const ValueKey('manga-remove-title-dialog'),
-              title: Text(l10n.mangaRemoveTitleConfirmTitle(manga.title)),
-              content: Text(l10n.mangaRemoveTitleConfirmBody),
-              actions: [
-                TextButton(
-                  style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.dialogCancel),
-                ),
-                FilledButton(
-                  key: const ValueKey('manga-remove-title-confirm'),
-                  style: destructiveConfirmButtonStyle(dialogContext),
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.dialogRemove),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+      builder: (_) => inheritAppTheme(context, RemoveMangaDialog(manga.title)),
     );
     return result ?? false;
   }
@@ -164,12 +141,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.appTheme;
-    final action = await showModalBottomSheet<_MangaMetadataAction>(
+    final action = await showAppSheet<_MangaMetadataAction>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: tokens.containerHigh,
       builder: (sheetContext) => inheritAppTheme(
         context,
         SafeArea(
@@ -1090,11 +1064,7 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.dialogCancel),
-        ),
+        DialogCancelButton(onPressed: () => Navigator.of(context).pop()),
         FilledButton(
           key: const ValueKey('manga-cover-save'),
           style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
@@ -1243,11 +1213,7 @@ class _MangaMetadataSearchDialogState
         ),
       ),
       actions: [
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.dialogCancel),
-        ),
+        DialogCancelButton(onPressed: () => Navigator.of(context).pop()),
       ],
     );
   }

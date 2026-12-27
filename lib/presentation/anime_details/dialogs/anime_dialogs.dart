@@ -41,15 +41,12 @@ class AnimeDialogs {
           final tokens = context.appTheme;
           final accentInk = tokens.accentInk;
           return AlertDialog(
-            backgroundColor: tokens.containerHigh,
+            scrollable: true,
             title: Row(
               children: [
                 Icon(AppIcons.stats, color: accentInk),
                 const SizedBox(width: AppSpacing.xs),
-                Text(
-                  context.l10n.detailsInformation,
-                  style: TextStyle(color: tokens.textPrimary),
-                ),
+                Expanded(child: Text(context.l10n.detailsInformation)),
               ],
             ),
             content: Column(
@@ -81,6 +78,7 @@ class AnimeDialogs {
             ),
             actions: [
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   context.l10n.dialogClose,
