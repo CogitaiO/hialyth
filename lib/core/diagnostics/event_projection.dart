@@ -1,0 +1,176 @@
+// A closed vocabulary: even an event name, exception type or map key from a
+// log file could be user input. Unknown events retain severity and timing.
+const _events = {
+  'app.startup.started',
+  'app.startup.completed',
+  'app.startup.error',
+  'app.flutter.error',
+  'app.platform.error',
+  'logger.sink.failed',
+  'logger.startup.overflow',
+  'logger.queue.overflow',
+  'frame.metrics.sampled',
+  'manga.scan.timings',
+  'manga.ignore.rollback.failed',
+  'manga.progress.rollback.failed',
+  'playback.episode.watched',
+  'player.screen.init',
+  'player.screen.video.output.create',
+  'player.screen.app.hidden',
+  'player.screen.load.video',
+  'player.screen.dispose',
+  'player.video.output.create.failed',
+  'player.video.output.unsupported',
+  'player.operation.unsupported',
+  'player.operation.failed',
+  'player.autoskip.applied',
+  'player.skip.control.changed',
+  'player.track.restore.failed',
+  'player.mpv.log',
+  'player.volume.save.failed',
+  'player.video.load.failed',
+  'player.skip.metadata.failed',
+  'player.external.media.discovery.failed',
+  'player.progress.flush.failed',
+  'player.track.preference.not.persisted',
+  'player.track.preference.save.failed',
+  'player.position.reset',
+  'player.position.save',
+  'player.progress.finalize.failed',
+  'player.engine.dispose.failed',
+  'player.cleanup.failed',
+  'player.speed.changed',
+  'player.seek.relative',
+  'player.pip.exit',
+  'player.pip.enter',
+  'player.pip.toggle.failed',
+  'aniskip.http.unexpected.status',
+  'aniskip.intervals.fetched',
+  'aniskip.fetch.failed',
+  'discord.init.failed',
+  'discord.rpc.initialized',
+  'discord.rpc.init.failed',
+  'discord.presence.update.failed',
+  'discord.presence.clear.failed',
+  'desktop.fullscreen.toggle.failed',
+  'desktop.fullscreen.exit.failed',
+  'desktop.window.restore.failed',
+  'diagnostics.create.failed',
+  'diagnostics.counts.failed',
+  'diagnostics.share.failed',
+};
+
+const _errors = {
+  'FileSystemException',
+  'PathNotFoundException',
+  'PathAccessException',
+  'PlatformException',
+  'MissingPluginException',
+  'TimeoutException',
+  'StateError',
+  'ArgumentError',
+  'FormatException',
+  'RangeError',
+  'FlutterError',
+  'SocketException',
+  'HttpException',
+  'IsarError',
+  'UnsupportedError',
+};
+
+/// One instance per report, shared across both sessions. Never serialize the
+/// reverse lookup, free text, stack traces, absolute time or original IDs.
+class EventProjection {
+  final _aliases = <String, Map<Object, int>>{};
+
+  String _alias(String kind, Object id) {
+    final ids = _aliases.putIfAbsent(kind, () => {});
+    return '${kind}_${ids.putIfAbsent(id, () => ids.length + 1)}';
+  }
+
+  List<Map<String, Object>> project(Iterable<Map> records) {
+    final output = <Map<String, Object>>[];
+    DateTime? start;
+    for (final record in records) {
+      if (record['schema'] != 1) continue;
+      final level = record['level'];
+      if (!const {'debug', 'info', 'warning', 'error'}.contains(level)) {
+        continue;
+      }
+      final name = record['event'];
+      final event = name is String && _events.contains(name) ? name : 'unknown';
+      final time = record['ts'];
+      final date = time is String && time.length <= 40
+          ? DateTime.tryParse(time)
+          : null;
+      start ??= date;
+      final error = record['error'];
+      final type = error is Map ? error['type'] : null;
+      final data = record['data'];
+      final details = <String, Object>{};
+      if (data is Map && event != 'unknown') {
+        for (final kind in [
+          'anime',
+          'manga',
+          'root',
+          'document',
+          'operation',
+          'parentOperation',
+        ]) {
+          final id = data['${kind}Id'];
+          if (id is int ||
+              (id is String && id.isNotEmpty && id.length <= 2048)) {
+            details['${kind}Id'] = _alias(
+              kind == 'parentOperation' ? 'operation' : kind,
+              id,
+            );
+          }
+        }
+        final metrics = switch (event) {
+          'app.startup.completed' || 'app.startup.error' => ['durationMs'],
+          'frame.metrics.sampled' => [
+            'samples',
+            'uiP95Ms',
+            'rasterP95Ms',
+            'overBudgetFrames',
+          ],
+          'manga.scan.timings' => ['totalMs', 'remainderMs'],
+          'logger.queue.overflow' || 'logger.startup.overflow' => ['dropped'],
+          'aniskip.http.unexpected.status' => ['statusCode'],
+          'aniskip.intervals.fetched' => ['intervalCount'],
+          _ => const <String>[],
+        };
+        details.addAll(_numbers(data, metrics));
+        if (event == 'manga.scan.timings' && data['stages'] is Map) {
+          final stages = data['stages'] as Map;
+          details['stages'] = {
+            for (final stage in [
+              'scanTree',
+              'listPages',
+              'hash',
+              'materialize',
+              'reconcile',
+              'resolveDuplicates',
+            ])
+              if (stages[stage] is Map)
+                stage: _numbers(stages[stage], ['ms', 'calls']),
+          };
+        }
+      }
+      output.add({
+        'event': event,
+        'level': level,
+        if (date != null) 'offsetMs': date.difference(start!).inMilliseconds,
+        if (error is Map) 'errorType': _errors.contains(type) ? type : 'other',
+        if (details.isNotEmpty) 'data': details,
+      });
+    }
+    return output;
+  }
+
+  Map<String, num> _numbers(Map input, List<String> keys) => {
+    for (final key in keys)
+      if (input[key] case final num n when n.isFinite && n >= 0 && n <= 1e10)
+        key: n,
+  };
+}

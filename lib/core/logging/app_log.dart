@@ -41,6 +41,10 @@ abstract final class AppLog {
   static Future<void>? _initializing;
   static Future<void>? _closing;
   static bool _degraded = false;
+  static String? _previousSessionPath;
+
+  /// Only for local reading. Never include a path in a diagnostic report.
+  static String? get previousSessionPath => _previousSessionPath;
   static MemoryRingSink _memory = MemoryRingSink();
   static LoggerCore _core = _newCore();
 
@@ -75,19 +79,17 @@ abstract final class AppLog {
             documents ??
             await getApplicationDocumentsDirectory().timeout(timeout);
         final opening = JsonlFileSink.open(root, _clock());
-        sinks.add(
-          await opening.timeout(
-            timeout,
-            onTimeout: () {
-              // A timeout does not cancel the underlying open. Release a handle
-              // that arrives after startup has continued with the memory sinks.
-              unawaited(
-                opening.then((sink) => sink.close()).catchError((_) {}),
-              );
-              throw TimeoutException('Opening log file');
-            },
-          ),
+        final file = await opening.timeout(
+          timeout,
+          onTimeout: () {
+            // A timeout does not cancel the underlying open. Release a handle
+            // that arrives after startup has continued with the memory sinks.
+            unawaited(opening.then((sink) => sink.close()).catchError((_) {}));
+            throw TimeoutException('Opening log file');
+          },
         );
+        _previousSessionPath = file.previousSessionPath;
+        sinks.add(file);
       } catch (error) {
         _reportFailure('File logging unavailable: ${error.runtimeType}');
       }
@@ -182,6 +184,7 @@ abstract final class AppLog {
     _initializing = null;
     _closing = null;
     _degraded = false;
+    _previousSessionPath = null;
     _memory = MemoryRingSink();
     _core = _newCore();
   }

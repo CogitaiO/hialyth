@@ -42,6 +42,7 @@ import '../../utils/media_label_formatter.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 
 import 'manga_indexing_screen.dart';
+import 'diagnostic_report_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -1372,6 +1373,26 @@ class _AdvancedSettings extends ConsumerWidget {
     final l10n = context.l10n;
     return ListView(
       children: [
+        if (Platform.isAndroid) ...[
+          _SectionHeader(title: l10n.settingsDiagnostics),
+          _SettingsCard(
+            child: _actionTile(
+              context,
+              key: const ValueKey('create-diagnostic-report'),
+              icon: AppIcons.shield,
+              title: l10n.settingsCreateReport,
+              description: l10n.settingsCreateReportHint,
+              onTap: () => Navigator.push(
+                context,
+                AppMotion.pageRoute(
+                  context,
+                  builder: (_) => const DiagnosticReportScreen(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         _SectionHeader(title: l10n.settingsDangerZone),
         _SettingsCard(
           child: Column(
@@ -1531,6 +1552,9 @@ class _AdvancedSettings extends ConsumerWidget {
           child: ListTile(
             leading: const Icon(AppIcons.notes),
             title: Text(l10n.settingsViewLogs),
+            subtitle: Platform.isAndroid
+                ? Text(l10n.settingsRawLogWarning)
+                : null,
             onTap: () => Navigator.push(
               context,
               AppMotion.pageRoute(

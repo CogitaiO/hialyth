@@ -5,9 +5,10 @@ import 'log_record.dart';
 import 'log_sink.dart';
 
 class JsonlFileSink extends LogSink {
-  JsonlFileSink._(this._handle);
+  JsonlFileSink._(this._handle, this.previousSessionPath);
 
   final RandomAccessFile _handle;
+  final String? previousSessionPath;
   static final _owned = RegExp(r'^hialyth-\d{8}-\d{6}(?:-\d+)?\.jsonl$');
 
   static Future<JsonlFileSink> open(Directory documents, DateTime now) async {
@@ -51,7 +52,10 @@ class JsonlFileSink extends LogSink {
     for (final expired in old.skip(9)) {
       await expired.delete();
     }
-    return JsonlFileSink._(await file.open(mode: FileMode.append));
+    return JsonlFileSink._(
+      await file.open(mode: FileMode.append),
+      old.firstOrNull?.path,
+    );
   }
 
   @override

@@ -977,6 +977,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsViewLogs => 'View application logs';
 
   @override
+  String get settingsDiagnostics => 'Diagnostics';
+
+  @override
+  String get settingsRawLogWarning =>
+      'Raw logs can contain private details. Use a diagnostic report to share safely.';
+
+  @override
+  String get settingsCreateReport => 'Create diagnostic report';
+
+  @override
+  String get settingsCreateReportHint =>
+      'Review a filtered ZIP before choosing where to share it.';
+
+  @override
+  String get diagnosticTitle => 'Diagnostic report';
+
+  @override
+  String get diagnosticPrivacy =>
+      'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.';
+
+  @override
+  String get diagnosticPreview => 'Review files';
+
+  @override
+  String diagnosticSummary(int count, int size) {
+    return '$count events · $size KB';
+  }
+
+  @override
+  String get diagnosticPrevious => 'Include previous session';
+
+  @override
+  String get diagnosticUnavailable =>
+      'Previous session unavailable. Only this session is included.';
+
+  @override
+  String get diagnosticScope =>
+      'Up to 200 recent events per session. Nothing is sent automatically.';
+
+  @override
+  String get diagnosticShare => 'Share ZIP';
+
+  @override
+  String get diagnosticAdvice =>
+      'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.';
+
+  @override
+  String get diagnosticCreateFailed =>
+      'Could not prepare the report. Try again.';
+
+  @override
+  String get diagnosticShareFailed =>
+      'Could not open sharing. Check your available storage and try again.';
+
+  @override
+  String get diagnosticEmpty => 'No events recorded.';
+
+  @override
   String get commonOperationFailed =>
       'The operation could not be completed. Try again.';
 
