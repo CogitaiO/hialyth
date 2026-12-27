@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/discord_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
+import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/providers/player/playback_backend.dart';
 import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/playback_video.dart';
@@ -719,6 +721,45 @@ void main() {
       expect(streamNotifier.state.isVideoCompleted, isTrue);
       streamNotifier.cancelAutoPlay();
     });
+
+    test(
+      'reopening playerProvider after autoDispose creates a fresh playback backend',
+      () async {
+        SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+        final prefs = await SharedPreferences.getInstance();
+        final created = <_StreamBackend>[];
+        final container = ProviderContainer(
+          overrides: [
+            animeRepoProvider.overrideWithValue(repo),
+            sharedPrefsProvider.overrideWithValue(prefs),
+            discordServiceProvider.overrideWithValue(presence),
+            playbackBackendFactoryProvider.overrideWithValue(() {
+              final backend = _StreamBackend();
+              addTearDown(backend.close);
+              created.add(backend);
+              return backend;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final sub1 = container.listen(playerProvider, (_, _) {});
+        await container.read(playerProvider.notifier).loadVideo(1, one);
+        expect(created, hasLength(1));
+        expect(created[0].disposed, isFalse);
+
+        sub1.close();
+        await pumpEventQueue();
+        expect(created[0].disposed, isTrue);
+
+        final sub2 = container.listen(playerProvider, (_, _) {});
+        addTearDown(sub2.close);
+        await container.read(playerProvider.notifier).loadVideo(1, two);
+        expect(created, hasLength(2));
+        expect(created[1].disposed, isFalse);
+        expect(created[1].opened, [two]);
+      },
+    );
   });
 }
 

@@ -30,8 +30,9 @@ import '../settings_provider.dart';
 import '../standalone_notifier.dart';
 import '../../data/services/discord_service.dart';
 
-final playbackBackendProvider = Provider<PlaybackBackend>(
-  (ref) => PlaybackEngine(),
+final playbackBackendFactoryProvider = Provider<PlaybackBackend Function()>(
+  (ref) =>
+      () => PlaybackEngine(),
 );
 
 final desktopWindowControllerProvider = Provider<DesktopWindowController>(
@@ -239,7 +240,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         _configure(
           repository,
           prefs,
-          engine: ref.read(playbackBackendProvider),
+          engine: ref.read(playbackBackendFactoryProvider)(),
           desktopWindow: ref.read(desktopWindowControllerProvider),
           aniSkipService: ref.read(aniSkipServiceProvider),
           discordService: ref.read(discordServiceProvider),
