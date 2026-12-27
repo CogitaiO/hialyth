@@ -50,13 +50,15 @@ class GenreFilterToolbarButton extends StatelessWidget {
                   color: scheme.primary,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                 ),
-                child: Text(
-                  '$activeCount',
-                  style: TextStyle(
-                    color: scheme.onPrimary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    height: 1,
+                child: ExcludeSemantics(
+                  child: Text(
+                    '$activeCount',
+                    style: TextStyle(
+                      color: scheme.onPrimary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
                   ),
                 ),
               ),

@@ -244,7 +244,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkRecommendationBody.
   ///
   /// In en, this message translates to:
-  /// **'Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
+  /// **'Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
   String get networkRecommendationBody;
 
   /// No description provided for @networkRecommendationGotIt.
