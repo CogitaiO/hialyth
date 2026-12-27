@@ -11,6 +11,7 @@ import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_progress_saver.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
+import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/manga/manga_library_screen.dart';
 import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
@@ -1169,4 +1170,117 @@ void main() {
       expect(after.page, 1);
     },
   );
+
+  testWidgets('genre filter and search narrow manga library and reset', (
+    tester,
+  ) async {
+    final coverDir = Directory.systemTemp.createTempSync(
+      'hialyth_manga_filter_',
+    );
+    addTearDown(() => coverDir.deleteSync(recursive: true));
+    final repository = MemoryMangaRepository();
+    Manga makeManga(String title, List<String> genres, String source) => Manga()
+      ..sourceKey = '/lib::$title'
+      ..title = title
+      ..rootPath = '/lib'
+      ..relativePath = title
+      ..genres = genres
+      ..metadataSource = source
+      ..externalId = '1';
+    await tester.runAsync(() async {
+      await repository.reconcileScan('/lib', [
+        makeManga('Alpha Action', ['Action', 'Drama'], 'shikimori'),
+        makeManga('Beta Drama', ['Drama'], 'anilist'),
+        makeManga('Gamma Plain', [], 'shikimori'),
+      ]);
+    });
+    await _mountManga(tester, repository, coverDir);
+    expect(find.text('3 manga'), findsOneWidget);
+
+    Future<void> openFilter() async {
+      await tester.tap(find.byKey(const ValueKey('manga-genre-filter-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('genre-filter-sheet')), findsOneWidget);
+    }
+
+    Future<void> closeFilter() async {
+      await tester.tap(find.byKey(const ValueKey('genre-filter-close')));
+      await tester.pumpAndSettle();
+    }
+
+    await openFilter();
+    expect(
+      find.byKey(const ValueKey('genre-filter-mixed-warning')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('genre-filter-Drama')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('No genres'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('genre-filter-Drama')));
+    await tester.pumpAndSettle();
+    await closeFilter();
+    expect(find.text('2 manga'), findsOneWidget);
+    expect(find.text('Alpha Action'), findsOneWidget);
+    expect(find.text('Beta Drama'), findsOneWidget);
+    expect(find.text('Gamma Plain'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('manga-genre-filter-badge')),
+      findsOneWidget,
+    );
+
+    await openFilter();
+    await tester.tap(find.byKey(const ValueKey('genre-filter-Action')));
+    await tester.pumpAndSettle();
+    await closeFilter();
+    expect(find.text('2 manga'), findsOneWidget);
+    await openFilter();
+    await tester.tap(find.byKey(const ValueKey('genre-filter-no-genres')));
+    await tester.pumpAndSettle();
+    await closeFilter();
+    expect(find.text('3 manga'), findsOneWidget);
+    expect(find.text('Gamma Plain'), findsOneWidget);
+
+    await openFilter();
+    await tester.tap(find.byKey(const ValueKey('genre-filter-clear')));
+    await tester.pumpAndSettle();
+    await closeFilter();
+    expect(
+      find.byKey(const ValueKey('manga-genre-filter-badge')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('manga-search-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('manga-search-field')),
+      'Beta',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 manga'), findsOneWidget);
+    expect(find.text('Beta Drama'), findsOneWidget);
+    expect(find.text('Alpha Action'), findsNothing);
+
+    await openFilter();
+    await tester.tap(find.byKey(const ValueKey('genre-filter-Action')));
+    await tester.pumpAndSettle();
+    await closeFilter();
+    expect(find.byKey(const ValueKey('manga-filtered-empty')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('manga-reset-filters')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 manga'), findsOneWidget);
+    expect(find.text('Alpha Action'), findsOneWidget);
+    expect(find.text('Beta Drama'), findsOneWidget);
+    expect(find.text('Gamma Plain'), findsOneWidget);
+    expect(find.byKey(const ValueKey('manga-search-field')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('manga-genre-filter-badge')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
