@@ -18,6 +18,7 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
 import 'package:nekaido_pre/widgets/expandable_description.dart';
 import 'package:nekaido_pre/widgets/manga_cover.dart';
+import 'package:nekaido_pre/widgets/metadata_tags.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
@@ -34,13 +35,27 @@ Manga _manga({
   String? metadataSource,
   String? externalId,
   DateTime? metadataUpdatedAt,
+  int chapterCount = 1,
+  int pagesPerChapter = 1,
+  int savedChapter = 0,
+  int savedPage = 0,
+  bool started = true,
 }) {
-  final chapter = MangaChapter.from(
-    title: 'Ch 1',
-    source: '/library/$title/Ch 1',
-    stableKey: 'folder:$title/Ch 1',
-    pages: [MangaPage.image(source: '/library/$title/Ch 1/01.png')],
-  );
+  final chapters = [
+    for (var c = 0; c < chapterCount; c++)
+      MangaChapter.from(
+        title: 'Ch ${c + 1}',
+        source: '/library/$title/Ch ${c + 1}',
+        stableKey: 'folder:$title/Ch ${c + 1}',
+        pages: [
+          for (var p = 0; p < pagesPerChapter; p++)
+            MangaPage.image(
+              source: '/library/$title/Ch ${c + 1}/0${p + 1}.png',
+            ),
+        ],
+      ),
+  ];
+  final current = chapters[savedChapter.clamp(0, chapters.length - 1)];
   return Manga()
     ..sourceKey = '/library::$title'
     ..title = title
@@ -57,10 +72,10 @@ Manga _manga({
     ..metadataSource = metadataSource
     ..externalId = externalId
     ..metadataUpdatedAt = metadataUpdatedAt
-    ..currentChapterKey = chapter.stableKey
-    ..currentPage = 0
-    ..lastReadAt = DateTime(2026, 1, 1)
-    ..chapters = [chapter];
+    ..currentChapterKey = started ? current.stableKey : ''
+    ..currentPage = started ? savedPage : 0
+    ..lastReadAt = started ? DateTime(2026, 1, 1) : null
+    ..chapters = chapters;
 }
 
 Future<void> _mountDetails(
@@ -313,6 +328,14 @@ void main() {
       expect(find.text('Show less'), findsOneWidget);
 
       expect(find.byType(Chip), findsNothing);
+      expect(
+        find.byKey(const ValueKey('manga-details-genres')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('manga-details-progress')),
+        findsOneWidget,
+      );
       expect(find.text('Alternative One'), findsOneWidget);
       expect(find.text('Action'), findsOneWidget);
       expect(find.text('Metadata'), findsWidgets);
@@ -321,11 +344,125 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('manga-metadata-source')))
             .data,
-        'Source: shikimori · Updated 2026-12-25',
+        'Source: Shikimori · Updated 2026-12-25',
       );
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('manga details shows saved position progress and flat genres', (
+    tester,
+  ) async {
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_md_prog_');
+    addTearDown(() => coverDir.deleteSync(recursive: true));
+    final manga = _manga(
+      title: 'Progress Series',
+      chapterCount: 2,
+      pagesPerChapter: 2,
+      savedChapter: 0,
+      savedPage: 0,
+      genres: const ['Экшен', 'Action'],
+      metadataSource: 'jikan',
+      externalId: '42',
+      metadataUpdatedAt: DateTime(2026, 12, 26),
+    );
+    await _mountDetails(tester, manga, coverDir: coverDir);
+    expect(tester.takeException(), isNull);
+
+    final progress = find.byKey(const ValueKey('manga-details-progress'));
+    expect(progress, findsOneWidget);
+    expect(
+      tester.widget<LinearProgressIndicator>(progress).value,
+      closeTo(.25, .001),
+    );
+    expect(find.text('Ch. 1 · p. 1'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget);
+    final genres = find.byKey(const ValueKey('manga-details-genres'));
+    expect(genres, findsOneWidget);
+    expect(
+      find.descendant(of: genres, matching: find.text('Экшен')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: genres, matching: find.text('Action')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: genres, matching: find.byType(MetadataTag)),
+      findsNWidgets(2),
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('manga-metadata-source')))
+          .data,
+      'Source: Jikan · Updated 2026-12-26',
+    );
+  });
+
+  testWidgets('manga details shows Not started for unread titles', (
+    tester,
+  ) async {
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_md_new_');
+    addTearDown(() => coverDir.deleteSync(recursive: true));
+    final manga = _manga(
+      title: 'Unread Series',
+      chapterCount: 2,
+      pagesPerChapter: 3,
+      started: false,
+    );
+    await _mountDetails(tester, manga, coverDir: coverDir);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Not started'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(
+            find.byKey(const ValueKey('manga-details-progress')),
+          )
+          .value,
+      0,
+    );
+  });
+
+  testWidgets('manga details uses a two-column desktop layout', (tester) async {
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_md_wide_');
+    addTearDown(() => coverDir.deleteSync(recursive: true));
+    final manga = _manga(
+      title: 'Wide Series',
+      description: 'A description for the wide layout.',
+      genres: const ['Fantasy'],
+      metadataSource: 'anilist',
+      externalId: '9',
+      metadataUpdatedAt: DateTime(2026, 12, 26),
+    );
+    await _mountDetails(
+      tester,
+      manga,
+      coverDir: coverDir,
+      size: const Size(1280, 720),
+      coverColor: const Color(0xFF2563EB),
+    );
+    expect(tester.takeException(), isNull);
+    final coverSize = tester.getSize(find.byType(MangaCover));
+    expect(coverSize.width, closeTo(280, .01));
+    expect(coverSize.width / coverSize.height, closeTo(2 / 3, .01));
+    final read = find.byKey(const ValueKey('manga-details-read'));
+    final description = find.text('Description');
+    expect(read, findsOneWidget);
+    expect(description, findsOneWidget);
+    expect(
+      tester.getRect(description).left,
+      greaterThan(tester.getRect(read).right),
+    );
+    expect(find.byKey(const ValueKey('manga-details-genres')), findsOneWidget);
+    expect(find.text('Fantasy'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('manga-metadata-source')))
+          .data,
+      'Source: AniList · Updated 2026-12-26',
+    );
+  });
 
   testWidgets('cover color provider extracts an artwork tint from a poster', (
     tester,

@@ -277,6 +277,30 @@ abstract class AppLocalizations {
   /// **'Episodes'**
   String get detailsEpisodesLabel;
 
+  /// No description provided for @detailsGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres'**
+  String get detailsGenres;
+
+  /// No description provided for @detailsMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
+  String get detailsMetadata;
+
+  /// No description provided for @detailsProgressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get detailsProgressLabel;
+
+  /// No description provided for @detailsMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: {source}'**
+  String detailsMetadataSource(String source);
+
   /// No description provided for @detailsError.
   ///
   /// In en, this message translates to:
@@ -1951,6 +1975,12 @@ abstract class AppLocalizations {
   /// **'Not started'**
   String get mangaNotStarted;
 
+  /// No description provided for @mangaDetailsPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Ch. {chapter} · p. {page}'**
+  String mangaDetailsPosition(int chapter, int page);
+
   /// No description provided for @mangaChooseChapter.
   ///
   /// In en, this message translates to:
@@ -2371,12 +2401,6 @@ abstract class AppLocalizations {
   /// **'Author'**
   String get mangaDetailsAuthor;
 
-  /// No description provided for @mangaDetailsGenres.
-  ///
-  /// In en, this message translates to:
-  /// **'Genres'**
-  String get mangaDetailsGenres;
-
   /// No description provided for @mangaDetailsStatus.
   ///
   /// In en, this message translates to:
@@ -2388,12 +2412,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Year'**
   String get mangaDetailsYear;
-
-  /// No description provided for @mangaDetailsMetadata.
-  ///
-  /// In en, this message translates to:
-  /// **'Metadata'**
-  String get mangaDetailsMetadata;
 
   /// No description provided for @metadataSearchTitle.
   ///

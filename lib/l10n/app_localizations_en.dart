@@ -114,6 +114,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsEpisodesLabel => 'Episodes';
 
   @override
+  String get detailsGenres => 'Genres';
+
+  @override
+  String get detailsMetadata => 'Metadata';
+
+  @override
+  String get detailsProgressLabel => 'Progress';
+
+  @override
+  String detailsMetadataSource(String source) {
+    return 'Source: $source';
+  }
+
+  @override
   String detailsError(Object error) {
     return 'Error: $error';
   }
@@ -1090,6 +1104,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaNotStarted => 'Not started';
 
   @override
+  String mangaDetailsPosition(int chapter, int page) {
+    return 'Ch. $chapter · p. $page';
+  }
+
+  @override
   String get mangaChooseChapter => 'Choose chapter';
 
   @override
@@ -1338,16 +1357,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaDetailsAuthor => 'Author';
 
   @override
-  String get mangaDetailsGenres => 'Genres';
-
-  @override
   String get mangaDetailsStatus => 'Status';
 
   @override
   String get mangaDetailsYear => 'Year';
-
-  @override
-  String get mangaDetailsMetadata => 'Metadata';
 
   @override
   String metadataSearchTitle(String source) {
