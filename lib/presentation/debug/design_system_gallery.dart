@@ -13,10 +13,32 @@ import '../../widgets/custom_title_bar.dart';
 import '../../widgets/current_row_highlight.dart';
 import '../../widgets/expandable_description.dart';
 import '../../widgets/library_card.dart';
+import '../../widgets/media_action_sheet.dart';
 import '../../widgets/media_card.dart';
 
 class DesignSystemGallery extends StatelessWidget {
   const DesignSystemGallery({super.key});
+
+  void _previewActions(BuildContext context) {
+    showMediaActionSheet(
+      context,
+      title: 'Dungeon Meshi · Подземелье вкусностей · ダンジョン飯',
+      cover: const ArtworkMonogram(title: 'Dungeon Meshi'),
+      actions: [
+        MediaActionSheetItem(
+          icon: AppIcons.chapters,
+          label: 'Choose chapter',
+          onSelected: () {},
+        ),
+        MediaActionSheetItem(
+          icon: AppIcons.delete,
+          label: 'Remove from library',
+          destructive: true,
+          onSelected: () {},
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -403,6 +425,7 @@ class DesignSystemGallery extends StatelessWidget {
                         child: LibraryListCard(
                           cardKey: const ValueKey('gallery-library-list-card'),
                           onTap: () {},
+                          onLongPress: () => _previewActions(context),
                           borderColor: tokens.borderSubtle,
                           cover: const ArtworkMonogram(title: 'Dungeon Meshi'),
                           title: 'Dungeon Meshi',
@@ -420,14 +443,22 @@ class DesignSystemGallery extends StatelessWidget {
                               borderRadius: AppRadii.pill,
                             ),
                           ),
-                          trailing: IconButton(
+                          trailing: PopupMenuButton<String>(
+                            key: const ValueKey('gallery-card-menu'),
+                            popUpAnimationStyle: AppMotion.popup(context),
                             tooltip: 'More options',
                             icon: const Icon(AppIcons.more),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 48,
-                              height: 48,
-                            ),
-                            onPressed: () {},
+                            onSelected: (_) => _previewActions(context),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'actions',
+                                child: Text('Preview actions'),
+                              ),
+                              PopupMenuItem(
+                                enabled: false,
+                                child: Text('Unavailable'),
+                              ),
+                            ],
                           ),
                         ),
                       ),

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/escapable.dart';
@@ -338,6 +339,7 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
                                     ),
                                   ),
                                 PopupMenuButton<ReadingMode>(
+                                  popUpAnimationStyle: AppMotion.popup(context),
                                   tooltip: l10n.readerReadingMode,
                                   icon: const Icon(AppIcons.settings),
                                   initialValue: _mode,

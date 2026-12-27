@@ -82,6 +82,9 @@ class LibraryScreen extends ConsumerWidget {
                                       width: 48,
                                       height: 48,
                                       child: PopupMenuButton<LibrarySort>(
+                                        popUpAnimationStyle: AppMotion.popup(
+                                          context,
+                                        ),
                                         tooltip: context.l10n.librarySort,
                                         initialValue: view.sort,
                                         padding: EdgeInsets.zero,

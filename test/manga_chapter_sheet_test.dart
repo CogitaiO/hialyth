@@ -136,6 +136,27 @@ void main() {
     }
   });
 
+  testWidgets('short landscape keeps chapter navigation and list reachable', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(640, 280));
+    final manga = _manga([
+      _chapter('One', 2, key: 'one'),
+      _chapter('Two', 2, key: 'two'),
+    ], title: 'Последняя станция · Last stop · 次の電車 ' * 4);
+    await _openSheet(tester, manga, currentChapter: 0, textScale: 2);
+    final list = find.byType(ListView);
+    expect(tester.getSize(list).height, greaterThanOrEqualTo(48));
+    final next = find.byKey(const ValueKey('manga-chapter-next'));
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'chapter sheet names the manga, highlights the current chapter and demotes merged sources at 320 dp',
     (tester) async {

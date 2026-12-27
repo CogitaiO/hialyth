@@ -140,6 +140,7 @@ class _TransportControls extends ConsumerWidget {
           const PlayerTimeLabel(),
           const Spacer(),
           PopupMenuButton<double>(
+            popUpAnimationStyle: AppMotion.popup(context),
             tooltip: context.l10n.playerSpeed,
             offset: const Offset(0, -250),
             padding: EdgeInsets.zero,

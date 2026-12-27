@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_theme_extension.dart';
+import 'app_sheet.dart';
 import 'artwork_theme_scope.dart';
 
 /// Modal bottom sheet whose surface follows the title's artwork or neutral
@@ -14,25 +14,20 @@ Future<T?> showArtworkModalBottomSheet<T>(
   bool isScrollControlled = true,
   bool useSafeArea = false,
 }) {
-  return showModalBottomSheet<T>(
+  return showAppSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     useSafeArea: useSafeArea,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
+    transparent: true,
     builder: (_) => ArtworkThemeScope(
       artworkColor: artworkColor,
       artworkSource: artworkSource,
       builder: (themedContext) {
-        final tokens = themedContext.appTheme;
+        final theme = Theme.of(themedContext).bottomSheetTheme;
         return Material(
           key: const ValueKey('artwork-sheet-surface'),
-          color: tokens.containerHigh,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppRadii.sheet),
-            ),
-          ),
+          color: theme.modalBackgroundColor,
+          shape: theme.shape,
           clipBehavior: Clip.antiAlias,
           child: builder(themedContext),
         );

@@ -389,6 +389,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               ),
               onTap: missing || widget.onOpen == null ? null : _play,
               trailing: PopupMenuButton<String>(
+                popUpAnimationStyle: AppMotion.popup(context),
                 color: tokens.menuSurface,
                 icon: const Icon(AppIcons.more),
                 tooltip: context.l10n.detailsMoreOptions,
