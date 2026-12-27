@@ -745,6 +745,18 @@ abstract class AppLocalizations {
   /// **'Delete note'**
   String get playerDeleteNote;
 
+  /// No description provided for @playerNoteSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not saved. Your text is still here.'**
+  String get playerNoteSaveFailed;
+
+  /// No description provided for @playerNoteDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not deleted. Try again.'**
+  String get playerNoteDeleteFailed;
+
   /// No description provided for @playerBack.
   ///
   /// In en, this message translates to:
@@ -2377,6 +2389,30 @@ abstract class AppLocalizations {
   /// **'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.'**
   String get mangaProgressUnavailableBody;
 
+  /// No description provided for @mangaProgressCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved position could not be read'**
+  String get mangaProgressCorrupt;
+
+  /// No description provided for @mangaProgressCorruptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.'**
+  String get mangaProgressCorruptBody;
+
+  /// No description provided for @mangaRestorePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from ignored items, but the folder could not be rescanned. Try scanning again.'**
+  String get mangaRestorePartial;
+
+  /// No description provided for @mangaMergedPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'The titles were merged, but some duplicate details could not be cleaned up.'**
+  String get mangaMergedPartial;
+
   /// No description provided for @mangaChapterNoticeClose.
   ///
   /// In en, this message translates to:
@@ -3108,6 +3144,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.'**
   String get settingsResetAllSettingsConfirmBody;
+
+  /// No description provided for @settingsResetPartialBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed: {done}. Remaining: {remaining}. Try again to finish only the remaining steps.'**
+  String settingsResetPartialBody(String done, String remaining);
+
+  /// No description provided for @settingsResetStepNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get settingsResetStepNone;
+
+  /// No description provided for @settingsResetStepAnimeLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime library'**
+  String get settingsResetStepAnimeLibrary;
+
+  /// No description provided for @settingsResetStepAnimePreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime preferences'**
+  String get settingsResetStepAnimePreferences;
+
+  /// No description provided for @settingsResetStepMangaLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga library'**
+  String get settingsResetStepMangaLibrary;
+
+  /// No description provided for @settingsResetStepMangaPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga preferences'**
+  String get settingsResetStepMangaPreferences;
+
+  /// No description provided for @settingsResetStepPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get settingsResetStepPreferences;
+
+  /// No description provided for @settingsResetStepSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsResetStepSettings;
+
+  /// No description provided for @settingsResetStepCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers'**
+  String get settingsResetStepCovers;
+
+  /// No description provided for @settingsResetStepArchiveCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive cache'**
+  String get settingsResetStepArchiveCache;
+
+  /// No description provided for @settingsResetStepImageCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Image cache'**
+  String get settingsResetStepImageCache;
 
   /// No description provided for @settingsFullResetTitle.
   ///

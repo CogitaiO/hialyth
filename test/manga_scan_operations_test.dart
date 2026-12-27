@@ -4,11 +4,14 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/core/logger.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_index_models.dart';
 import 'package:nekaido_pre/data/services/manga_preferences.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/data/services/manga_source.dart';
@@ -71,6 +74,8 @@ class _RecordingMangaRepository extends MemoryMangaRepository {
   int resolveFailuresRemaining = 0;
   int removeRootCalls = 0;
   bool failNextDeleteManga = false;
+  bool failNextRemoveRoot = false;
+  bool failNextMergeTitles = false;
   final List<String> removedRoots = [];
 
   @override
@@ -122,7 +127,20 @@ class _RecordingMangaRepository extends MemoryMangaRepository {
   Future<void> removeRoot(String root) {
     removeRootCalls++;
     removedRoots.add(MangaRepository.normalizeRoot(root));
+    if (failNextRemoveRoot) {
+      failNextRemoveRoot = false;
+      throw StateError('removeRoot failed');
+    }
     return super.removeRoot(root);
+  }
+
+  @override
+  Future<Manga?> mergeTitles(Id primaryId, Id duplicateId) async {
+    if (failNextMergeTitles) {
+      failNextMergeTitles = false;
+      throw StateError('mergeTitles failed');
+    }
+    return super.mergeTitles(primaryId, duplicateId);
   }
 }
 
@@ -592,41 +610,85 @@ void main() {
     expect(stored.currentPage, 1);
   });
 
+  test('removeMangaFromLibrary does not leave orphaned ignoredEntries when deleteManga fails', () async {
+    const root = 'content://hialyth/manga-remove-fail';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final harness = await _ScanHarness.create(folders: [root]);
+    addTearDown(harness.dispose);
+    final seeded = (await harness.repository.reconcileScan(root, [
+      Manga()
+        ..sourceKey = '$normalized::Series'
+        ..title = 'Series'
+        ..rootPath = normalized
+        ..relativePath = 'Series'
+        ..folderPath = '$normalized/Series'
+        ..chapters = [
+          MangaChapter.from(
+            title: 'Chapter 1',
+            source: '$normalized/Series/ch1',
+            stableKey: 'ch-1',
+            pages: [MangaPage.image(source: 'p1.jpg')],
+          ),
+        ],
+    ])).single;
+
+    final controller = harness.controller();
+    await harness.preferences.writeProgress(
+      seeded.id,
+      const MangaProgress(chapterKey: 'ch-1', chapter: 0, page: 0),
+    );
+    harness.repository.failNextDeleteManga = true;
+    final outcome = await controller.removeMangaFromLibrary(seeded);
+
+    expect(outcome, isA<OperationFailure>());
+    expect(controller.state.error, isNull);
+    expect(harness.preferences.readIgnoredEntries(), isEmpty);
+    expect(harness.preferences.readProgress(seeded.id), isNotNull);
+  });
+
+  test('restore reports partial success when ignore removal succeeded but rescan failed', () async {
+    const root = 'content://hialyth/manga-restore-partial';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final harness = await _ScanHarness.create(folders: [root]);
+    addTearDown(harness.dispose);
+    final entry = MangaIgnoredEntry(
+      key: 'title:$normalized::Series',
+      kind: MangaIgnoreKind.title,
+      rootPath: normalized,
+      mangaSourceKey: '$normalized::Series',
+      title: 'Series',
+    );
+    await harness.preferences.addIgnoredEntry(entry);
+    final controller = harness.controller();
+    harness.source.failNextTree = true;
+
+    final outcome = await controller.restoreIgnoredEntry(entry);
+
+    expect(outcome, isA<Partial<void>>());
+    final partial = outcome as Partial<void>;
+    expect(partial.failure.stage, 'rescan');
+    expect(harness.preferences.readIgnoredEntries(), isEmpty);
+    expect(controller.state.error, contains('Folder access revoked'));
+  });
+
   test(
-    'removeMangaFromLibrary does not leave orphaned ignoredEntries when deleteManga fails',
+    'folder removal rolls back the saved root when repository delete fails',
     () async {
-      const root = 'content://hialyth/manga-remove-fail';
+      const root = 'content://hialyth/manga-remove-root-fail';
       final normalized = MangaRepository.normalizeRoot(root);
       final harness = await _ScanHarness.create(folders: [root]);
       addTearDown(harness.dispose);
-      final seeded = (await harness.repository.reconcileScan(root, [
-        Manga()
-          ..sourceKey = '$normalized::Series'
-          ..title = 'Series'
-          ..rootPath = normalized
-          ..relativePath = 'Series'
-          ..folderPath = '$normalized/Series'
-          ..chapters = [
-            MangaChapter.from(
-              title: 'Chapter 1',
-              source: '$normalized/Series/ch1',
-              stableKey: 'ch-1',
-              pages: [MangaPage.image(source: 'p1.jpg')],
-            ),
-          ],
-      ])).single;
-
       final controller = harness.controller();
-      await harness.preferences.writeProgress(
-        seeded.id,
-        const MangaProgress(chapterKey: 'ch-1', chapter: 0, page: 0),
-      );
-      harness.repository.failNextDeleteManga = true;
-      await controller.removeMangaFromLibrary(seeded);
+      await controller.addFolder(root);
+      expect(harness.folders.state, [normalized]);
 
-      expect(controller.state.error, contains('deleteManga failed'));
-      expect(harness.preferences.readIgnoredEntries(), isEmpty);
-      expect(harness.preferences.readProgress(seeded.id), isNotNull);
+      harness.repository.failNextRemoveRoot = true;
+      final outcome = await controller.removeFolder(root);
+
+      expect(outcome, isA<OperationFailure>());
+      expect(harness.folders.state, [normalized]);
+      expect(harness.preferences.readFolders(), [normalized]);
+      expect(controller.state.error, isNull);
     },
   );
 }

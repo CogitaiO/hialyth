@@ -1,10 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/operation.dart';
 import '../repositories/manga_repository.dart';
 import 'manga_index_models.dart';
 import 'preferences_store.dart';
+
+enum PreferenceReadStatus { absent, ok, legacy, corrupt }
+
+class PreferenceRead<T> {
+  const PreferenceRead(this.value, this.status, {this.raw});
+
+  final T value;
+  final PreferenceReadStatus status;
+  final Object? raw;
+
+  bool get isCorrupt => status == PreferenceReadStatus.corrupt;
+}
 
 /// SharedPreferences policy for the manga reader. All keys are manga-specific
 /// and independent from `settingsProvider` keys; key names and validation live
@@ -27,8 +41,78 @@ class MangaPreferences {
   static const hashMismatchesKey = PreferencesStore.mangaHashMismatchesKey;
   static const duplicateHintSeenKey =
       PreferencesStore.mangaDuplicateHintSeenKey;
+  static const quarantinePrefix = PreferencesStore.mangaQuarantineKeyPrefix;
+  static const _unreadable = Object();
 
   String progressKey(int mangaId) => '$progressPrefix$mangaId';
+  String quarantineKey(String key) => '$quarantinePrefix$key';
+
+  Object? _raw(String key) {
+    try {
+      return prefs.get(key);
+    } catch (_) {
+      return _unreadable;
+    }
+  }
+
+  Future<bool> _quarantineRaw(String key, Object? raw) async {
+    if (raw == null || identical(raw, _unreadable)) return false;
+    final target = quarantineKey(key);
+    final text = raw is String ? raw : raw.toString();
+    try {
+      if (prefs.containsKey(target)) {
+        if (prefs.get(target) == text) return true;
+        // A later corruption must not replace the earlier quarantined copy.
+        for (var slot = 2; slot <= 9; slot++) {
+          final alternate = '$target.$slot';
+          if (!prefs.containsKey(alternate)) {
+            return await prefs.setString(alternate, text);
+          }
+          if (prefs.get(alternate) == text) return true;
+        }
+      }
+      return await prefs.setString(target, text);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _quarantineIfCorrupt(String key, PreferenceRead<Object?> state) {
+    if (!state.isCorrupt) return Future.value();
+    return _quarantineRaw(key, state.raw).then((_) {});
+  }
+
+  /// Copies every unreadable policy/progress value into a quarantine key so a
+  /// later explicit change cannot silently destroy the only copy.
+  Future<void> quarantineCorruptData() async {
+    for (final key in [
+      ignoredEntriesKey,
+      mergeDecisionsKey,
+      hashMismatchesKey,
+    ]) {
+      final raw = _raw(key);
+      final corrupt = switch (key) {
+        ignoredEntriesKey => _parseJsonList(raw, _parseIgnoredEntry).isCorrupt,
+        mergeDecisionsKey => _parseJsonList(raw, _parseMergeDecision).isCorrupt,
+        _ => _parseHashMismatches(raw).isCorrupt,
+      };
+      if (corrupt) await _quarantineRaw(key, raw);
+    }
+    final keys = <String>[];
+    try {
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith(progressPrefix)) keys.add(key);
+      }
+    } catch (_) {
+      // A broken preference store is handled at the call boundary.
+    }
+    for (final key in keys) {
+      final id = int.tryParse(key.substring(progressPrefix.length));
+      if (id == null) continue;
+      final state = readProgressState(id);
+      if (state.isCorrupt) await _quarantineRaw(key, state.raw);
+    }
+  }
 
   String? readReaderMode() => _store.readMangaReaderMode();
 
@@ -65,85 +149,221 @@ class MangaPreferences {
   Future<bool> writeDuplicateHintSeen(bool seen) =>
       _store.writeMangaDuplicateHintSeen(seen);
 
-  List<MangaIgnoredEntry> readIgnoredEntries() {
-    final raw = prefs.getString(ignoredEntriesKey);
-    if (raw == null || raw.isEmpty) return const [];
+  static MangaIgnoredEntry? _parseIgnoredEntry(Object? raw) {
+    if (raw is! Map) return null;
+    final keyRaw = raw['key'];
+    if (keyRaw is! String || keyRaw.trim().isEmpty) return null;
+    final kindRaw = raw['kind'];
+    if (kindRaw != null &&
+        (kindRaw is! String ||
+            (kindRaw != MangaIgnoreKind.title.name &&
+                kindRaw != MangaIgnoreKind.chapter.name))) {
+      return null;
+    }
+    String? optionalString(String name) {
+      final value = raw[name];
+      if (value == null) return '';
+      return value is String ? value : null;
+    }
+
+    final rootPath = optionalString('rootPath');
+    final sourceKey = optionalString('mangaSourceKey');
+    final chapterKey = optionalString('chapterKey');
+    final title = optionalString('title');
+    final sourceLabel = optionalString('sourceLabel');
+    if (rootPath == null ||
+        sourceKey == null ||
+        chapterKey == null ||
+        title == null ||
+        sourceLabel == null) {
+      return null;
+    }
+    final ignoredAtRaw = raw['ignoredAt'];
+    if (ignoredAtRaw != null && ignoredAtRaw is! String) return null;
+    final ignoredAt = ignoredAtRaw == null
+        ? null
+        : DateTime.tryParse(ignoredAtRaw as String);
+    if (ignoredAtRaw != null && ignoredAt == null) return null;
+    return MangaIgnoredEntry(
+      key: keyRaw.trim(),
+      kind: kindRaw == MangaIgnoreKind.chapter.name
+          ? MangaIgnoreKind.chapter
+          : MangaIgnoreKind.title,
+      rootPath: rootPath,
+      mangaSourceKey: sourceKey,
+      chapterKey: chapterKey,
+      title: title,
+      sourceLabel: sourceLabel,
+      ignoredAt: ignoredAt,
+    );
+  }
+
+  static MangaMergeDecision? _parseMergeDecision(Object? raw) {
+    if (raw is! Map) return null;
+    final keyRaw = raw['groupKey'];
+    if (keyRaw is! String || keyRaw.trim().isEmpty) return null;
+    final kindRaw = raw['kind'];
+    if (kindRaw != null && kindRaw is! String) return null;
+    final createdRaw = raw['createdAt'];
+    if (createdRaw != null && createdRaw is! String) return null;
+    final createdAt = createdRaw == null
+        ? null
+        : DateTime.tryParse(createdRaw as String);
+    if (createdRaw != null && createdAt == null) return null;
+    return MangaMergeDecision(
+      groupKey: keyRaw.trim(),
+      kind: kindRaw as String? ?? 'chapter',
+      createdAt: createdAt,
+    );
+  }
+
+  static PreferenceRead<List<T>> _parseJsonList<T>(
+    Object? raw,
+    T? Function(Object?) parse,
+  ) {
+    if (raw == null) {
+      return PreferenceRead<List<T>>(const [], PreferenceReadStatus.absent);
+    }
+    if (raw is! String) {
+      return PreferenceRead<List<T>>(
+        const [],
+        PreferenceReadStatus.corrupt,
+        raw: raw,
+      );
+    }
+    if (raw.isEmpty) {
+      return PreferenceRead<List<T>>(
+        const [],
+        PreferenceReadStatus.absent,
+        raw: raw,
+      );
+    }
     try {
-      final data = jsonDecode(raw);
-      if (data is! List) return const [];
-      return data
-          .map(MangaIgnoredEntry.fromJson)
-          .whereType<MangaIgnoredEntry>()
-          .toList();
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        return PreferenceRead<List<T>>(
+          const [],
+          PreferenceReadStatus.corrupt,
+          raw: raw,
+        );
+      }
+      final values = <T>[];
+      var corrupt = false;
+      for (final item in decoded) {
+        final parsed = parse(item);
+        if (parsed == null) {
+          corrupt = true;
+        } else {
+          values.add(parsed);
+        }
+      }
+      return PreferenceRead<List<T>>(
+        List.unmodifiable(values),
+        corrupt ? PreferenceReadStatus.corrupt : PreferenceReadStatus.ok,
+        raw: raw,
+      );
     } catch (_) {
-      return const [];
+      return PreferenceRead<List<T>>(
+        const [],
+        PreferenceReadStatus.corrupt,
+        raw: raw,
+      );
     }
   }
 
-  Future<bool> writeIgnoredEntries(List<MangaIgnoredEntry> entries) {
+  PreferenceRead<List<MangaIgnoredEntry>> readIgnoredEntriesState() {
+    final state = _parseJsonList(_raw(ignoredEntriesKey), _parseIgnoredEntry);
+    if (state.isCorrupt) {
+      unawaited(_quarantineRaw(ignoredEntriesKey, state.raw));
+    }
+    return state;
+  }
+
+  List<MangaIgnoredEntry> readIgnoredEntries() =>
+      readIgnoredEntriesState().value;
+
+  Future<bool> writeIgnoredEntries(List<MangaIgnoredEntry> entries) async {
+    await _quarantineIfCorrupt(ignoredEntriesKey, readIgnoredEntriesState());
     return prefs.setString(
       ignoredEntriesKey,
       jsonEncode([for (final entry in entries) entry.toJson()]),
     );
   }
 
-  Future<bool> addIgnoredEntry(MangaIgnoredEntry entry) {
+  Future<bool> addIgnoredEntry(MangaIgnoredEntry entry) async {
+    final state = readIgnoredEntriesState();
+    if (state.isCorrupt) {
+      await _quarantineRaw(ignoredEntriesKey, state.raw);
+      return false;
+    }
     final entries = [
-      for (final item in readIgnoredEntries())
+      for (final item in state.value)
         if (item.key != entry.key) item,
       entry,
     ];
     return writeIgnoredEntries(entries);
   }
 
-  Future<bool> removeIgnoredEntry(String key) {
-    final entries = readIgnoredEntries();
+  Future<bool> removeIgnoredEntry(String key) async {
+    final state = readIgnoredEntriesState();
+    if (state.isCorrupt) {
+      await _quarantineRaw(ignoredEntriesKey, state.raw);
+      return false;
+    }
+    final entries = state.value;
     final next = [
       for (final item in entries)
         if (item.key != key) item,
     ];
-    if (next.length == entries.length) return Future.value(false);
+    if (next.length == entries.length) return false;
     return writeIgnoredEntries(next);
   }
 
-  List<MangaMergeDecision> readMergeDecisions() {
-    final raw = prefs.getString(mergeDecisionsKey);
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final data = jsonDecode(raw);
-      if (data is! List) return const [];
-      return data
-          .map(MangaMergeDecision.fromJson)
-          .whereType<MangaMergeDecision>()
-          .toList();
-    } catch (_) {
-      return const [];
+  PreferenceRead<List<MangaMergeDecision>> readMergeDecisionsState() {
+    final state = _parseJsonList(_raw(mergeDecisionsKey), _parseMergeDecision);
+    if (state.isCorrupt) {
+      unawaited(_quarantineRaw(mergeDecisionsKey, state.raw));
     }
+    return state;
   }
 
-  Future<bool> writeMergeDecisions(List<MangaMergeDecision> decisions) {
+  List<MangaMergeDecision> readMergeDecisions() =>
+      readMergeDecisionsState().value;
+
+  Future<bool> writeMergeDecisions(List<MangaMergeDecision> decisions) async {
+    await _quarantineIfCorrupt(mergeDecisionsKey, readMergeDecisionsState());
     return prefs.setString(
       mergeDecisionsKey,
       jsonEncode([for (final decision in decisions) decision.toJson()]),
     );
   }
 
-  Future<bool> addMergeDecision(MangaMergeDecision decision) {
+  Future<bool> addMergeDecision(MangaMergeDecision decision) async {
+    final state = readMergeDecisionsState();
+    if (state.isCorrupt) {
+      await _quarantineRaw(mergeDecisionsKey, state.raw);
+      return false;
+    }
     final decisions = [
-      for (final item in readMergeDecisions())
+      for (final item in state.value)
         if (item.groupKey != decision.groupKey) item,
       decision,
     ];
     return writeMergeDecisions(decisions);
   }
 
-  Future<bool> removeMergeDecision(String groupKey) {
-    final decisions = readMergeDecisions();
+  Future<bool> removeMergeDecision(String groupKey) async {
+    final state = readMergeDecisionsState();
+    if (state.isCorrupt) {
+      await _quarantineRaw(mergeDecisionsKey, state.raw);
+      return false;
+    }
+    final decisions = state.value;
     final next = [
       for (final item in decisions)
         if (item.groupKey != groupKey) item,
     ];
-    if (next.length == decisions.length) return Future.value(false);
+    if (next.length == decisions.length) return false;
     return writeMergeDecisions(next);
   }
 
@@ -151,21 +371,73 @@ class MangaPreferences {
     for (final decision in readMergeDecisions()) decision.groupKey,
   };
 
-  Set<String> readHashMismatches() => {
-    ...?prefs.getStringList(hashMismatchesKey),
-  };
+  PreferenceRead<Set<String>> _parseHashMismatches(Object? raw) {
+    if (raw == null) {
+      return const PreferenceRead({}, PreferenceReadStatus.absent);
+    }
+    if (raw is! List) {
+      return PreferenceRead(
+        const <String>{},
+        PreferenceReadStatus.corrupt,
+        raw: raw,
+      );
+    }
+    final values = <String>{};
+    var corrupt = false;
+    for (final item in raw) {
+      if (item is String && item.isNotEmpty) {
+        values.add(item);
+      } else {
+        corrupt = true;
+      }
+    }
+    return PreferenceRead(
+      Set.unmodifiable(values),
+      corrupt ? PreferenceReadStatus.corrupt : PreferenceReadStatus.ok,
+      raw: raw,
+    );
+  }
 
-  Future<bool> addHashMismatches(Iterable<String> keys) {
+  PreferenceRead<Set<String>> readHashMismatchesState() {
+    final state = _parseHashMismatches(_raw(hashMismatchesKey));
+    if (state.isCorrupt) {
+      unawaited(_quarantineRaw(hashMismatchesKey, state.raw));
+    }
+    return state;
+  }
+
+  Set<String> readHashMismatches() => readHashMismatchesState().value;
+
+  Future<bool> addHashMismatches(Iterable<String> keys) async {
+    final state = readHashMismatchesState();
+    if (state.isCorrupt) {
+      await _quarantineRaw(hashMismatchesKey, state.raw);
+      return false;
+    }
     final incoming = keys.where((key) => key.isNotEmpty).toSet();
-    if (incoming.isEmpty) return Future.value(false);
-    final next = {...readHashMismatches(), ...incoming}.toList()..sort();
+    if (incoming.isEmpty) return false;
+    final next = {...state.value, ...incoming}.toList()..sort();
     return prefs.setStringList(hashMismatchesKey, next);
   }
 
   /// Rewrites legacy contentHash-keyed merge decisions to fingerprint keys.
-  Future<bool> migrateMergeDecisions(Map<String, String> migrations) {
-    if (migrations.isEmpty) return Future.value(false);
-    final decisions = readMergeDecisions();
+  Future<OperationOutcome<void>> migrateMergeDecisions(
+    Map<String, String> migrations,
+  ) async {
+    if (migrations.isEmpty) return const Unchanged(null);
+    final state = readMergeDecisionsState();
+    final attempt = OperationAttempt('mutation');
+    if (state.isCorrupt) {
+      await _quarantineRaw(mergeDecisionsKey, state.raw);
+      return OperationFailure(
+        attempt,
+        'migrateMerge',
+        const FormatException('Corrupt merge decisions'),
+        StackTrace.current,
+        reason: FailureReason.invalidResponse,
+      );
+    }
+    final decisions = state.value;
     final mapped = <String, MangaMergeDecision>{};
     var changed = false;
     for (final decision in decisions) {
@@ -191,56 +463,116 @@ class MangaPreferences {
         mapped[key] = migrated;
       }
     }
-    if (!changed) return Future.value(false);
-    return writeMergeDecisions(mapped.values.toList());
+    if (!changed) return const Unchanged(null);
+    final saved = await writeMergeDecisions(mapped.values.toList());
+    if (!saved) {
+      return OperationFailure(
+        attempt,
+        'migrateMerge',
+        const WriteRejected(),
+        StackTrace.current,
+        reason: FailureReason.writeRejected,
+      );
+    }
+    return const Applied(null);
   }
 
-  Future<bool> removeProgress(int mangaId) =>
-      prefs.remove(progressKey(mangaId));
+  Future<bool> removeProgress(int mangaId) async {
+    final key = progressKey(mangaId);
+    final state = readProgressState(mangaId);
+    if (state.isCorrupt) await _quarantineRaw(key, state.raw);
+    return prefs.remove(key);
+  }
 
-  MangaProgress? readProgress(int mangaId) {
-    final raw = prefs.getString(progressKey(mangaId));
-    if (raw == null) return null;
+  PreferenceRead<MangaProgress?> _parseProgress(Object? raw) {
+    if (raw == null) {
+      return const PreferenceRead(null, PreferenceReadStatus.absent);
+    }
+    if (raw is! String) {
+      return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
+    }
     if (raw.startsWith('{')) {
       try {
         final data = jsonDecode(raw);
-        if (data is! Map) return null;
-        final page = (data['page'] as num?)?.toInt();
-        final chapter = (data['chapter'] as num?)?.toInt() ?? 0;
-        if (page == null || page < 0) return null;
-        return MangaProgress(
-          chapterKey: (data['chapterKey'] as String?) ?? '',
-          chapter: chapter < 0 ? 0 : chapter,
-          page: page,
-          completed: data['completed'] == true,
-          unresolved: data['unresolved'] == true,
+        if (data is! Map) {
+          return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
+        }
+        final pageRaw = data['page'];
+        final chapterRaw = data['chapter'];
+        final chapterKeyRaw = data['chapterKey'];
+        final completedRaw = data['completed'];
+        final unresolvedRaw = data['unresolved'];
+        if (pageRaw is! num ||
+            (chapterRaw != null && chapterRaw is! num) ||
+            (chapterKeyRaw != null && chapterKeyRaw is! String) ||
+            (completedRaw != null && completedRaw is! bool) ||
+            (unresolvedRaw != null && unresolvedRaw is! bool)) {
+          return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
+        }
+        final page = pageRaw.toInt();
+        if (page < 0) {
+          return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
+        }
+        final chapter = (chapterRaw as num?)?.toInt() ?? 0;
+        return PreferenceRead(
+          MangaProgress(
+            chapterKey: chapterKeyRaw as String? ?? '',
+            chapter: chapter < 0 ? 0 : chapter,
+            page: page,
+            completed: completedRaw == true,
+            unresolved: unresolvedRaw == true,
+          ),
+          PreferenceReadStatus.ok,
+          raw: raw,
         );
       } catch (_) {
-        return null;
+        return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
       }
     }
     // Legacy format: "<chapterIndex>:<page>".
     final parts = raw.split(':');
-    if (parts.length != 2) return null;
+    if (parts.length != 2) {
+      return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
+    }
     final chapter = int.tryParse(parts[0]);
     final page = int.tryParse(parts[1]);
     if (chapter == null || page == null || chapter < 0 || page < 0) {
-      return null;
+      return PreferenceRead(null, PreferenceReadStatus.corrupt, raw: raw);
     }
-    return MangaProgress(chapter: chapter, page: page);
+    return PreferenceRead(
+      MangaProgress(chapter: chapter, page: page),
+      PreferenceReadStatus.legacy,
+      raw: raw,
+    );
   }
 
-  Future<bool> writeProgress(int mangaId, MangaProgress progress) {
+  PreferenceRead<MangaProgress?> readProgressState(int mangaId) {
+    final key = progressKey(mangaId);
+    final state = _parseProgress(_raw(key));
+    if (state.isCorrupt) unawaited(_quarantineRaw(key, state.raw));
+    return state;
+  }
+
+  MangaProgress? readProgress(int mangaId) => readProgressState(mangaId).value;
+
+  Future<bool> quarantineCorruptProgress(int mangaId) async {
+    final key = progressKey(mangaId);
+    final state = readProgressState(mangaId);
+    if (!state.isCorrupt) return true;
+    return _quarantineRaw(key, state.raw);
+  }
+
+  Future<bool> writeProgress(int mangaId, MangaProgress progress) async {
+    final key = progressKey(mangaId);
+    final state = readProgressState(mangaId);
+    if (state.isCorrupt) await _quarantineRaw(key, state.raw);
     if (progress.chapterKey.isEmpty &&
         !progress.completed &&
         !progress.unresolved) {
-      return prefs.setString(
-        progressKey(mangaId),
-        '${progress.chapter}:${progress.page}',
-      );
+      return prefs.setString(key, '${progress.chapter}:${progress.page}');
     }
     return prefs.setString(
-      progressKey(mangaId),
+      key,
       jsonEncode({
         'chapterKey': progress.chapterKey,
         'chapter': progress.chapter,

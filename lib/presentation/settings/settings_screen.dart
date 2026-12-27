@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' as legacy;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/operation.dart';
 import '../../data/services/app_data_reset_service.dart';
 import '../../data/services/bulk_metadata_refresh_service.dart';
 import '../../data/services/preferences_store.dart';
@@ -1217,9 +1218,18 @@ class _LibrarySettings extends ConsumerWidget {
                     ),
                     trailing: IconButton(
                       icon: Icon(AppIcons.close, color: tokens.textSubtle),
-                      onPressed: () => ref
-                          .read(savedFoldersProvider.notifier)
-                          .removeFolder(folders[index]),
+                      onPressed: () async {
+                        final removed = await ref
+                            .read(savedFoldersProvider.notifier)
+                            .removeFolder(folders[index]);
+                        if (context.mounted && !removed) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.commonOperationFailed),
+                            ),
+                          );
+                        }
+                      },
                       tooltip: context.l10n.settingsRemoveFolder,
                     ),
                   ),
@@ -1333,6 +1343,75 @@ class _AdvancedSettings extends ConsumerWidget {
     PreferenceCategory.integrations => AppIcons.settings,
   };
 
+  String _stepLabel(BuildContext context, ResetStep step) {
+    final l10n = context.l10n;
+    return switch (step) {
+      ResetStep.animeLibrary => l10n.settingsResetStepAnimeLibrary,
+      ResetStep.animeTrackPreferences => l10n.settingsResetStepAnimePreferences,
+      ResetStep.mangaLibrary => l10n.settingsResetStepMangaLibrary,
+      ResetStep.mangaLibraryMetadata => l10n.settingsResetStepMangaPreferences,
+      ResetStep.preferences => l10n.settingsResetStepPreferences,
+      ResetStep.settings => l10n.settingsResetStepSettings,
+      ResetStep.covers => l10n.settingsResetStepCovers,
+      ResetStep.archiveCache => l10n.settingsResetStepArchiveCache,
+      ResetStep.imageCache => l10n.settingsResetStepImageCache,
+    };
+  }
+
+  String _stepSummary(BuildContext context, Set<ResetStep> steps) {
+    final labels = <String>[];
+    for (final step in ResetStep.values) {
+      if (!steps.contains(step)) continue;
+      final label = _stepLabel(context, step);
+      if (!labels.contains(label)) labels.add(label);
+    }
+    return labels.isEmpty
+        ? context.l10n.settingsResetStepNone
+        : labels.join(', ');
+  }
+
+  void _showResetOutcome(
+    BuildContext context,
+    OperationOutcome<ResetProgress> outcome, {
+    required Future<OperationOutcome<ResetProgress>> Function(
+      Set<ResetStep> remaining,
+    )
+    retry,
+  }) {
+    if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (outcome is Partial<ResetProgress>) {
+      final progress = outcome.committed;
+      final l10n = context.l10n;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.settingsResetPartialBody(
+              _stepSummary(context, progress.applied),
+              _stepSummary(context, progress.remaining),
+            ),
+          ),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(
+            label: l10n.commonRetry,
+            onPressed: () async {
+              final next = await retry(progress.remaining);
+              if (context.mounted) {
+                _showResetOutcome(context, next, retry: retry);
+              }
+            },
+          ),
+        ),
+      );
+      return;
+    }
+    if (outcome is OperationFailure) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
+    }
+  }
+
   Future<void> _confirmAndRun(
     BuildContext context,
     WidgetRef ref, {
@@ -1340,9 +1419,14 @@ class _AdvancedSettings extends ConsumerWidget {
     required String title,
     required String body,
     required String confirmLabel,
-    required Future<void> Function(AppDataResetService service) action,
+    required Future<OperationOutcome<ResetProgress>> Function(
+      AppDataResetController controller,
+      Set<ResetStep>? remaining,
+    )
+    action,
     bool requireDelete = false,
   }) async {
+    if (ref.read(appDataResetControllerProvider)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _ScopedActionDialog(
@@ -1354,23 +1438,33 @@ class _AdvancedSettings extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    try {
-      await action(ref.read(appDataResetServiceProvider));
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.commonOperationFailed)),
+    final controller = ref.read(appDataResetControllerProvider.notifier);
+    Future<OperationOutcome<ResetProgress>> run(
+      Set<ResetStep>? remaining,
+    ) async {
+      try {
+        return await action(controller, remaining);
+      } catch (error, stack) {
+        return OperationFailure(
+          OperationAttempt('reset'),
+          'action',
+          error,
+          stack,
         );
       }
-    } finally {
-      // A full reset may have cleared both stores before cache cleanup failed.
-      if (context.mounted) refreshProvidersAfterDataReset(ref);
+    }
+
+    final outcome = await run(null);
+    if (context.mounted) {
+      _showResetOutcome(context, outcome, retry: run);
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final resetRunning = ref.watch(appDataResetControllerProvider);
+    final animeScanRunning = ref.watch(scanProvider).running;
     return ListView(
       children: [
         if (Platform.isAndroid) ...[
@@ -1403,15 +1497,18 @@ class _AdvancedSettings extends ConsumerWidget {
                 icon: AppIcons.image,
                 title: l10n.settingsClearCacheTitle,
                 description: l10n.settingsClearCacheDescription,
-                onTap: () => _confirmAndRun(
-                  context,
-                  ref,
-                  keyPrefix: 'clear-cache',
-                  title: l10n.settingsClearCacheConfirmTitle,
-                  body: l10n.settingsClearCacheConfirmBody,
-                  confirmLabel: l10n.settingsClearCacheButton,
-                  action: (service) => service.clearCache(),
-                ),
+                onTap: resetRunning || animeScanRunning
+                    ? null
+                    : () => _confirmAndRun(
+                        context,
+                        ref,
+                        keyPrefix: 'clear-cache',
+                        title: l10n.settingsClearCacheConfirmTitle,
+                        body: l10n.settingsClearCacheConfirmBody,
+                        confirmLabel: l10n.settingsClearCacheButton,
+                        action: (controller, remaining) =>
+                            controller.clearCache(steps: remaining),
+                      ),
               ),
               _divider(context),
               _actionTile(
@@ -1421,7 +1518,7 @@ class _AdvancedSettings extends ConsumerWidget {
                 title: l10n.settingsAnimeLibraryTitle,
                 description: l10n.settingsAnimeLibraryDescription,
                 destructive: true,
-                onTap: ref.watch(scanProvider).running
+                onTap: resetRunning || animeScanRunning
                     ? null
                     : () => _confirmAndRun(
                         context,
@@ -1431,12 +1528,8 @@ class _AdvancedSettings extends ConsumerWidget {
                         body: l10n.settingsAnimeLibraryConfirmBody,
                         confirmLabel: l10n.dialogDelete,
                         requireDelete: true,
-                        action: (service) async {
-                          if (ref.read(scanProvider).running) {
-                            throw StateError('A scan is in progress');
-                          }
-                          await service.removeAnimeLibrary();
-                        },
+                        action: (controller, remaining) =>
+                            controller.removeAnimeLibrary(steps: remaining),
                       ),
               ),
               _divider(context),
@@ -1447,21 +1540,19 @@ class _AdvancedSettings extends ConsumerWidget {
                 title: l10n.settingsMangaLibraryTitle,
                 description: l10n.settingsMangaLibraryDescription,
                 destructive: true,
-                onTap: () => _confirmAndRun(
-                  context,
-                  ref,
-                  keyPrefix: 'clear-manga-library',
-                  title: l10n.settingsMangaLibraryConfirmTitle,
-                  body: l10n.settingsMangaLibraryConfirmBody,
-                  confirmLabel: l10n.dialogDelete,
-                  requireDelete: true,
-                  action: (service) async {
-                    if (ref.read(mangaScanProvider).running) {
-                      throw StateError('A scan is in progress');
-                    }
-                    await service.removeMangaLibrary();
-                  },
-                ),
+                onTap: resetRunning || animeScanRunning
+                    ? null
+                    : () => _confirmAndRun(
+                        context,
+                        ref,
+                        keyPrefix: 'clear-manga-library',
+                        title: l10n.settingsMangaLibraryConfirmTitle,
+                        body: l10n.settingsMangaLibraryConfirmBody,
+                        confirmLabel: l10n.dialogDelete,
+                        requireDelete: true,
+                        action: (controller, remaining) =>
+                            controller.removeMangaLibrary(steps: remaining),
+                      ),
               ),
             ],
           ),
@@ -1487,15 +1578,18 @@ class _AdvancedSettings extends ConsumerWidget {
                   icon: _categoryIcon(category),
                   title: title,
                   description: l10n.settingsCategoryResetDescription,
-                  onTap: () => _confirmAndRun(
-                    context,
-                    ref,
-                    keyPrefix: 'reset-${category.name}',
-                    title: title,
-                    body: l10n.settingsCategoryResetConfirmBody,
-                    confirmLabel: l10n.settingsResetButton,
-                    action: (service) => service.resetSettings(category),
-                  ),
+                  onTap: resetRunning
+                      ? null
+                      : () => _confirmAndRun(
+                          context,
+                          ref,
+                          keyPrefix: 'reset-${category.name}',
+                          title: title,
+                          body: l10n.settingsCategoryResetConfirmBody,
+                          confirmLabel: l10n.settingsResetButton,
+                          action: (controller, remaining) =>
+                              controller.resetSettings(category),
+                        ),
                 ),
                 _divider(context),
               ],
@@ -1506,16 +1600,19 @@ class _AdvancedSettings extends ConsumerWidget {
                 title: l10n.settingsResetAllSettings,
                 description: l10n.settingsResetAllSettingsDescription,
                 destructive: true,
-                onTap: () => _confirmAndRun(
-                  context,
-                  ref,
-                  keyPrefix: 'reset-all-settings',
-                  title: l10n.settingsResetAllSettings,
-                  body: l10n.settingsResetAllSettingsConfirmBody,
-                  confirmLabel: l10n.settingsResetButton,
-                  requireDelete: true,
-                  action: (service) => service.resetAllSettings(),
-                ),
+                onTap: resetRunning
+                    ? null
+                    : () => _confirmAndRun(
+                        context,
+                        ref,
+                        keyPrefix: 'reset-all-settings',
+                        title: l10n.settingsResetAllSettings,
+                        body: l10n.settingsResetAllSettingsConfirmBody,
+                        confirmLabel: l10n.settingsResetButton,
+                        requireDelete: true,
+                        action: (controller, remaining) =>
+                            controller.resetAllSettings(),
+                      ),
               ),
             ],
           ),
@@ -1529,22 +1626,19 @@ class _AdvancedSettings extends ConsumerWidget {
             title: l10n.settingsFullResetTitle,
             description: l10n.settingsFullResetDescription,
             destructive: true,
-            onTap: () => _confirmAndRun(
-              context,
-              ref,
-              keyPrefix: 'full-reset',
-              title: l10n.settingsFullResetConfirmTitle,
-              body: l10n.settingsFullResetConfirmBody,
-              confirmLabel: l10n.settingsFullResetButton,
-              requireDelete: true,
-              action: (service) async {
-                if (ref.read(scanProvider).running ||
-                    ref.read(mangaScanProvider).running) {
-                  throw StateError('A scan is in progress');
-                }
-                await service.resetApplicationData();
-              },
-            ),
+            onTap: resetRunning || animeScanRunning
+                ? null
+                : () => _confirmAndRun(
+                    context,
+                    ref,
+                    keyPrefix: 'full-reset',
+                    title: l10n.settingsFullResetConfirmTitle,
+                    body: l10n.settingsFullResetConfirmBody,
+                    confirmLabel: l10n.settingsFullResetButton,
+                    requireDelete: true,
+                    action: (controller, remaining) =>
+                        controller.resetApplicationData(steps: remaining),
+                  ),
           ),
         ),
         const SizedBox(height: 24),

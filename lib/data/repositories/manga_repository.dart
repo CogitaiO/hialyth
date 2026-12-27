@@ -725,8 +725,11 @@ class MangaRepository {
     final key = previous.currentChapterKey;
     if (key.isNotEmpty) {
       final byKey = previous.chapterIndexByKey(key);
-      if (byKey != null) return previous.chapters[byKey];
+      return byKey == null ? null : previous.chapters[byKey];
     }
+    // Positional fallback is only valid for legacy keyless progress. A
+    // non-empty unresolved key must never be remapped to a neighbouring
+    // chapter through the display index.
     if (previous.currentChapter >= 0 &&
         previous.currentChapter < previous.chapters.length) {
       return previous.chapters[previous.currentChapter];
@@ -955,7 +958,19 @@ class MangaRepository {
 
     final chapterIndex = resolvedIndex;
     if (chapterIndex != null) {
-      final pages = updated.chapters[chapterIndex].pages;
+      final chapter = updated.chapters[chapterIndex];
+      // Keep the previously saved key as an alias when progress migrated to a
+      // different primary key. A later scan can still resolve the old key
+      // without guessing from the clamped display index.
+      if (previous.currentChapterKey.isNotEmpty &&
+          resolvedKey != previous.currentChapterKey &&
+          !chapter.mergedSourceKeys.contains(previous.currentChapterKey)) {
+        chapter.mergedSourceKeys = [
+          ...chapter.mergedSourceKeys,
+          previous.currentChapterKey,
+        ];
+      }
+      final pages = chapter.pages;
       updated
         ..currentChapter = chapterIndex
         ..currentPage = pages.isEmpty ? 0 : page.clamp(0, pages.length - 1)
@@ -1268,10 +1283,10 @@ class MangaRepository {
         ];
         manga.chapters = nextChapters;
         final currentKey = manga.currentChapterKey;
-        final pointsToRemoved =
-            currentKey.isEmpty ||
-            currentKey == removed.stableKey ||
-            removed.mergedSourceKeys.contains(currentKey);
+        final pointsToRemoved = currentKey.isEmpty
+            ? manga.currentChapter == index
+            : (currentKey == removed.stableKey ||
+                  removed.mergedSourceKeys.contains(currentKey));
         if (pointsToRemoved && duplicates.isNotEmpty) {
           final replacement = duplicates.first;
           manga
@@ -1283,18 +1298,21 @@ class MangaRepository {
                 ? 0
                 : manga.currentPage.clamp(0, replacement.pages.length - 1);
         } else if (pointsToRemoved) {
-          // Keep the key so the saved position can restore if the source does.
+          // Keep the saved key and raw page so the exact position restores if
+          // the source returns. Only the visible hint index is clamped.
+          if (currentKey.isEmpty) {
+            manga.currentChapterKey = removed.stableKey.isNotEmpty
+                ? removed.stableKey
+                : 'legacy:index:$index';
+          }
           manga.currentChapter = nextChapters.isEmpty
               ? 0
               : manga.currentChapter.clamp(0, nextChapters.length - 1);
-          if (nextChapters.isNotEmpty) {
-            final pages = nextChapters[manga.clampedChapter].pages;
-            manga.currentPage = pages.isEmpty
-                ? 0
-                : manga.currentPage.clamp(0, pages.length - 1);
-          } else {
-            manga.currentPage = 0;
-          }
+          if (manga.currentPage < 0) manga.currentPage = 0;
+        } else if (currentKey.isEmpty && manga.currentChapter > index) {
+          // A keyless bookmark on a later chapter follows its chapter after an
+          // earlier chapter is removed.
+          manga.currentChapter = manga.currentChapter - 1;
         }
         await db.mangas.put(manga);
         return manga;

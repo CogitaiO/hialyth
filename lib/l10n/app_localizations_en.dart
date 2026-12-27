@@ -392,6 +392,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerDeleteNote => 'Delete note';
 
   @override
+  String get playerNoteSaveFailed =>
+      'Note was not saved. Your text is still here.';
+
+  @override
+  String get playerNoteDeleteFailed => 'Note was not deleted. Try again.';
+
+  @override
   String get playerBack => 'Back';
 
   @override
@@ -1341,6 +1348,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.';
 
   @override
+  String get mangaProgressCorrupt => 'Saved position could not be read';
+
+  @override
+  String get mangaProgressCorruptBody =>
+      'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.';
+
+  @override
+  String get mangaRestorePartial =>
+      'Removed from ignored items, but the folder could not be rescanned. Try scanning again.';
+
+  @override
+  String get mangaMergedPartial =>
+      'The titles were merged, but some duplicate details could not be cleaned up.';
+
+  @override
   String get mangaChapterNoticeClose => 'Got it';
 
   @override
@@ -1784,6 +1806,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsResetAllSettingsConfirmBody =>
       'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.';
+
+  @override
+  String settingsResetPartialBody(String done, String remaining) {
+    return 'Completed: $done. Remaining: $remaining. Try again to finish only the remaining steps.';
+  }
+
+  @override
+  String get settingsResetStepNone => 'None';
+
+  @override
+  String get settingsResetStepAnimeLibrary => 'Anime library';
+
+  @override
+  String get settingsResetStepAnimePreferences => 'Anime preferences';
+
+  @override
+  String get settingsResetStepMangaLibrary => 'Manga library';
+
+  @override
+  String get settingsResetStepMangaPreferences => 'Manga preferences';
+
+  @override
+  String get settingsResetStepPreferences => 'Preferences';
+
+  @override
+  String get settingsResetStepSettings => 'Settings';
+
+  @override
+  String get settingsResetStepCovers => 'Cached covers';
+
+  @override
+  String get settingsResetStepArchiveCache => 'Archive cache';
+
+  @override
+  String get settingsResetStepImageCache => 'Image cache';
 
   @override
   String get settingsFullResetTitle => 'Reset app data';

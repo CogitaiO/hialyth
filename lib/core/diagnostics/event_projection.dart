@@ -8,6 +8,7 @@ const _events = {
   'storage.probe.failed',
   'storage.probe.recovered',
   'anime.scan.failed',
+  'anime.mutation.failed',
   'manga.scan.failed',
   'manga.mutation.failed',
   'app.flutter.error',
@@ -19,6 +20,8 @@ const _events = {
   'manga.scan.timings',
   'manga.ignore.rollback.failed',
   'manga.progress.rollback.failed',
+  'settings.write.failed',
+  'data.reset.failed',
   'playback.episode.watched',
   'player.screen.init',
   'player.screen.video.output.create',
@@ -151,16 +154,60 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
         allow('counter', const {'animeTitles', 'mangaTitles'});
       }
       allow('reason', _reasons);
-    case 'anime.scan.failed' || 'manga.scan.failed' || 'manga.mutation.failed':
+    case 'anime.scan.failed' ||
+        'anime.mutation.failed' ||
+        'manga.scan.failed' ||
+        'manga.mutation.failed':
       allow(
         'operation',
-        event == 'manga.mutation.failed' ? const {'mutation'} : const {'scan'},
+        event == 'manga.mutation.failed' || event == 'anime.mutation.failed'
+            ? const {'mutation'}
+            : const {'scan'},
       );
       allow('stage', switch (event) {
         'anime.scan.failed' => const {'discovery'},
+        'anime.mutation.failed' => const {
+          'updateStatus',
+          'markWatched',
+          'markUnwatched',
+          'markAllWatched',
+          'delete',
+          'collection',
+          'progress',
+          'saveNote',
+          'deleteNote',
+        },
         'manga.scan.failed' => const {'discovery', 'commit'},
         _ => const {'mutation'},
       });
+      allow('reason', _reasons);
+    case 'settings.write.failed':
+      allow('operation', const {'settings'});
+      allow('stage', const {
+        'appearance',
+        'playback',
+        'library',
+        'reader',
+        'integrations',
+      });
+      allow('reason', _reasons);
+    case 'data.reset.failed':
+      allow('operation', const {'reset'});
+      allow('stage', const {
+        'animeLibrary',
+        'animeTrackPreferences',
+        'mangaLibrary',
+        'mangaLibraryMetadata',
+        'preferences',
+        'settings',
+        'covers',
+        'archiveCache',
+        'imageCache',
+      });
+      allow('reason', _reasons);
+    case 'player.volume.save.failed':
+      allow('operation', const {'volume'});
+      allow('stage', const {'volume'});
       allow('reason', _reasons);
     case 'player.operation.failed' || 'player.operation.unsupported':
       allow('operation', const {

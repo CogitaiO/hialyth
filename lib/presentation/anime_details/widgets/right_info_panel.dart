@@ -283,6 +283,7 @@ class EpisodeRow extends ConsumerStatefulWidget {
 
 class _EpisodeRowState extends ConsumerState<EpisodeRow> {
   late Future<OperationOutcome<void>> _probe;
+  bool _updatingWatched = false;
 
   @override
   void initState() {
@@ -319,6 +320,35 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       setState(() {
         _probe = Future.value(outcome);
       });
+    }
+  }
+
+  Future<void> _toggleWatched(bool watched) async {
+    if (_updatingWatched) return;
+    setState(() => _updatingWatched = true);
+    final repo = ref.read(animeRepoProvider);
+    OperationOutcome<bool> outcome;
+    try {
+      outcome = watched
+          ? await repo.markEpisodeUnwatched(widget.anime.id, widget.path)
+          : await repo.markEpisodeAsWatchedOutcome(
+              widget.anime.id,
+              widget.path,
+            );
+    } catch (error, stack) {
+      outcome = OperationFailure(
+        OperationAttempt('mutation'),
+        watched ? 'markUnwatched' : 'markWatched',
+        error,
+        stack,
+      );
+    }
+    if (!mounted) return;
+    setState(() => _updatingWatched = false);
+    if (outcome is OperationFailure) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
     }
   }
 
@@ -458,12 +488,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                     }
                     return;
                   }
-                  final repo = ref.read(animeRepoProvider);
-                  if (watched) {
-                    repo.markEpisodeUnwatched(widget.anime.id, widget.path);
-                  } else {
-                    repo.markEpisodeAsWatched(widget.anime.id, widget.path);
-                  }
+                  _toggleWatched(watched);
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(

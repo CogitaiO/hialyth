@@ -593,22 +593,26 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _volumeSaveTimer = null;
     final value = _pendingVolume;
     _pendingVolume = null;
-    if (value != null) {
-      unawaited(
-        _store
-            .writePlayerVolume(value)
-            .then<void>(
-              (_) {},
-              onError: (Object error, StackTrace stack) {
-                AppLog.error(
-                  'Failed to save player volume.',
-                  event: 'player.volume.save.failed',
-                  source: 'player_provider',
-                  error: error,
-                  stackTrace: stack,
-                );
-              },
-            ),
+    if (value != null) unawaited(_persistVolume(value));
+  }
+
+  Future<void> _persistVolume(double value) async {
+    final attempt = OperationAttempt('volume');
+    try {
+      final saved = await _store.writePlayerVolume(value);
+      if (!saved) throw const WriteRejected();
+    } catch (error, stack) {
+      AppLog.error(
+        'Failed to save player volume.',
+        event: 'player.volume.save.failed',
+        source: 'player_provider',
+        data: {
+          ...attempt.fields,
+          'stage': 'volume',
+          'reason': failureReason(error).name,
+        },
+        error: error,
+        stackTrace: stack,
       );
     }
   }

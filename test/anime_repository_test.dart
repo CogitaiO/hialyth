@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -184,6 +185,86 @@ void main() {
   test('does nothing when the anime id does not exist', () async {
     await expectLater(repository.markAllEpisodesWatched(999), completes);
   });
+
+  test(
+    'mutation outcomes distinguish changed, unchanged and missing records',
+    () async {
+      final anime = Anime()
+        ..title = 'Outcome title'
+        ..status = AnimeStatus.planned
+        ..episodePaths = ['/anime/1.mkv'];
+      await repository.saveAnime(anime);
+
+      expect(
+        await repository.updateStatus(anime.id, AnimeStatus.planned),
+        isA<Unchanged<bool>>(),
+      );
+      expect(
+        await repository.updateStatus(anime.id, AnimeStatus.watching),
+        isA<Applied<bool>>(),
+      );
+      expect(
+        await repository.markEpisodeUnwatched(anime.id, '/anime/1.mkv'),
+        isA<Unchanged<bool>>(),
+      );
+      expect(
+        await repository.markEpisodeAsWatchedOutcome(anime.id, '/elsewhere'),
+        isA<Unchanged<bool>>(),
+      );
+      expect(
+        await repository.markEpisodeAsWatchedOutcome(anime.id, '/anime/1.mkv'),
+        isA<Applied<bool>>(),
+      );
+      expect(
+        await repository.addToCollection(anime.id, 'Favorites'),
+        isA<Applied<bool>>(),
+      );
+      expect(
+        await repository.addToCollection(anime.id, 'Favorites'),
+        isA<Unchanged<bool>>(),
+      );
+      expect(
+        await repository.addNote(anime.id, '/anime/1.mkv', 12, 'note'),
+        isA<Applied<bool>>(),
+      );
+      final note = (await repository.getAnimeById(anime.id))!.notes.single;
+      expect(
+        await repository.deleteNote(anime.id, note.createdAt!),
+        isA<Applied<bool>>(),
+      );
+      expect(
+        await repository.deleteNote(anime.id, note.createdAt!),
+        isA<Unchanged<bool>>(),
+      );
+      expect(await repository.deleteAnime(anime.id), isA<Applied<bool>>());
+      expect(await repository.deleteAnime(anime.id), isA<Unchanged<bool>>());
+      expect(
+        await repository.updateStatus(anime.id, AnimeStatus.watching),
+        isA<OperationFailure>(),
+      );
+
+      final missing = await repository.addNote(999, '/anime/1.mkv', 5, 'lost');
+      expect(missing, isA<OperationFailure>());
+      expect((missing as OperationFailure).reason, FailureReason.missing);
+      expect(
+        await repository.updateStatus(999, AnimeStatus.completed),
+        isA<OperationFailure>(),
+      );
+      expect(
+        await repository.markEpisodeAsWatchedOutcome(999, '/anime/1.mkv'),
+        isA<OperationFailure>(),
+      );
+      expect(
+        await repository.deleteNote(999, DateTime(2026)),
+        isA<OperationFailure>(),
+      );
+      expect(
+        await repository.addToCollection(999, 'Name'),
+        isA<OperationFailure>(),
+      );
+      expect(await repository.deleteAnime(999), isA<OperationFailure>());
+    },
+  );
 
   test('Android folder rescan preserves progress and other sources', () async {
     const root = 'content://provider/tree/primary%3AAnime';
