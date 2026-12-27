@@ -1,22 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../widgets/artwork_theme_scope.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../domain/anime.dart';
-import '../presentation/anime_details/anime_details_screen.dart';
 import '../../providers/anime_metadata_provider.dart';
 import '../../providers/repositories_provider.dart';
+import '../core/localization/l10n.dart';
+import '../domain/anime.dart';
+import '../presentation/anime_details/anime_details_screen.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
 import '../presentation/anime_details/dialogs/edit_anime_dialog.dart';
+import '../presentation/player/player_screen.dart';
 import '../theme/app_icons.dart';
-import 'anime_artwork.dart';
-import '../theme/app_breakpoints.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
-import '../core/localization/l10n.dart';
-import '../presentation/player/player_screen.dart';
+import 'anime_artwork.dart';
+import 'artwork_theme_scope.dart';
+import 'library_card.dart';
 import 'media_action_sheet.dart';
 
 /// Height of the title + one info line + padding block below an AnimeCard
@@ -41,122 +39,205 @@ double animeCardTextBlockHeight(BuildContext context) {
       2;
 }
 
-class AnimeCard extends ConsumerStatefulWidget {
+({Color? color, String? source}) _animeArtworkHints(Anime anime) {
+  final cached = anime.ambientColorValue;
+  if (cached != null) {
+    return (color: cached == 0 ? null : Color(cached), source: null);
+  }
+  final cover = anime.coverUrl?.trim();
+  return (color: null, source: cover == null || cover.isEmpty ? null : cover);
+}
+
+/// Opens the shared action sheet for an [Anime] library card or list item.
+Future<void> showAnimeActionsSheet(
+  BuildContext context,
+  WidgetRef ref,
+  Anime anime,
+) {
+  final l10n = context.l10n;
+  final hints = _animeArtworkHints(anime);
+  return showMediaActionSheet(
+    context,
+    title: anime.title,
+    artworkColor: hints.color,
+    artworkSource: hints.source,
+    cover: AnimeArtwork(cover: anime.coverUrl, title: anime.title, radius: 0),
+    actions: [
+      MediaActionSheetItem(
+        key: const ValueKey('anime-action-sync'),
+        icon: AppIcons.rescan,
+        label: l10n.detailsUpdateFromNetwork,
+        onSelected: () => _syncAnimeWithApi(context, ref, anime),
+      ),
+      MediaActionSheetItem(
+        key: const ValueKey('anime-action-edit'),
+        icon: AppIcons.edit,
+        label: l10n.detailsEditPoster,
+        onSelected: () => showEditAnimeDialog(
+          context,
+          anime,
+          artworkColor: hints.color,
+          artworkSource: hints.source,
+        ),
+      ),
+      MediaActionSheetItem(
+        key: const ValueKey('anime-action-collection'),
+        icon: AppIcons.collections,
+        label: l10n.detailsAddToCollection,
+        onSelected: () => AnimeDialogs.showCollectionDialog(
+          context,
+          ref,
+          anime,
+          hints.color,
+          artworkSource: hints.source,
+        ),
+      ),
+      MediaActionSheetItem(
+        key: const ValueKey('anime-action-remove'),
+        icon: AppIcons.delete,
+        label: l10n.detailsRemoveFromLibrary,
+        destructive: true,
+        onSelected: () => _confirmDeleteAnime(
+          context,
+          ref,
+          anime,
+          artworkColor: hints.color,
+          artworkSource: hints.source,
+        ),
+      ),
+    ],
+  );
+}
+
+void _confirmDeleteAnime(
+  BuildContext context,
+  WidgetRef ref,
+  Anime anime, {
+  Color? artworkColor,
+  String? artworkSource,
+}) {
+  showDialog(
+    context: context,
+    builder: (_) => ArtworkThemeScope(
+      artworkColor: artworkColor,
+      artworkSource: artworkSource,
+      builder: (dialogContext) {
+        final tokens = dialogContext.appTheme;
+        final l10n = dialogContext.l10n;
+        return AlertDialog(
+          backgroundColor: tokens.containerHigh,
+          title: Text(
+            l10n.detailsRemoveConfirmTitle(anime.title),
+            style: TextStyle(color: tokens.textPrimary),
+          ),
+          content: Text(
+            l10n.detailsRemoveConfirmBody,
+            style: TextStyle(color: tokens.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                l10n.dialogCancel,
+                style: TextStyle(color: tokens.textMuted),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: tokens.destructive,
+              ),
+              onPressed: () {
+                ref.read(animeRepoProvider).deleteAnime(anime.id);
+                Navigator.pop(dialogContext);
+              },
+              child: Text(
+                l10n.dialogDelete,
+                style: TextStyle(color: tokens.textPrimary),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+Future<void> _syncAnimeWithApi(
+  BuildContext context,
+  WidgetRef ref,
+  Anime anime,
+) async {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(context.l10n.detailsSyncingMetadata(anime.title))),
+  );
+  final fetchMetadata = ref.read(animeMetadataFetcherProvider);
+  final meta = await fetchMetadata(anime.title);
+
+  if (meta != null) {
+    await ref
+        .read(animeRepoProvider)
+        .updateMetadata(
+          anime.id,
+          coverUrl: meta['coverUrl'],
+          description: meta['description'],
+          shikimoriId: int.tryParse(meta['shikimoriId'] ?? ''),
+        );
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.detailsMetadataUpdated),
+          backgroundColor: context.appTheme.success,
+        ),
+      );
+    }
+  } else {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.detailsShikimoriNoData),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+}
+
+class AnimeCard extends ConsumerWidget {
   final Anime anime;
   const AnimeCard({super.key, required this.anime});
 
-  @override
-  ConsumerState<AnimeCard> createState() => _AnimeCardState();
-}
-
-class _AnimeCardState extends ConsumerState<AnimeCard> {
-  bool _isHovered = false;
-  bool _isFocused = false;
-  bool _isPressed = false;
-
-  void _openDetails() {
+  void _openDetails(BuildContext context) {
     Navigator.push(
       context,
       AppMotion.pageRoute(
         context,
         builder: (_) => AnimeDetailsScreen(
-          animeId: widget.anime.id,
-          heroTag: 'poster_${widget.anime.id}_library',
+          animeId: anime.id,
+          heroTag: 'poster_${anime.id}_library',
         ),
       ),
     );
   }
 
-  void _play() {
-    final path =
-        widget.anime.nextEpisodeToPlay ??
-        widget.anime.sortedEpisodes.firstOrNull;
+  void _play(BuildContext context) {
+    final path = anime.nextEpisodeToPlay ?? anime.sortedEpisodes.firstOrNull;
     if (path != null) {
       Navigator.push(
         context,
         AppMotion.pageRoute(
           context,
-          builder: (_) =>
-              PlayerScreen(animeId: widget.anime.id, videoPath: path),
+          builder: (_) => PlayerScreen(animeId: anime.id, videoPath: path),
         ),
       );
     }
   }
 
-  /// Shared poster surface hints: a cached ambient value wins; otherwise the
-  /// raw cover source lets the menu resolve its color asynchronously.
-  ({Color? color, String? source}) _artworkHints() {
-    final cached = widget.anime.ambientColorValue;
-    if (cached != null) {
-      return (color: cached == 0 ? null : Color(cached), source: null);
-    }
-    final cover = widget.anime.coverUrl?.trim();
-    return (color: null, source: cover == null || cover.isEmpty ? null : cover);
-  }
-
-  Future<void> _showActionsSheet(BuildContext context) {
-    final l10n = context.l10n;
-    final hints = _artworkHints();
-    return showMediaActionSheet(
-      context,
-      title: widget.anime.title,
-      artworkColor: hints.color,
-      artworkSource: hints.source,
-      cover: AnimeArtwork(
-        cover: widget.anime.coverUrl,
-        title: widget.anime.title,
-        radius: 0,
-      ),
-      actions: [
-        MediaActionSheetItem(
-          key: const ValueKey('anime-action-sync'),
-          icon: AppIcons.rescan,
-          label: l10n.detailsUpdateFromNetwork,
-          onSelected: () => _syncWithApi(context, ref),
-        ),
-        MediaActionSheetItem(
-          key: const ValueKey('anime-action-edit'),
-          icon: AppIcons.edit,
-          label: l10n.detailsEditPoster,
-          onSelected: () => _showEditDialog(
-            context,
-            artworkColor: hints.color,
-            artworkSource: hints.source,
-          ),
-        ),
-        MediaActionSheetItem(
-          key: const ValueKey('anime-action-collection'),
-          icon: AppIcons.collections,
-          label: l10n.detailsAddToCollection,
-          onSelected: () => AnimeDialogs.showCollectionDialog(
-            context,
-            ref,
-            widget.anime,
-            hints.color,
-            artworkSource: hints.source,
-          ),
-        ),
-        MediaActionSheetItem(
-          key: const ValueKey('anime-action-remove'),
-          icon: AppIcons.delete,
-          label: l10n.detailsRemoveFromLibrary,
-          destructive: true,
-          onSelected: () => _confirmDelete(
-            context,
-            ref,
-            artworkColor: hints.color,
-            artworkSource: hints.source,
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
     final theme = Theme.of(context);
-    final swatch = widget.anime.ambientColorValue;
+    final swatch = anime.ambientColorValue;
     final progressInk = tokens.accentInkFor(
       swatch == null ? tokens.accent : Color(swatch),
     );
@@ -169,12 +250,11 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
     final infoLineHeight =
         textScaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
     final infoHeight = infoLineHeight > 14 ? infoLineHeight : 14.0;
-    final active = _isHovered || _isFocused;
-    final watched = widget.anime.episodePaths
+    final watched = anime.episodePaths
         .toSet()
-        .intersection(widget.anime.watchedEpisodes.toSet())
+        .intersection(anime.watchedEpisodes.toSet())
         .length;
-    final (statusLabel, statusColor) = switch (widget.anime.status) {
+    final (statusLabel, statusColor) = switch (anime.status) {
       AnimeStatus.planned => (context.l10n.statusPlanned, tokens.statusPlanned),
       AnimeStatus.watching => (
         context.l10n.statusWatching,
@@ -186,336 +266,139 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
       ),
       AnimeStatus.dropped => (context.l10n.statusDropped, tokens.statusDropped),
     };
-    return FocusableActionDetector(
-      onShowFocusHighlight: (value) => setState(() => _isFocused = value),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            _openDetails();
-            return null;
-          },
+
+    return LibraryGridCard(
+      borderRadius: AppRadii.xl,
+      onTap: () => _openDetails(context),
+      onLongPress: () => showAnimeActionsSheet(context, ref, anime),
+      coverBuilder: (context, active) => Hero(
+        tag: 'poster_${anime.id}_library',
+        flightShuttleBuilder: AnimePosterFlightShuttle.builder(
+          cover: anime.coverUrl,
+          title: anime.title,
         ),
-      },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          onTap: _openDetails,
-          onSecondaryTapDown: (_) => _showActionsSheet(context),
-          onLongPress: () => _showActionsSheet(context),
-          child: AnimatedScale(
-            scale: _isPressed ? 0.985 : (active ? 1.015 : 1),
-            duration: AppMotion.resolveDuration(context, AppMotion.normal),
-            curve: AppMotion.enter,
-            child: AnimatedContainer(
-              duration: AppMotion.resolveDuration(context, AppMotion.normal),
-              curve: AppMotion.enter,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: active ? tokens.container : tokens.cardSurface,
-                borderRadius: BorderRadius.circular(AppRadii.xl),
-                border: _isFocused ? Border.all(color: tokens.accent) : null,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AspectRatio(
-                    aspectRatio: AppBreakpoints.posterAspect,
-                    child: Hero(
-                      tag: 'poster_${widget.anime.id}_library',
-                      flightShuttleBuilder: AnimePosterFlightShuttle.builder(
-                        cover: widget.anime.coverUrl,
-                        title: widget.anime.title,
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          AnimeArtwork(
-                            cover: widget.anime.coverUrl,
-                            title: widget.anime.title,
-                            radius: 0,
-                          ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            height: 72,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.bottomCenter,
-                                  end: Alignment.topCenter,
-                                  colors: [
-                                    tokens.scrim(0.75),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              ignoring: !active,
-                              child: ExcludeSemantics(
-                                excluding: !active,
-                                child: AnimatedOpacity(
-                                  opacity: active ? 1 : 0,
-                                  duration: AppMotion.resolveDuration(
-                                    context,
-                                    AppMotion.medium,
-                                  ),
-                                  curve: AppMotion.enter,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      ColoredBox(color: tokens.scrim(0.28)),
-                                      if (widget.anime.episodePaths.isNotEmpty)
-                                        Center(
-                                          child: IconButton.filled(
-                                            tooltip: context.l10n.detailsContinue(
-                                              widget.anime.sortedEpisodes.indexOf(
-                                                    widget
-                                                            .anime
-                                                            .nextEpisodeToPlay ??
-                                                        widget
-                                                            .anime
-                                                            .sortedEpisodes
-                                                            .first,
-                                                  ) +
-                                                  1,
-                                            ),
-                                            iconSize: 30,
-                                            padding: const EdgeInsets.all(16),
-                                            onPressed: _play,
-                                            icon: const Icon(AppIcons.play),
-                                          ),
-                                        ),
-                                      Positioned(
-                                        top: 4,
-                                        right: 4,
-                                        child: IconButton(
-                                          tooltip:
-                                              context.l10n.detailsMoreOptions,
-                                          style: IconButton.styleFrom(
-                                            backgroundColor:
-                                                tokens.surfaceOverlay,
-                                            foregroundColor: tokens.textPrimary,
-                                          ),
-                                          icon: const Icon(AppIcons.more),
-                                          onPressed: () =>
-                                              _showActionsSheet(context),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: AppSpacing.xs,
-                            left: AppSpacing.xs,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: tokens.surfaceOverlay,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.pill,
-                                ),
-                                border: Border.all(color: tokens.borderFaint),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.xs,
-                                  vertical: 3,
-                                ),
-                                child: Text(
-                                  statusLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(color: statusColor),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (widget.anime.watchProgress > 0)
-                            Positioned(
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              child: LinearProgressIndicator(
-                                value: widget.anime.watchProgress.clamp(0, 1),
-                                minHeight: 3,
-                                color: progressInk,
-                                backgroundColor: tokens.surfaceOverlay,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimeArtwork(cover: anime.coverUrl, title: anime.title, radius: 0),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 72,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [tokens.scrim(0.75), Colors.transparent],
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: AppSpacing.s10,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.anime.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: titleStyle,
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          SizedBox(
-                            height: infoHeight,
-                            child: Semantics(
-                              label: context.l10n.detailsWatched(
-                                widget.anime.episodePaths.length,
-                                watched,
-                              ),
-                              excludeSemantics: true,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    AppIcons.checkCircle,
-                                    size: 14,
-                                    color: tokens.textMuted,
-                                  ),
-                                  const SizedBox(width: AppSpacing.xxs),
-                                  Expanded(
-                                    child: Text(
-                                      widget.anime.progressFraction,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: infoStyle,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !active,
+                child: ExcludeSemantics(
+                  excluding: !active,
+                  child: AnimatedOpacity(
+                    opacity: active ? 1 : 0,
+                    duration: AppMotion.resolveDuration(
+                      context,
+                      AppMotion.medium,
+                    ),
+                    curve: AppMotion.enter,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: tokens.scrim(0.28)),
+                        if (anime.episodePaths.isNotEmpty)
+                          Center(
+                            child: IconButton.filled(
+                              tooltip: context.l10n.detailsContinue(
+                                anime.sortedEpisodes.indexOf(
+                                      anime.nextEpisodeToPlay ??
+                                          anime.sortedEpisodes.first,
+                                    ) +
+                                    1,
+                              ),
+                              iconSize: 30,
+                              padding: const EdgeInsets.all(16),
+                              onPressed: () => _play(context),
+                              icon: const Icon(AppIcons.play),
+                            ),
+                          ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: IconButton(
+                            tooltip: context.l10n.detailsMoreOptions,
+                            style: IconButton.styleFrom(
+                              backgroundColor: tokens.surfaceOverlay,
+                              foregroundColor: tokens.textPrimary,
+                            ),
+                            icon: const Icon(AppIcons.more),
+                            onPressed: () =>
+                                showAnimeActionsSheet(context, ref, anime),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: AppSpacing.xs,
+              left: AppSpacing.xs,
+              child: LibraryCardBadge(
+                label: statusLabel,
+                textColor: statusColor,
+                borderColor: tokens.borderFaint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (anime.watchProgress > 0)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: LibraryCardProgress(
+                  value: anime.watchProgress,
+                  color: progressInk,
+                  backgroundColor: tokens.surfaceOverlay,
+                ),
+              ),
+          ],
         ),
       ),
-    );
-  }
-
-  void _confirmDelete(
-    BuildContext context,
-    WidgetRef ref, {
-    Color? artworkColor,
-    String? artworkSource,
-  }) {
-    showDialog(
-      context: context,
-      builder: (_) => ArtworkThemeScope(
-        artworkColor: artworkColor,
-        artworkSource: artworkSource,
-        builder: (dialogContext) {
-          final tokens = dialogContext.appTheme;
-          final l10n = dialogContext.l10n;
-          return AlertDialog(
-            backgroundColor: tokens.containerHigh,
-            title: Text(
-              l10n.detailsRemoveConfirmTitle(widget.anime.title),
-              style: TextStyle(color: tokens.textPrimary),
-            ),
-            content: Text(
-              l10n.detailsRemoveConfirmBody,
-              style: TextStyle(color: tokens.textSecondary),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
+      title: anime.title,
+      titleStyle: titleStyle,
+      subtitle: SizedBox(
+        height: infoHeight,
+        child: Semantics(
+          label: context.l10n.detailsWatched(
+            anime.episodePaths.length,
+            watched,
+          ),
+          excludeSemantics: true,
+          child: Row(
+            children: [
+              Icon(AppIcons.checkCircle, size: 14, color: tokens.textMuted),
+              const SizedBox(width: AppSpacing.xxs),
+              Expanded(
                 child: Text(
-                  l10n.dialogCancel,
-                  style: TextStyle(color: tokens.textMuted),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: tokens.destructive,
-                ),
-                onPressed: () {
-                  ref.read(animeRepoProvider).deleteAnime(widget.anime.id);
-                  Navigator.pop(dialogContext);
-                },
-                child: Text(
-                  l10n.dialogDelete,
-                  style: TextStyle(color: tokens.textPrimary),
+                  anime.progressFraction,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: infoStyle,
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
-  }
-
-  void _showEditDialog(
-    BuildContext context, {
-    Color? artworkColor,
-    String? artworkSource,
-  }) {
-    showEditAnimeDialog(
-      context,
-      widget.anime,
-      artworkColor: artworkColor,
-      artworkSource: artworkSource,
-    );
-  }
-
-  Future<void> _syncWithApi(BuildContext context, WidgetRef ref) async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.detailsSyncingMetadata(widget.anime.title)),
-      ),
-    );
-    final fetchMetadata = ref.read(animeMetadataFetcherProvider);
-    final meta = await fetchMetadata(widget.anime.title);
-
-    if (meta != null) {
-      await ref
-          .read(animeRepoProvider)
-          .updateMetadata(
-            widget.anime.id,
-            coverUrl: meta['coverUrl'],
-            description: meta['description'],
-            shikimoriId: int.tryParse(meta['shikimoriId'] ?? ''),
-          );
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.detailsMetadataUpdated),
-            backgroundColor: context.appTheme.success,
-          ),
-        );
-      }
-    } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.detailsShikimoriNoData),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    }
   }
 }
