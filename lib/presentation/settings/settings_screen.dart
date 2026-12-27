@@ -8,11 +8,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/services/app_data_reset_service.dart';
+import '../../data/services/bulk_metadata_refresh_service.dart';
 import '../../data/services/preferences_store.dart';
+import '../../widgets/bulk_refresh_sheet.dart';
 import '../../widgets/escapable.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../providers/app_data_reset_provider.dart';
+import '../../providers/bulk_refresh_provider.dart';
 import '../../domain/anime.dart';
 import '../../domain/manga.dart';
 import '../../providers/library_provider.dart';
@@ -639,6 +642,7 @@ class _IntegrationsSettings extends ConsumerWidget {
     final tokens = context.appTheme;
     final settings = ref.watch(settingsProvider);
     final registry = ref.watch(metadataRegistryProvider);
+    final refreshState = ref.watch(bulkRefreshProvider);
     final sources = registry.sources.toList(growable: false);
 
     Future<void> selectSource({required bool anime, required String id}) async {
@@ -786,6 +790,54 @@ class _IntegrationsSettings extends ConsumerWidget {
                   key: const ValueKey('metadata-sources-note'),
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+              Divider(color: tokens.borderSubtle, height: 1),
+              ListTile(
+                key: const ValueKey('metadata-refresh-anime'),
+                enabled:
+                    !refreshState.running ||
+                    refreshState.scope == BulkRefreshScope.anime,
+                leading: const Icon(AppIcons.rescan),
+                title: Text(l10n.bulkRefreshAnimeTitle),
+                subtitle: Text(
+                  refreshState.running &&
+                          refreshState.scope == BulkRefreshScope.anime
+                      ? l10n.bulkRefreshRunning(
+                          refreshState.processed,
+                          refreshState.total,
+                        )
+                      : l10n.bulkRefreshSubtitle,
+                ),
+                onTap: () => showBulkRefreshSheet(
+                  context,
+                  scope: refreshState.running
+                      ? refreshState.scope!
+                      : BulkRefreshScope.anime,
+                ),
+              ),
+              Divider(color: tokens.borderSubtle, height: 1, indent: 16),
+              ListTile(
+                key: const ValueKey('metadata-refresh-manga'),
+                enabled:
+                    !refreshState.running ||
+                    refreshState.scope == BulkRefreshScope.manga,
+                leading: const Icon(AppIcons.rescan),
+                title: Text(l10n.bulkRefreshMangaTitle),
+                subtitle: Text(
+                  refreshState.running &&
+                          refreshState.scope == BulkRefreshScope.manga
+                      ? l10n.bulkRefreshRunning(
+                          refreshState.processed,
+                          refreshState.total,
+                        )
+                      : l10n.bulkRefreshSubtitle,
+                ),
+                onTap: () => showBulkRefreshSheet(
+                  context,
+                  scope: refreshState.running
+                      ? refreshState.scope!
+                      : BulkRefreshScope.manga,
                 ),
               ),
             ],

@@ -541,6 +541,63 @@
     }
   },
   "metadataSourceSwitchConfirm": "Switch",
+  "bulkRefreshAnimeTitle": "Refresh anime metadata",
+  "bulkRefreshMangaTitle": "Refresh manga metadata",
+  "bulkRefreshSubtitle": "Refresh titles with the active source",
+  "bulkRefreshUsesSource": "Uses {source}. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.",
+  "@bulkRefreshUsesSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "bulkRefreshModeMissingMetadata": "Missing metadata only",
+  "bulkRefreshModeMissingMetadataDescription": "Titles without saved metadata",
+  "bulkRefreshModeMissingGenres": "Missing genres only",
+  "bulkRefreshModeMissingGenresDescription": "Titles that have metadata but no genres",
+  "bulkRefreshModeAll": "All titles from the active source",
+  "bulkRefreshModeAllDescription": "Re-fetch every title using {source}",
+  "@bulkRefreshModeAllDescription": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "bulkRefreshStart": "Start",
+  "bulkRefreshCancel": "Cancel refresh",
+  "bulkRefreshRunning": "Refreshing {processed} of {total}",
+  "@bulkRefreshRunning": {
+    "placeholders": {
+      "processed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "bulkRefreshCompleteTitle": "Metadata refresh complete",
+  "bulkRefreshCancelledTitle": "Metadata refresh cancelled",
+  "bulkRefreshReportUpdated": "Updated: {count}",
+  "bulkRefreshReportSkipped": "Skipped: {count}",
+  "bulkRefreshReportAmbiguous": "Left unchanged (ambiguous): {count}",
+  "bulkRefreshReportFailed": "Failed: {count}",
+  "@bulkRefreshReportUpdated": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportSkipped": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportAmbiguous": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "@bulkRefreshReportFailed": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "bulkRefreshError": "Unable to start metadata refresh",
+
   "mangaDetailsMetadataSource": "Source: {source} · Updated {date}",
   "@mangaDetailsMetadataSource": {
     "placeholders": {
