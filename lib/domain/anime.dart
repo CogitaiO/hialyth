@@ -10,7 +10,30 @@ class Anime {
 
   @Index(unique: true)
   late String title;
+
+  /// Historical Isar name. Only a MyAnimeList ID may be sent to AniSkip.
   int? shikimoriId;
+  String? metadataSource;
+  String? metadataExternalId;
+  List<String> genres = [];
+
+  @ignore
+  String? get boundSource {
+    final source = metadataSource?.trim();
+    if (source != null && source.isNotEmpty) return source;
+    return shikimoriId == null ? null : 'shikimori';
+  }
+
+  @ignore
+  String? get boundExternalId {
+    final id = metadataExternalId?.trim();
+    if (id != null && id.isNotEmpty) return id;
+    return boundSource == 'shikimori' ? shikimoriId?.toString() : null;
+  }
+
+  @ignore
+  bool get hasMetadata => boundSource != null && boundExternalId != null;
+
   String? scanTitle;
   List<String> sourceFolders = [];
   DateTime? lastWatchedAt;

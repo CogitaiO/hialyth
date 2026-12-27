@@ -147,18 +147,11 @@ Future<void> _syncAnimeWithApi(
     SnackBar(content: Text(context.l10n.detailsSyncingMetadata(anime.title))),
   );
   final fetchMetadata = ref.read(animeMetadataFetcherProvider);
+  final repository = ref.read(animeRepoProvider);
   final meta = await fetchMetadata(anime.title);
 
-  if (meta != null) {
-    await ref
-        .read(animeRepoProvider)
-        .updateMetadata(
-          anime.id,
-          coverUrl: meta['coverUrl'],
-          description: meta['description'],
-          shikimoriId: int.tryParse(meta['shikimoriId'] ?? ''),
-        );
-
+  if (meta != null &&
+      await repository.applyMetadata(anime.id, meta, replaceCover: true)) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
+import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/anime_details/dialogs/edit_anime_dialog.dart';
@@ -17,13 +18,19 @@ class _ActionRepository extends Fake implements AnimeRepository {
   final edits = <(int, String, String)>[];
 
   @override
-  Future<void> updateMetadata(
-    int id, {
-    String? coverUrl,
-    String? description,
-    int? shikimoriId,
+  Future<bool> applyMetadata(
+    int id,
+    MetadataDetails details, {
+    bool onlyIfMissing = false,
+    bool replaceCover = false,
   }) async {
-    metadataUpdates.add((id, coverUrl, description, shikimoriId));
+    metadataUpdates.add((
+      id,
+      details.coverUrl,
+      details.description,
+      details.malId,
+    ));
+    return true;
   }
 
   @override
@@ -62,11 +69,14 @@ void main() {
             animeRepoProvider.overrideWithValue(repository),
             animeMetadataFetcherProvider.overrideWithValue((title) async {
               requestedTitles.add(title);
-              return {
-                'coverUrl': 'new.png',
-                'description': 'Updated description',
-                'shikimoriId': '42',
-              };
+              return MetadataDetails(
+                title: title,
+                source: 'shikimori',
+                externalId: '42',
+                coverUrl: 'new.png',
+                description: 'Updated description',
+                malId: 42,
+              );
             }),
           ],
           child: MaterialApp(

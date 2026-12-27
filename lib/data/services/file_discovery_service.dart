@@ -5,6 +5,7 @@ import 'dart:isolate';
 import '../repositories/anime_repository.dart';
 import 'anime_filename_parser.dart';
 import 'android_documents.dart';
+import 'metadata_source.dart';
 import 'shikimori_service.dart';
 
 class ScanResult {
@@ -20,7 +21,7 @@ class ScanResult {
   final bool cancelled;
 }
 
-typedef MetadataLookup = Future<Map<String, String>?> Function(String title);
+typedef MetadataLookup = Future<MetadataDetails?> Function(String title);
 typedef DirectoryScanWorker = void Function((String, SendPort));
 typedef AndroidScanGroupWorker = Future<Map<String, List<String>>> Function(
   List<Map<String, String>> files,
@@ -92,9 +93,7 @@ class FileDiscoveryService {
           cancelled: true,
         );
       }
-      if (anime.isHidden ||
-          anime.episodePaths.isEmpty ||
-          anime.shikimoriId != null) {
+      if (anime.isHidden || anime.episodePaths.isEmpty || anime.hasMetadata) {
         continue;
       }
       try {
@@ -104,11 +103,10 @@ class FileDiscoveryService {
         if (metadata == null) {
           warnings.add(anime.title);
         } else {
-          await _repository.updateMetadata(
+          await _repository.applyMetadata(
             anime.id,
-            coverUrl: metadata['coverUrl'],
-            description: metadata['description'],
-            shikimoriId: int.tryParse(metadata['shikimoriId'] ?? ''),
+            metadata,
+            onlyIfMissing: true,
           );
         }
       } catch (_) {
