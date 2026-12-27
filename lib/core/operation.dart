@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 enum FailureReason {
+  missing,
+  incomplete,
   accessDenied,
   unavailable,
   unsupported,
@@ -16,16 +18,28 @@ enum FailureReason {
 /// Never derive an absence or a permission decision from exception text.
 /// Only an authoritative probe can confirm a missing document.
 FailureReason failureReason(Object error) => switch (error) {
+  PathNotFoundException() => FailureReason.missing,
   PathAccessException() => FailureReason.accessDenied,
   TimeoutException() => FailureReason.timeout,
   FormatException() => FailureReason.invalidResponse,
   MissingPluginException() || UnsupportedError() => FailureReason.unsupported,
   PlatformException(code: 'unavailable') => FailureReason.unavailable,
   PlatformException(code: 'timeout') => FailureReason.timeout,
+  PlatformException(code: 'missing') => FailureReason.missing,
   PlatformException(code: 'storage_failed') => FailureReason.writeRejected,
+  PlatformException(code: 'write_rejected') => FailureReason.writeRejected,
+  PlatformException(code: 'access_denied') => FailureReason.accessDenied,
+  PlatformException(code: 'incomplete') => FailureReason.incomplete,
+  PlatformException(code: 'invalid_uri') => FailureReason.invalidResponse,
+  PlatformException(code: 'document_access') => FailureReason.unavailable,
+  ClassifiedFailure(:final reason) => reason,
   WriteRejected() => FailureReason.writeRejected,
   _ => FailureReason.unknown,
 };
+
+abstract interface class ClassifiedFailure {
+  FailureReason get reason;
+}
 
 class WriteRejected implements Exception {
   const WriteRejected();
@@ -69,7 +83,8 @@ final class Partial<T> extends OperationOutcome<T> {
   final OperationFailure failure;
 }
 
-final class OperationFailure extends OperationOutcome<Never> {
+final class OperationFailure extends OperationOutcome<Never>
+    implements ClassifiedFailure {
   OperationFailure(
     this.attempt,
     this.stage,
@@ -80,6 +95,7 @@ final class OperationFailure extends OperationOutcome<Never> {
 
   final OperationAttempt attempt;
   final String stage;
+  @override
   final FailureReason reason;
   final Object cause;
   final StackTrace stack;

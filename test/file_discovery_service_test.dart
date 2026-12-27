@@ -36,16 +36,19 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           expect(call.method, 'scan');
-          return [
-            {
-              'name': 'Example - 01.mkv',
-              'uri': 'content://provider/tree/a/document/1',
-            },
-            {
-              'name': 'Example - 02.mkv',
-              'uri': 'content://provider/tree/a/document/2',
-            },
-          ];
+          return {
+            'complete': true,
+            'entries': [
+              {
+                'name': 'Example - 01.mkv',
+                'uri': 'content://provider/tree/a/document/1',
+              },
+              {
+                'name': 'Example - 02.mkv',
+                'uri': 'content://provider/tree/a/document/2',
+              },
+            ],
+          };
         });
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

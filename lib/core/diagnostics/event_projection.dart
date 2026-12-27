@@ -5,6 +5,8 @@ const _events = {
   'app.startup.completed',
   'app.startup.error',
   'app.startup.waiting',
+  'storage.probe.failed',
+  'storage.probe.recovered',
   'anime.scan.failed',
   'manga.scan.failed',
   'manga.mutation.failed',
@@ -90,6 +92,8 @@ const _errors = {
 // Keep these lists independent of producer enums: extending an internal
 // vocabulary must never implicitly extend the export format.
 const _reasons = {
+  'missing',
+  'incomplete',
   'unknown',
   'accessDenied',
   'unavailable',
@@ -120,6 +124,12 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
   }
 
   switch (event) {
+    case 'storage.probe.failed' || 'storage.probe.recovered':
+      allow('operation', const {'probe'});
+      if (event == 'storage.probe.failed') {
+        allow('stage', const {'probe'});
+        allow('reason', _reasons);
+      }
     case 'app.startup.started' ||
         'app.startup.completed' ||
         'app.startup.error' ||

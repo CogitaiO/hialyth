@@ -369,6 +369,32 @@ void main() {
     expect(data['reason'], 'accessDenied');
     expect(event.toString(), isNot(contains(dir.path)));
   });
+  test('failed probe retries link and log recovery', () async {
+    await AppLog.resetForTests();
+    addTearDown(AppLog.resetForTests);
+    await initLogger(fileLogging: false);
+    final path = '${dir.path}/recover.mkv';
+    await notifier.loadVideo(1, path);
+    expect(notifier.state.errorCode, 'missing');
+    File(path).createSync();
+    await notifier.loadVideo(1, path);
+    expect(notifier.state.errorCode, isNull);
+    await AppLog.flush();
+    final events = AppLog.recent
+        .where(
+          (r) =>
+              r.event == 'storage.probe.failed' ||
+              r.event == 'storage.probe.recovered',
+        )
+        .map((r) => r.toJson())
+        .toList();
+    expect(events, hasLength(2));
+    final projected = EventProjection().project(events);
+    final firstData = projected.first['data'] as Map;
+    final retryData = projected.last['data'] as Map;
+    expect(firstData['stage'], 'probe');
+    expect(retryData['parentOperationId'], firstData['operationId']);
+  });
   test('failed open does not seek or play and supports retry', () async {
     repo.records[1]!.playbackPositions = [
       PlaybackEntry()

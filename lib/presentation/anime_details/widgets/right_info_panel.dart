@@ -1,3 +1,4 @@
+import '../../../../core/operation.dart';
 import '../../../../data/services/android_documents.dart';
 import '../../../../data/services/metadata_sanitizer.dart';
 
@@ -55,7 +56,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     }
   }
 
-  Future<bool?> _openEpisode(String path) async {
+  Future<OperationOutcome<void>?> _openEpisode(String path) async {
     final route = ModalRoute.of(context);
     if (_checkingEpisode || route == null || !route.isCurrent) return null;
 
@@ -68,10 +69,10 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
       _openingPath = path;
     });
     try {
-      final available = await AndroidDocuments.exists(path);
+      final outcome = await AndroidDocuments.probe(path);
       // A popped route can still be mounted during its reverse transition.
       if (!mounted || !route.isCurrent || _openingPath == null) return null;
-      if (available) {
+      if (outcome is Applied<void>) {
         Navigator.of(context).push(
           AppMotion.pageRoute<void>(
             context,
@@ -79,7 +80,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
           ),
         );
       }
-      return available;
+      return outcome;
     } finally {
       if (mounted) {
         setState(() {
@@ -275,53 +276,73 @@ class EpisodeRow extends ConsumerStatefulWidget {
   final String fileLabel;
   final int number;
   final bool isOpening;
-  // Only a confirmed missing file returns false.
-  final Future<bool?> Function(String path)? onOpen;
+  final Future<OperationOutcome<void>?> Function(String path)? onOpen;
   @override
   ConsumerState<EpisodeRow> createState() => _EpisodeRowState();
 }
 
 class _EpisodeRowState extends ConsumerState<EpisodeRow> {
-  late Future<bool> exists;
+  late Future<OperationOutcome<void>> _probe;
+
   @override
   void initState() {
     super.initState();
-    exists = AndroidDocuments.exists(widget.path);
+    _startProbe();
   }
 
   @override
   void didUpdateWidget(EpisodeRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
-      exists = AndroidDocuments.exists(widget.path);
+      _startProbe();
     }
+  }
+
+  void _startProbe({OperationAttempt? retryOf}) {
+    _probe = AndroidDocuments.probe(widget.path, retryOf: retryOf);
+  }
+
+  void _retry(OperationFailure? failure) {
+    setState(() {
+      _startProbe(retryOf: failure?.attempt);
+    });
   }
 
   Future<void> _play() async {
     final animeId = widget.anime.id;
     final path = widget.path;
-    final available = await widget.onOpen?.call(path);
-    if (available == false &&
+    final outcome = await widget.onOpen?.call(path);
+    if (outcome is OperationFailure &&
         mounted &&
         widget.anime.id == animeId &&
         widget.path == path) {
       setState(() {
-        exists = Future.value(false);
+        _probe = Future.value(outcome);
       });
     }
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: exists,
+  Widget build(BuildContext context) => FutureBuilder<OperationOutcome<void>>(
+    future: _probe,
     builder: (context, snapshot) {
-      final missing = snapshot.hasData && !snapshot.data!;
+      final outcome = snapshot.data;
+      final failure = outcome is OperationFailure ? outcome : null;
+      final missing = failure?.reason == FailureReason.missing;
+      final blocked = failure != null || snapshot.hasError;
+      final status = !blocked
+          ? null
+          : failure?.reason == FailureReason.accessDenied
+          ? context.l10n.detailsFileAccessDenied
+          : missing
+          ? context.l10n.detailsMissingFile
+          : context.l10n.detailsFileUnavailable;
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
       final accentInk = tokens.accentInk;
       final saved = widget.anime.savedSecondsFor(widget.path);
       final time = MediaLabelFormatter.playbackTime(saved);
-      final hasResume = saved > 0 && !missing && !watched;
+      final hasResume = saved > 0 && !blocked && !watched;
       final platform = Theme.of(context).platform;
       final locationPath = OSUtils.fileLocationPath(
         widget.path,
@@ -359,12 +380,12 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                             ),
                     )
                   : AnimatedStateIcon(
-                      missing
+                      blocked
                           ? AppIcons.imageBroken
                           : watched
                           ? AppIcons.checkCircle
                           : AppIcons.playCircleOutline,
-                      color: missing ? tokens.warning : accentInk,
+                      color: blocked ? tokens.warning : accentInk,
                     ),
               title: Text(
                 context.l10n.detailsEpisodeNumber(widget.number),
@@ -376,12 +397,28 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (missing)
+                  if (status != null)
                     Text(
-                      context.l10n.detailsMissingFile,
+                      status,
                       style: TextStyle(
                         color: context.appTheme.warning,
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (status != null && widget.onOpen != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: ValueKey('episode-retry-${widget.path}'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _retry(failure),
+                        child: Text(context.l10n.commonRetry),
                       ),
                     ),
                   if (saved > 0 && !missing)
@@ -408,7 +445,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                   ),
                 ],
               ),
-              onTap: missing || widget.onOpen == null ? null : _play,
+              onTap: blocked || widget.onOpen == null ? null : _play,
               trailing: PopupMenuButton<String>(
                 popUpAnimationStyle: AppMotion.popup(context),
                 color: tokens.menuSurface,

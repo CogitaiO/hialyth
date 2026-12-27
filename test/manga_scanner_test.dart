@@ -308,7 +308,28 @@ void main() {
     final emptyResult = await scanner.scan(onlyBad.path);
     expect(emptyResult.mangas, isEmpty);
     expect(emptyResult.warnings, hasLength(1));
+    expect(emptyResult.failures, hasLength(1));
   });
+
+  test(
+    'a readable archive without images is not authoritative empty',
+    () async {
+      final folder = Directory('${temp.path}/EmptyArchive')..createSync();
+      final mangaDir = Directory('${folder.path}/Series')..createSync();
+      final archivePath = '${mangaDir.path}/Volume 01.cbz';
+      _write(
+        archivePath,
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+
+      final result = await scanner.scan(folder.path);
+      expect(result.failedLocations, contains(archivePath));
+      expect(result.warnings.single, contains('Volume 01.cbz'));
+      expect(result.failures.single.location, archivePath);
+    },
+  );
 
   test(
     'detects chapters inside archives and unifies mixed volume series',

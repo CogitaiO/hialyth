@@ -435,7 +435,15 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                 actionLabel: l10n.commonRetry,
                 onAction: scan.running || folders.isEmpty
                     ? null
-                    : () => ref.read(mangaScanProvider.notifier).rescanAll(),
+                    : () {
+                        final failedRoot = scan.failedRoot;
+                        final notifier = ref.read(mangaScanProvider.notifier);
+                        if (failedRoot != null) {
+                          notifier.rescanRoot(failedRoot);
+                        } else {
+                          notifier.rescanAll();
+                        }
+                      },
               ),
             if (scan.duplicateHintVisible)
               _StatusBanner(
