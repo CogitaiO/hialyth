@@ -284,6 +284,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsMissingFile => 'File missing';
 
   @override
+  String get detailsFileAccessDenied => 'File access denied';
+
+  @override
+  String get detailsFileUnavailable => 'File temporarily unavailable';
+
+  @override
   String get detailsMarkWatched => 'Mark as watched';
 
   @override
@@ -925,6 +931,28 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get playerLoadFailedBody =>
       'Check that the file is available and can be decoded, then try again.';
+
+  @override
+  String get playerMissingBody =>
+      'The file was not found in the selected folder. Check that it still exists, then try again.';
+
+  @override
+  String get playerAccessDeniedBody =>
+      'Storage access was denied. Choose another file or check access to this folder.';
+
+  @override
+  String get playerUnavailableTitle => 'Video temporarily unavailable';
+
+  @override
+  String get playerUnavailableBody =>
+      'Storage did not respond. Your saved progress is kept. Try again.';
+
+  @override
+  String get playerIncompleteTitle => 'Could not verify this video';
+
+  @override
+  String get playerIncompleteBody =>
+      'Storage returned incomplete details. Try again.';
 
   @override
   String get startupFailed => 'Unable to start the application';

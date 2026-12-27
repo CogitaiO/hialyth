@@ -72,7 +72,11 @@ class FileDiscoveryService {
     }
     final Map<String, List<String>>? grouped;
     if (AndroidDocuments.isDocumentUri(root)) {
-      final files = await AndroidDocuments.scan(root).timeout(scanTimeout);
+      final files = await AndroidDocuments.scan(
+        root,
+        timeout: scanTimeout,
+        cancellation: cancellation,
+      );
       if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
       grouped = await _androidScanWorker(files).timeout(scanTimeout);
     } else {

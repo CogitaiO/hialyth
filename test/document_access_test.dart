@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/diagnostics/event_projection.dart';
+import 'package:nekaido_pre/core/logger.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/services/android_documents.dart';
 import 'package:nekaido_pre/data/services/app_data_reset_service.dart';
 import 'package:nekaido_pre/data/services/document_access.dart';
@@ -21,10 +26,12 @@ void main() {
       for (final result in [
         {'name': 'A B'},
         {
+          'complete': true,
           'entries': [
             {'name': '01.cbz'},
           ],
         },
+        {'complete': false, 'entries': []},
       ]) {
         messenger.setMockMethodCallHandler(channel, (_) async => result);
         await expectLater(
@@ -32,7 +39,10 @@ void main() {
           throwsA(isA<MangaDocumentsException>()),
         );
       }
-      messenger.setMockMethodCallHandler(channel, (_) async => {'entries': []});
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => {'complete': true, 'entries': []},
+      );
       expect((await manga.scanTree(root)).entries, isEmpty);
     },
   );
@@ -44,10 +54,14 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         return switch (call.method) {
-          'scan' => [
-            {'name': '01.MKV', 'uri': '$root/document/video'},
-          ],
+          'scan' => {
+            'complete': true,
+            'entries': [
+              {'name': '01.MKV', 'uri': '$root/document/video'},
+            ],
+          },
           'scanTree' => {
+            'complete': true,
             'name': 'A B',
             'entries': [
               {
@@ -77,17 +91,15 @@ void main() {
       expect(entry.relativePath, 'Series/01.cbz');
       expect(entry.size, 1 << 33);
       expect(entry.lastModified, isNull);
-      expect(await AndroidDocuments.exists(entry.uri), isTrue);
+      expect(await AndroidDocuments.probe(entry.uri), isA<Applied<void>>());
       expect(await manga.readBytes(entry.uri), [1, 2]);
       expect(
         await manga.materialize(file, cacheKey: 'key', overwrite: true),
         '/cache/01.cbz',
       );
-      expect(calls.last.arguments, {
-        'uri': file,
-        'cacheKey': 'key',
-        'overwrite': true,
-      });
+      expect(calls.last.arguments, containsPair('uri', file));
+      expect(calls.last.arguments, containsPair('cacheKey', 'key'));
+      expect(calls.last.arguments, containsPair('overwrite', true));
       await manga.setCachePins(['key']);
       await manga.trimCache();
       expect(calls.map((call) => call.method), [
@@ -146,24 +158,160 @@ void main() {
         const SystemArchiveCacheCleaner().clear(),
         throwsA(isA<MangaDocumentsException>()),
       );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'write_rejected', message: 'disk full');
+      });
+      await expectLater(
+        manga.clearCache(),
+        throwsA(
+          isA<MangaDocumentsException>().having(
+            (e) => e.reason,
+            'reason',
+            FailureReason.writeRejected,
+          ),
+        ),
+      );
+      final probe = await AndroidDocuments.probe(file);
+      expect((probe as OperationFailure).reason, FailureReason.writeRejected);
     },
   );
 
-  test(
-    'revoked grants surface scan failures instead of empty libraries',
-    () async {
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        throw PlatformException(code: 'document_access', message: 'revoked');
-      });
-      expect(await AndroidDocuments.exists(file), isFalse);
-      await expectLater(
-        AndroidDocuments.scan(root),
-        throwsA(isA<PlatformException>()),
+  test('revoked grants and unknown replies are not verified absence', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'exists') {
+        throw PlatformException(code: 'access_denied', message: 'revoked');
+      }
+      throw PlatformException(code: 'access_denied', message: 'revoked');
+    });
+    final denied = await AndroidDocuments.probe(file);
+    expect((denied as OperationFailure).reason, FailureReason.accessDenied);
+    await expectLater(
+      AndroidDocuments.scan(root),
+      throwsA(isA<PlatformException>()),
+    );
+    await expectLater(
+      manga.scanTree(root),
+      throwsA(isA<MangaDocumentsException>()),
+    );
+
+    for (final reply in <Object?>[false, null, 'unavailable']) {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'exists' ? reply : null,
       );
-      await expectLater(
-        manga.scanTree(root),
-        throwsA(isA<MangaDocumentsException>()),
-      );
-    },
-  );
+      final outcome = await AndroidDocuments.probe(file);
+      expect((outcome as OperationFailure).reason, FailureReason.unavailable);
+    }
+
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'exists' ? 'missing' : null,
+    );
+    final missing = await AndroidDocuments.probe(file);
+    expect((missing as OperationFailure).reason, FailureReason.missing);
+  });
+
+  test('probe retries are linked, redacted and log recovery', () async {
+    await AppLog.resetForTests();
+    addTearDown(AppLog.resetForTests);
+    await initLogger(fileLogging: false);
+    var available = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (!available) {
+        throw PlatformException(code: 'unavailable', message: file);
+      }
+      return 'available';
+    });
+    final first = await AndroidDocuments.probe(file) as OperationFailure;
+    expect(first.reason, FailureReason.unavailable);
+    available = true;
+    final retry = await AndroidDocuments.probe(file, retryOf: first.attempt);
+    expect(retry, isA<Applied<void>>());
+    await AppLog.flush();
+    final events = AppLog.recent
+        .where(
+          (r) =>
+              r.event == 'storage.probe.failed' ||
+              r.event == 'storage.probe.recovered',
+        )
+        .map((r) => r.toJson())
+        .toList();
+    expect(events, hasLength(2));
+    final projected = EventProjection().project(events);
+    expect(projected.first['event'], 'storage.probe.failed');
+    expect(projected.last['event'], 'storage.probe.recovered');
+    final firstData = projected.first['data'] as Map;
+    final retryData = projected.last['data'] as Map;
+    expect(firstData['reason'], 'unavailable');
+    expect(firstData['stage'], 'probe');
+    expect(retryData['parentOperationId'], firstData['operationId']);
+    expect(projected.toString(), isNot(contains(file)));
+  });
+
+  test('incomplete scan replies never reconcile and cancel detaches', () async {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {'complete': false, 'entries': []},
+    );
+    await expectLater(
+      DocumentAccess.scanTree(root),
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'incomplete'),
+      ),
+    );
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {
+        'complete': true,
+        'entries': [
+          {'name': 'bad.mkv'},
+        ],
+      },
+    );
+    await expectLater(
+      AndroidDocuments.scan(root),
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'incomplete'),
+      ),
+    );
+
+    final started = Completer<void>();
+    final gate = Completer<Object?>();
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'cancel') return null;
+      started.complete();
+      await gate.future;
+      return 'available';
+    });
+    final cancellation = Completer<void>();
+    final pending = AndroidDocuments.scan(
+      root,
+      cancellation: cancellation.future,
+    );
+    await started.future;
+    cancellation.complete();
+    await expectLater(
+      pending,
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'cancelled'),
+      ),
+    );
+    expect(calls.any((c) => c.method == 'cancel'), isTrue);
+    final cancel = calls.firstWhere((c) => c.method == 'cancel');
+    expect(cancel.arguments['requestId'], isA<int>());
+    gate.complete(null);
+
+    final timeoutGate = Completer<Object?>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'cancel') return null;
+      return timeoutGate.future;
+    });
+    await expectLater(
+      DocumentAccess.scanTree(root, timeout: const Duration(milliseconds: 80)),
+      throwsA(isA<TimeoutException>()),
+    );
+    timeoutGate.complete(null);
+  });
 }

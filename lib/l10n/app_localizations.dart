@@ -553,6 +553,18 @@ abstract class AppLocalizations {
   /// **'File missing'**
   String get detailsMissingFile;
 
+  /// No description provided for @detailsFileAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'File access denied'**
+  String get detailsFileAccessDenied;
+
+  /// No description provided for @detailsFileUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'File temporarily unavailable'**
+  String get detailsFileUnavailable;
+
   /// No description provided for @detailsMarkWatched.
   ///
   /// In en, this message translates to:
@@ -1686,6 +1698,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check that the file is available and can be decoded, then try again.'**
   String get playerLoadFailedBody;
+
+  /// No description provided for @playerMissingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The file was not found in the selected folder. Check that it still exists, then try again.'**
+  String get playerMissingBody;
+
+  /// No description provided for @playerAccessDeniedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access was denied. Choose another file or check access to this folder.'**
+  String get playerAccessDeniedBody;
+
+  /// No description provided for @playerUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video temporarily unavailable'**
+  String get playerUnavailableTitle;
+
+  /// No description provided for @playerUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage did not respond. Your saved progress is kept. Try again.'**
+  String get playerUnavailableBody;
+
+  /// No description provided for @playerIncompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify this video'**
+  String get playerIncompleteTitle;
+
+  /// No description provided for @playerIncompleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage returned incomplete details. Try again.'**
+  String get playerIncompleteBody;
 
   /// No description provided for @startupFailed.
   ///

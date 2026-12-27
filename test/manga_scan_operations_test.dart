@@ -585,6 +585,7 @@ void main() {
     await controller.rescanRoot(root);
 
     expect(controller.state.error, contains('Folder access revoked'));
+    expect(controller.state.failedRoot, normalized);
     final stored = await harness.repository.getMangaById(seeded.id);
     expect(stored, isNotNull);
     expect(stored!.currentChapterKey, 'ch-1');

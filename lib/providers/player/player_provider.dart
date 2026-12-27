@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import '../../data/services/android_documents.dart';
 
@@ -91,6 +90,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   int _loadGeneration = 0;
   Future<void> _loadQueue = Future.value();
   Completer<void>? _durationWaitCancelled;
+  Completer<void>? _documentProbeCancelled;
+  OperationAttempt? _probeRetryOf;
   Timer? _volumeSaveTimer;
   double? _pendingVolume;
   bool _audioRestored = false;
@@ -312,6 +313,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _loadGeneration++;
     _loadQueue = Future.value();
     _durationWaitCancelled = null;
+    _documentProbeCancelled = null;
+    _probeRetryOf = null;
     _volumeSaveTimer?.cancel();
     _volumeSaveTimer = null;
     _pendingVolume = null;
@@ -651,6 +654,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     ++_loadGeneration;
     _durationWaitCancelled?.complete();
     _durationWaitCancelled = null;
+    if (_documentProbeCancelled?.isCompleted == false) {
+      _documentProbeCancelled!.complete();
+    }
+    _documentProbeCancelled = null;
     _acceptTrackEvents = false;
     _mediaOpened = false;
     _sessionConfirmed = false;
@@ -660,6 +667,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Future<void> loadVideo(int animeId, String path) {
     showUi();
     cancelPendingLoad();
+    if (animeId != state.animeId || path != state.videoPath) {
+      _probeRetryOf = null;
+    }
     _audioRestored = false;
     _subtitleRestored = false;
     final previous = state;
@@ -719,9 +729,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       }
       if (!_current(generation)) return;
       stage = 'probe';
-      if (!await AndroidDocuments.exists(path)) {
-        throw const FileSystemException('File missing');
+      final probeCancelled = _documentProbeCancelled = Completer<void>();
+      final probe = await AndroidDocuments.probe(
+        path,
+        cancellation: probeCancelled.future,
+        retryOf: _probeRetryOf,
+      );
+      if (!_current(generation)) return;
+      if (probe is Cancelled<void>) return;
+      if (probe is OperationFailure) {
+        _probeRetryOf = probe.attempt;
+        Error.throwWithStackTrace(probe, probe.stack);
       }
+      _probeRetryOf = null;
       stage = 'library';
       final anime = await _repository.getAnimeById(animeId);
       if (!_current(generation)) return;
@@ -827,7 +847,16 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           videoPath: path,
           isLoading: false,
           isPlaying: false,
-          errorCode: error is FileSystemException ? 'missing' : 'load',
+          errorCode: error is OperationFailure
+              ? switch (error.reason) {
+                  FailureReason.missing => 'missing',
+                  FailureReason.accessDenied => 'accessDenied',
+                  FailureReason.unavailable => 'unavailable',
+                  FailureReason.timeout => 'timeout',
+                  FailureReason.incomplete => 'incomplete',
+                  _ => 'load',
+                }
+              : 'load',
           position: Duration.zero,
           duration: Duration.zero,
         ),

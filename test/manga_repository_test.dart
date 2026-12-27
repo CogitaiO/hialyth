@@ -9,6 +9,7 @@ import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
+import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 
 import 'manga_test_support.dart';
@@ -503,6 +504,66 @@ void main() {
       expect(afterRestore.resolvedChapterIndex, 1);
       expect(afterRestore.currentPage, 1);
       expect(afterRestore.isProgressUnresolved, isFalse);
+    },
+  );
+
+  test(
+    'empty archive replacement preserves manga identity and saved progress',
+    () async {
+      final root = Directory('${databaseDirectory.path}/library')..createSync();
+      final archive = File('${root.path}/Series/Volume 01.cbz')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(
+          buildCbz({
+            '001.jpg': [1],
+            '002.jpg': [2],
+          }),
+        );
+      final covers = Directory('${databaseDirectory.path}/covers');
+      final scanner = MangaScanner(
+        coverCache: MangaCoverCache(covers),
+        background: false,
+      );
+      final firstScan = await scanner.scan(root.path);
+      final seeded = (await repository.reconcileScan(
+        root.path,
+        firstScan.mangas,
+        failedLocations: firstScan.failedLocations,
+      )).single;
+      final chapterKey = firstScan.mangas.single.chapters.first.stableKey;
+      await repository.saveProgressByKey(seeded.id, chapterKey, 1);
+
+      archive.writeAsBytesSync(
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+      final damagedScan = await scanner.scan(root.path);
+      expect(damagedScan.failedLocations, contains(archive.path));
+      final kept = (await repository.reconcileScan(
+        root.path,
+        damagedScan.mangas,
+        failedLocations: damagedScan.failedLocations,
+      )).single;
+      expect(kept.id, seeded.id);
+      expect(kept.currentChapterKey, chapterKey);
+      expect(kept.currentPage, 1);
+
+      archive.writeAsBytesSync(
+        buildCbz({
+          '001.jpg': [1],
+          '002.jpg': [2],
+        }),
+      );
+      final restoredScan = await scanner.scan(root.path);
+      final restored = (await repository.reconcileScan(
+        root.path,
+        restoredScan.mangas,
+        failedLocations: restoredScan.failedLocations,
+      )).single;
+      expect(restored.id, seeded.id);
+      expect(restored.currentChapterKey, chapterKey);
+      expect(restored.currentPage, 1);
     },
   );
 

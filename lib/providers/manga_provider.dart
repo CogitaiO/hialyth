@@ -216,6 +216,7 @@ class MangaScanState {
     this.warnings = const [],
     this.lastScan,
     this.scanningRoot,
+    this.failedRoot,
     this.duplicateHintVisible = false,
     this.canCancel = false,
     this.cancelling = false,
@@ -227,6 +228,7 @@ class MangaScanState {
   final List<String> warnings;
   final DateTime? lastScan;
   final String? scanningRoot;
+  final String? failedRoot;
   final bool duplicateHintVisible;
   final bool canCancel;
   final bool cancelling;
@@ -238,6 +240,7 @@ class MangaScanState {
     List<String>? warnings,
     Object? lastScan = _stateUnset,
     Object? scanningRoot = _stateUnset,
+    Object? failedRoot = _stateUnset,
     bool? duplicateHintVisible,
     bool? canCancel,
     bool? cancelling,
@@ -253,6 +256,9 @@ class MangaScanState {
       scanningRoot: identical(scanningRoot, _stateUnset)
           ? this.scanningRoot
           : scanningRoot as String?,
+      failedRoot: identical(failedRoot, _stateUnset)
+          ? this.failedRoot
+          : failedRoot as String?,
       duplicateHintVisible: duplicateHintVisible ?? this.duplicateHintVisible,
       canCancel: canCancel ?? this.canCancel,
       cancelling: cancelling ?? this.cancelling,
@@ -663,6 +669,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
           if (!_alive) return;
           state = state.copyWith(
             error: _message(error),
+            failedRoot: null,
             canCancel: false,
             cancelling: false,
           );
@@ -883,6 +890,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             lastScan: DateTime.now(),
             warnings: List<String>.unmodifiable(state.warnings),
             error: outcome.error,
+            failedRoot: root,
           );
           return false;
       }
@@ -972,6 +980,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         if (!saved) {
           state = state.copyWith(
             error: 'Unable to save duplicate hint state',
+            failedRoot: null,
             canCancel: false,
             cancelling: false,
           );
@@ -981,6 +990,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         if (!_alive) return;
         state = state.copyWith(
           error: _message(error),
+          failedRoot: null,
           canCancel: false,
           cancelling: false,
         );

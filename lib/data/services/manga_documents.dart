@@ -1,63 +1,87 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../core/operation.dart';
 import 'document_access.dart';
 import 'manga_archive_types.dart';
 import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
 
-class MangaDocumentsException implements Exception {
-  const MangaDocumentsException(this.message);
-
-  final String message;
-
+class MangaDocumentsException extends MangaSourceException
+    implements ClassifiedFailure {
+  const MangaDocumentsException(
+    super.message, {
+    this.cause,
+    this.reason = FailureReason.unavailable,
+  });
+  final Object? cause;
   @override
-  String toString() => message;
+  final FailureReason reason;
+
+  static Never propagate(Object error, StackTrace stack) {
+    final reason = failureReason(error);
+    final message = switch (reason) {
+      FailureReason.accessDenied => 'Folder access denied',
+      FailureReason.incomplete => 'Incomplete manga folder scan',
+      FailureReason.missing => 'Manga folder is unavailable',
+      FailureReason.timeout => 'Document access timed out',
+      _ => 'Manga storage unavailable',
+    };
+    Error.throwWithStackTrace(
+      MangaDocumentsException(message, cause: error, reason: reason),
+      stack,
+    );
+  }
 }
 
 /// Manga adapter for the shared SAF channel. Reads manga trees
 /// and copies selected files (cover/page images or archives) into the app
 /// cache so Flutter's image loader and libarchive can open them as files.
 class MangaDocuments {
-  const MangaDocuments();
+  const MangaDocuments({this.isCancelled});
+  final bool Function()? isCancelled;
 
   static bool isDocumentUri(String value) =>
       DocumentAccess.isDocumentUri(value);
 
   Future<MangaDocumentTree> scanTree(String uri) async {
     try {
-      final result = await DocumentAccess.scanTree(uri);
-      if (result == null) {
-        throw const MangaDocumentsException(
-          'Could not read the selected manga folder',
-        );
-      }
+      final result = await DocumentAccess.scanTree(
+        uri,
+        isCancelled: isCancelled,
+      );
       final entries = <MangaDocumentNode>[];
       final rawEntries = result['entries'];
       // An incomplete platform response must never reconcile as an empty scan.
-      const invalid = MangaDocumentsException('Incomplete manga folder scan');
+      const invalid = MangaDocumentsException(
+        'Incomplete manga folder scan',
+        reason: FailureReason.incomplete,
+      );
       if (rawEntries is! List) throw invalid;
       for (final raw in rawEntries) {
         if (raw is! Map) throw invalid;
-        final map = Map<String, dynamic>.from(raw);
-        final relativePath = (map['relativePath'] as String? ?? '').trim();
-        final name = (map['name'] as String? ?? '').trim();
-        final entryUri = map['uri'] as String?;
-        if (relativePath.isEmpty ||
-            name.isEmpty ||
-            entryUri == null ||
-            entryUri.isEmpty) {
+        final relativePath = raw['relativePath'];
+        final name = raw['name'];
+        final entryUri = raw['uri'];
+        if (relativePath is! String ||
+            relativePath.trim().isEmpty ||
+            name is! String ||
+            name.trim().isEmpty ||
+            entryUri is! String ||
+            !isDocumentUri(entryUri) ||
+            raw['isDirectory'] is! bool) {
           throw invalid;
         }
         entries.add(
           MangaDocumentNode(
             relativePath: relativePath.replaceAll('\\', '/'),
             name: name,
-            isDirectory: map['isDirectory'] == true,
+            isDirectory: raw['isDirectory'] as bool,
             uri: entryUri,
-            size: (map['size'] as num?)?.toInt(),
-            lastModified: (map['lastModified'] as num?)?.toInt(),
+            size: raw['size'] as int?,
+            lastModified: raw['lastModified'] as int?,
           ),
         );
       }
@@ -66,14 +90,13 @@ class MangaDocuments {
         name: rawName.isEmpty ? mangaLocationLeafName(uri) : rawName,
         entries: entries,
       );
-    } on PlatformException catch (error) {
-      throw MangaDocumentsException(
-        error.message ?? 'Could not read the selected manga folder',
-      );
-    } on MissingPluginException {
-      throw const MangaDocumentsException(
-        'Manga document access is unavailable on this device',
-      );
+    } on MangaDocumentsException {
+      rethrow;
+    } catch (error, stack) {
+      if (error is PlatformException && error.code == 'cancelled') {
+        throw const MangaDocumentsException('Manga scan cancelled');
+      }
+      MangaDocumentsException.propagate(error, stack);
     }
   }
 
@@ -87,6 +110,7 @@ class MangaDocuments {
         uri,
         cacheKey: cacheKey,
         overwrite: overwrite,
+        isCancelled: isCancelled,
       );
       if (path == null || path.isEmpty) {
         throw const MangaDocumentsException(
@@ -94,14 +118,13 @@ class MangaDocuments {
         );
       }
       return path;
-    } on PlatformException catch (error) {
-      throw MangaDocumentsException(
-        error.message ?? 'Could not copy the selected file into app cache',
-      );
-    } on MissingPluginException {
-      throw const MangaDocumentsException(
-        'Manga document access is unavailable on this device',
-      );
+    } on MangaDocumentsException {
+      rethrow;
+    } catch (error, stack) {
+      if (error is PlatformException && error.code == 'cancelled') {
+        throw const MangaDocumentsException('Archive copy cancelled');
+      }
+      MangaDocumentsException.propagate(error, stack);
     }
   }
 
@@ -109,21 +132,23 @@ class MangaDocuments {
   /// in `manga_cache` (used for loose page/cover images).
   Future<Uint8List> readBytes(String uri) async {
     try {
-      final bytes = await DocumentAccess.readBytes(uri);
+      final bytes = await DocumentAccess.readBytes(
+        uri,
+        isCancelled: isCancelled,
+      );
       if (bytes == null) {
         throw const MangaDocumentsException(
           'Could not read the selected document',
         );
       }
       return bytes;
-    } on PlatformException catch (error) {
-      throw MangaDocumentsException(
-        error.message ?? 'Could not read the selected document',
-      );
-    } on MissingPluginException {
-      throw const MangaDocumentsException(
-        'Manga document access is unavailable on this device',
-      );
+    } on MangaDocumentsException {
+      rethrow;
+    } catch (error, stack) {
+      if (error is PlatformException && error.code == 'cancelled') {
+        throw const MangaDocumentsException('Document read cancelled');
+      }
+      MangaDocumentsException.propagate(error, stack);
     }
   }
 
@@ -146,6 +171,7 @@ class MangaDocuments {
     } on PlatformException catch (error) {
       throw MangaDocumentsException(
         error.message ?? 'Could not clear the archive cache',
+        reason: failureReason(error),
       );
     }
   }
@@ -167,11 +193,7 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
   @override
   Future<MangaDocumentTree?> scanTree(String root) async {
     if (!MangaDocuments.isDocumentUri(root)) return null;
-    try {
-      return await _documents.scanTree(root);
-    } on MangaDocumentsException catch (error) {
-      throw MangaSourceException(error.message);
-    }
+    return _documents.scanTree(root);
   }
 
   @override
@@ -182,11 +204,7 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
     if (!MangaDocuments.isDocumentUri(location)) {
       return _local.readBytes(location, cacheKey: cacheKey);
     }
-    try {
-      return await _documents.readBytes(location);
-    } on MangaDocumentsException catch (error) {
-      throw MangaSourceException(error.message);
-    }
+    return _documents.readBytes(location);
   }
 
   @override
@@ -194,14 +212,10 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
     if (!MangaDocuments.isDocumentUri(location)) {
       return _local.localPath(location, cacheKey: cacheKey);
     }
-    try {
-      return await measureMangaScanStage(
-        MangaScanStage.materialize,
-        () => _documents.materialize(location, cacheKey: cacheKey),
-      );
-    } on MangaDocumentsException catch (error) {
-      throw MangaSourceException(error.message);
-    }
+    return measureMangaScanStage(
+      MangaScanStage.materialize,
+      () => _documents.materialize(location, cacheKey: cacheKey),
+    );
   }
 }
 
