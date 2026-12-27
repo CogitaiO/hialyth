@@ -467,6 +467,7 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   @override
   Future<Manga?> updateMetadata(
     Id id, {
+    Manga? expected,
     required String? description,
     required List<String> genres,
     required List<String> alternativeTitles,
@@ -481,6 +482,13 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   }) async {
     final manga = await getMangaById(id);
     if (manga == null) return null;
+    if (expected != null &&
+        (manga.sourceKey != expected.sourceKey ||
+            manga.metadataSource != expected.metadataSource ||
+            manga.externalId != expected.externalId ||
+            manga.metadataUpdatedAt != expected.metadataUpdatedAt)) {
+      return null;
+    }
     manga
       ..description = description
       ..genres = genres

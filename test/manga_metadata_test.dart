@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_metadata_service.dart';
+import 'package:nekaido_pre/data/services/metadata_request.dart';
 import 'package:nekaido_pre/providers/manga_metadata_provider.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 
@@ -92,6 +93,58 @@ http.Client _metadataClient({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('failed directory, invalid cover and retry preserve only confirmed cache paths', () async {
+    final root = Directory.systemTemp.createTempSync('metadata_cache_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final blocker = File('${root.path}/blocked')..writeAsStringSync('keep');
+    final repository = MemoryMangaRepository();
+    final saved = (await repository.reconcileScan('/library', [
+      Manga()
+        ..title = 'Title'
+        ..rootPath = '/library'
+        ..sourceKey = '/library::Title'
+        ..coverCachePath = 'manual',
+    ])).single;
+    Future<MangaLookupResult> lookup(
+      Directory directory,
+      List<int> bytes,
+    ) async {
+      final service = MangaMetadataService(
+        client: _metadataClient(
+          searchByQuery: {
+            'Title': [_searchItem(id: 1, name: 'Title')],
+          },
+          detailsById: {1: _detailsItem(id: 1, name: 'Title')},
+          coverBytes: bytes,
+        ),
+      );
+      addTearDown(service.dispose);
+      return MangaMetadataController(
+        repository: repository,
+        service: service,
+        coverCache: MangaCoverCache(directory),
+      ).lookup(saved);
+    }
+
+    final png = buildPng(width: 2, height: 3);
+    final blocked = await lookup(Directory(blocker.path), png);
+    expect(blocked.applied, isTrue);
+    expect(blocked.issue?.reason, MetadataReason.coverUnavailable);
+    expect(blocked.manga!.metadataCoverCachePath, isNull);
+    final invalid = await lookup(root, [9, 8, 7]);
+    expect(invalid.issue?.reason, MetadataReason.coverUnavailable);
+    expect(invalid.manga!.metadataCoverCachePath, isNull);
+    final good = await lookup(root, png);
+    expect(good.issue, isNull);
+    final path = good.manga!.metadataCoverCachePath!;
+    final partial = await lookup(root, [1, 2, 3]);
+    expect(partial.issue?.reason, MetadataReason.coverUnavailable);
+    expect(partial.manga!.metadataCoverCachePath, path);
+    expect(partial.manga!.coverCachePath, 'manual');
+    expect(File(path).readAsBytesSync(), png);
+    expect(blocker.readAsStringSync(), 'keep');
+  });
+
   test('Shikimori service parses search, details, BBCode and titles', () async {
     final service = MangaMetadataService(
       client: _metadataClient(
@@ -116,7 +169,7 @@ void main() {
 
     final details = await service.fetchDetails('2');
     expect(details, isNotNull);
-    expect(details!.title, 'Берсерк');
+    expect(details.title, 'Берсерк');
     expect(details.description, contains('Summary'));
     expect(details.description, isNot(contains('[b]')));
     expect(details.description, isNot(contains('[[')));
@@ -178,7 +231,7 @@ void main() {
           detailsById: {
             2: _detailsItem(id: 2, name: 'Berserk', russian: 'Берсерк'),
           },
-          coverBytes: [9, 8, 7],
+          coverBytes: buildPng(width: 2, height: 3),
         ),
       );
       final controller = MangaMetadataController(
@@ -196,11 +249,10 @@ void main() {
       expect(updated.genres, contains('Экшен'));
       expect(updated.author, contains('Автор'));
       expect(updated.metadataCoverCachePath, isNotNull);
-      expect(File(updated.metadataCoverCachePath!).readAsBytesSync(), [
-        9,
-        8,
-        7,
-      ]);
+      expect(
+        File(updated.metadataCoverCachePath!).readAsBytesSync(),
+        buildPng(width: 2, height: 3),
+      );
       // The user's local cover cache was not overwritten.
       expect(updated.coverCachePath, localCover.path);
       expect(localCover.readAsBytesSync(), [1, 2, 3]);
@@ -256,13 +308,16 @@ void main() {
 
       final candidates = await controller.search('Same');
       expect(candidates, hasLength(2));
-      final chosen = await controller.selectCandidate(saved, candidates.last);
+      final chosen = (await controller.selectCandidate(
+        saved,
+        candidates.last,
+      )).manga;
       expect(chosen?.externalId, '11');
       expect(chosen?.metadataSource, 'shikimori');
       expect(repository.mangasForTest.single.description, contains('Summary'));
       service.dispose();
 
-      // Offline: failing search returns no candidates, cached metadata stays.
+      // A server failure remains distinct from an empty search.
       final offlineService = MangaMetadataService(
         client: _metadataClient(searchStatus: 500, detailsStatus: 500),
       );
@@ -271,7 +326,16 @@ void main() {
         service: offlineService,
         coverCache: coverCache,
       );
-      expect(await offline.search('Same'), isEmpty);
+      await expectLater(
+        offline.search('Same'),
+        throwsA(
+          isA<MetadataFailure>().having(
+            (e) => e.reason,
+            'reason',
+            MetadataReason.remoteFailure,
+          ),
+        ),
+      );
       expect(await offline.autoLookup(saved), isNull);
       final kept = repository.mangasForTest.single;
       expect(kept.externalId, '11');

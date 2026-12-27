@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/localization/metadata_messages.dart';
 import '../../providers/scan_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
@@ -59,7 +60,13 @@ class ScanStatusBanner extends ConsumerWidget {
 
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
-    final message = scanOutcomeMessage(context, outcome);
+    final message = switch (outcome) {
+      ScanOutcome.warning when scan.unclassified > 0 =>
+        context.l10n.libraryUnclassified(scan.unclassified),
+      ScanOutcome.warning when scan.metadataIssues.length == 1 =>
+        context.l10n.metadataMessage(scan.metadataIssues.keys.single),
+      _ => scanOutcomeMessage(context, outcome),
+    };
     final (Color accent, Widget leading) = switch (outcome) {
       ScanOutcome.running || ScanOutcome.stopping => (
         scheme.primary,
@@ -157,10 +164,8 @@ class ScanStatusBanner extends ConsumerWidget {
                         message,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.textPrimary,
-                          height: 1.3,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: tokens.textPrimary, height: 1.3),
                       ),
                     ),
                     ?action,

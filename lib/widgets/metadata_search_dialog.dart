@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/l10n.dart';
+import '../core/localization/metadata_messages.dart';
+import '../data/services/metadata_request.dart';
 import '../data/services/metadata_source.dart';
 import '../theme/app_theme_extension.dart';
 import 'dialog_cancel_button.dart';
@@ -15,7 +17,7 @@ class MetadataSearchDialog extends StatefulWidget {
     required this.searchHint,
     required this.sources,
     required this.defaultSourceId,
-    required this.onSearch,
+    required this.kind,
     this.initialCandidates,
   });
 
@@ -24,8 +26,7 @@ class MetadataSearchDialog extends StatefulWidget {
   final String searchHint;
   final List<MetadataSource> sources;
   final String defaultSourceId;
-  final Future<List<MetadataCandidate>> Function(String sourceId, String query)
-  onSearch;
+  final MetadataKind kind;
   final List<MetadataCandidate>? initialCandidates;
 
   @override
@@ -38,6 +39,8 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   List<MetadataCandidate> _results = const [];
   bool _searching = false;
   bool _searched = false;
+  MetadataRequest? _request;
+  MetadataFailure? _failure;
 
   @override
   void initState() {
@@ -55,13 +58,14 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
         : widget.sources.first.id;
     final initial = widget.initialCandidates;
     if (initial != null) {
-      _results = initial;
+      _results = initial.where((item) => item.source == _sourceId).toList();
       _searched = true;
     }
   }
 
   @override
   void dispose() {
+    _request?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -69,27 +73,48 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
   Future<void> _search() async {
     final query = _controller.text.trim();
     if (query.isEmpty || _searching) return;
-    setState(() => _searching = true);
-    List<MetadataCandidate> results;
-    try {
-      results = await widget.onSearch(_sourceId, query);
-    } catch (_) {
-      results = const [];
-    }
-    if (!mounted) return;
+    final source = widget.sources.firstWhere((site) => site.id == _sourceId);
+    final request = MetadataRequest();
     setState(() {
+      _invalidate();
+      _request = request;
+      _searching = true;
+    });
+    List<MetadataCandidate> results = const [];
+    MetadataFailure? failure;
+    try {
+      results = await request.search(source, widget.kind, query);
+    } catch (error) {
+      failure = metadataFailure(error);
+    }
+    if (!mounted ||
+        _request != request ||
+        _sourceId != source.id ||
+        _controller.text.trim() != query) {
+      return;
+    }
+    setState(() {
+      _request = null;
+      _failure = failure;
       _results = results;
       _searching = false;
       _searched = true;
     });
   }
 
+  void _invalidate() {
+    _request?.cancel();
+    _request = null;
+    _failure = null;
+    _searching = _searched = false;
+    _results = const [];
+  }
+
   void _selectSource(String? sourceId) {
     if (sourceId == null || sourceId == _sourceId) return;
     setState(() {
       _sourceId = sourceId;
-      _results = const [];
-      _searched = false;
+      _invalidate();
     });
   }
 
@@ -103,6 +128,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
     );
     final showOverrideHint = _sourceId != widget.defaultSourceId;
     return AlertDialog(
+      scrollable: true,
       key: ValueKey('${widget.idPrefix}-search-dialog'),
       title: Text(l10n.metadataSearchTitle(source.displayName)),
       content: SizedBox(
@@ -153,6 +179,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(hintText: widget.searchHint),
                     onSubmitted: (_) => _search(),
+                    onChanged: (_) => setState(_invalidate),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
@@ -172,43 +199,42 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                 padding: EdgeInsets.all(AppSpacing.md),
                 child: Center(child: CircularProgressIndicator()),
               )
+            else if (_failure case final failure?)
+              Text(
+                l10n.metadataMessage(
+                  failure.reason,
+                  retryAfter: failure.retryAfter,
+                ),
+                style: TextStyle(color: tokens.warning),
+              )
             else if (_searched && _results.isEmpty)
               Text(
                 l10n.metadataNoResults(source.displayName),
                 style: TextStyle(color: tokens.textMuted),
               )
-            else if (_results.isNotEmpty)
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _results.length,
-                  itemBuilder: (context, index) {
-                    final candidate = _results[index];
-                    return ListTile(
-                      key: ValueKey(
-                        '${widget.idPrefix}-candidate-${candidate.externalId}',
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        candidate.displayTitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          if (candidate.kind?.isNotEmpty ?? false)
-                            candidate.kind!,
-                          if (candidate.year != null) '${candidate.year}',
-                          if (candidate.status?.isNotEmpty ?? false)
-                            candidate.status!,
-                        ].join(' · '),
-                        style: TextStyle(color: tokens.textMuted),
-                      ),
-                      onTap: () => Navigator.of(context).pop(candidate),
-                    );
-                  },
+            else
+              for (final candidate in _results)
+                ListTile(
+                  key: ValueKey(
+                    '${widget.idPrefix}-candidate-${candidate.externalId}',
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    candidate.displayTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    [
+                      if (candidate.kind?.isNotEmpty ?? false) candidate.kind!,
+                      if (candidate.year != null) '${candidate.year}',
+                      if (candidate.status?.isNotEmpty ?? false)
+                        candidate.status!,
+                    ].join(' · '),
+                    style: TextStyle(color: tokens.textMuted),
+                  ),
+                  onTap: () => Navigator.of(context).pop(candidate),
                 ),
-              ),
           ],
         ),
       ),

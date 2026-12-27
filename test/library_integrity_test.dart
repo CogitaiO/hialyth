@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -7,6 +8,7 @@ import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/data/services/metadata_source.dart';
+import 'package:nekaido_pre/data/services/metadata_request.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 
 void main() {
@@ -22,6 +24,62 @@ void main() {
   tearDown(() async {
     await db.close(deleteFromDisk: true);
     await dir.delete(recursive: true);
+  });
+
+  test(
+    'unclassified files are counted and numeric titles stay local',
+    () async {
+      final root = await Directory('${dir.path}/ambiguous').create();
+      final local = await File('${root.path}/86 - 01.mkv').create();
+      final unknown = await File('${root.path}/[Group] (1080p).mkv').create();
+      await repo.reconcileScan(root.path, {
+        'Saved': [unknown.path],
+      });
+      var requests = 0;
+      final scan = await FileDiscoveryService(
+        repo,
+        metadataLookup: (title, request) async {
+          requests++;
+          return null;
+        },
+      ).scanAndGroupFiles(root.path);
+      expect(scan.unclassified, 1);
+      expect(scan.files, 1);
+      expect(scan.metadataIssues, {MetadataReason.ambiguous: 1});
+      expect(requests, 0);
+      expect((await repo.getAnimeByTitle('86'))?.episodePaths, [local.path]);
+      expect((await repo.getAnimeByTitle('Saved'))?.episodePaths, [
+        unknown.path,
+      ]);
+    },
+  );
+
+  test('late scanner details cannot replace a manual match or report a successful write', () async {
+    final root = await Directory('${dir.path}/late').create();
+    await File('${root.path}/Show - 01.mkv').create();
+    final started = Completer<void>();
+    final reply = Completer<MetadataDetails?>();
+    final scan = FileDiscoveryService(
+      repo,
+      metadataLookup: (title, request) {
+        started.complete();
+        return reply.future;
+      },
+    ).scanAndGroupFiles(root.path);
+    await started.future;
+    final local = (await repo.getAnimeByTitle('Show'))!;
+    expect(
+      await repo.applyMetadata(
+        local.id,
+        const MetadataDetails(source: 'jikan', externalId: '1', title: 'Show'),
+      ),
+      isTrue,
+    );
+    reply.complete(
+      const MetadataDetails(source: 'anilist', externalId: '2', title: 'Show'),
+    );
+    expect((await scan).metadataIssues, {MetadataReason.writeRejected: 1});
+    expect((await repo.getAnimeById(local.id))!.boundSource, 'jikan');
   });
 
   test('duplicate rename preserves both records and their notes', () async {
@@ -57,7 +115,7 @@ void main() {
     final second = await File('${two.path}/Example - 02.mkv').create();
     final scanner = FileDiscoveryService(
       repo,
-      metadataLookup: (title) async => MetadataDetails(
+      metadataLookup: (title, request) async => MetadataDetails(
         title: title,
         source: 'shikimori',
         externalId: '42',
@@ -88,7 +146,7 @@ void main() {
       var requests = 0;
       final scanner = FileDiscoveryService(
         repo,
-        metadataLookup: (title) async {
+        metadataLookup: (title, request) async {
           requests++;
           return MetadataDetails(
             title: title,

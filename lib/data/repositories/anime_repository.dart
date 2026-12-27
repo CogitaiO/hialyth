@@ -232,12 +232,17 @@ class AnimeRepository implements PlaybackProgressStore {
   Future<bool> applyMetadata(
     Id id,
     MetadataDetails details, {
+    Anime? expected,
     bool onlyIfMissing = false,
     bool replaceCover = false,
   }) => db.writeTxn(() async {
     final anime = await db.animes.get(id);
     if (anime == null ||
         anime.isHidden ||
+        (expected != null &&
+            (anime.boundSource != expected.boundSource ||
+                anime.boundExternalId != expected.boundExternalId ||
+                anime.title != expected.title)) ||
         (onlyIfMissing && anime.hasMetadata)) {
       return false;
     }
@@ -258,6 +263,7 @@ class AnimeRepository implements PlaybackProgressStore {
     if (cover != null &&
         cover.isNotEmpty &&
         cover != anime.coverUrl &&
+        (expected == null || anime.coverUrl == expected.coverUrl) &&
         (replaceCover || (anime.coverUrl?.isEmpty ?? true))) {
       anime.coverUrl = cover;
       anime.ambientColorValue = null;
@@ -286,9 +292,19 @@ class AnimeRepository implements PlaybackProgressStore {
     Id id,
     EpisodeSkipData data, {
     required int expectedMalId,
+    bool Function()? isCurrent,
   }) => db.writeTxn(() async {
     final anime = await db.animes.get(id);
-    if (anime == null || anime.shikimoriId != expectedMalId) return false;
+    if (anime == null ||
+        anime.shikimoriId != expectedMalId ||
+        isCurrent?.call() == false ||
+        anime.skipData.any(
+          (entry) =>
+              entry.episodePath == data.episodePath &&
+              entry.intervals.isNotEmpty,
+        )) {
+      return false;
+    }
     anime.skipData = [
       ...anime.skipData.where((entry) => entry.episodePath != data.episodePath),
       data,
@@ -396,8 +412,9 @@ class AnimeRepository implements PlaybackProgressStore {
   /// and all user-owned data. Also reconciles titles removed from this root.
   Future<List<Anime>> reconcileScan(
     String folder,
-    Map<String, List<String>> grouped,
-  ) => db.writeTxn(() async {
+    Map<String, List<String>> grouped, {
+    Set<String> unclassified = const {},
+  }) => db.writeTxn(() async {
     final root = normalizeRoot(folder);
     final records = await db.animes.where().findAll();
     final remaining = Map<String, List<String>>.from(grouped);
@@ -420,7 +437,9 @@ class AnimeRepository implements PlaybackProgressStore {
       }.toList();
       final folderPath = anime.folderPath ?? root;
       final episodePaths = {
-        ...anime.episodePaths.where((path) => !_under(path, root)),
+        ...anime.episodePaths.where(
+          (path) => unclassified.contains(path) || !_under(path, root),
+        ),
         ...?found,
       }.toList();
       const listEquality = ListEquality<String>();

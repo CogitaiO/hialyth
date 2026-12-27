@@ -3,10 +3,13 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'metadata_source.dart';
+import 'metadata_request.dart';
+import '../../domain/manga.dart';
 import 'shikimori_service.dart';
 
 typedef MangaMetadataCandidate = MetadataCandidate;
 typedef MangaMetadata = MetadataDetails;
+typedef MangaMetadataWrite = ({Manga manga, bool coverFailed});
 
 /// Cleans a local folder-derived title for metadata search and exact matching:
 /// drops bracketed release/noise tags, normalizes separators, and collapses
@@ -51,39 +54,33 @@ class MangaMetadataService {
   }
 
   List<MetadataSource> get sources => _registry.sources.toList(growable: false);
+  String preferredSource(String id) => _registry.resolve(id).id;
+  MetadataSource _source(String? id) =>
+      id == null ? _registry.fallback : _registry.require(id);
 
   Future<List<MangaMetadataCandidate>> search(
     String query, {
     int limit = 10,
     String? sourceId,
-  }) async =>
-      (await _registry.resolve(sourceId).search(MetadataKind.manga, query))
-          .take(limit)
-          .toList();
+    MetadataRequest? request,
+  }) async => (await (request ?? MetadataRequest()).search(
+    _source(sourceId),
+    MetadataKind.manga,
+    query,
+  )).take(limit).toList();
 
-  Future<MangaMetadata?> fetchDetails(String externalId, {String? sourceId}) =>
-      _registry.resolve(sourceId).fetchDetails(MetadataKind.manga, externalId);
-
-  Future<MangaMetadata?> fetchBestMatch(
-    String title, {
+  Future<MangaMetadata> fetchDetails(
+    String externalId, {
     String? sourceId,
-  }) async {
-    try {
-      final candidates = await search(title, limit: 5, sourceId: sourceId);
-      if (candidates.isEmpty) return null;
-      final normalized = normalizeMetadataTitle(title);
-      final best = candidates.firstWhere(
-        (item) => [
-          item.title,
-          ...item.alternativeTitles,
-        ].any((name) => normalizeMetadataTitle(name) == normalized),
-        orElse: () => candidates.first,
-      );
-      return await fetchDetails(best.externalId, sourceId: sourceId);
-    } catch (_) {
-      return null;
-    }
-  }
+    MetadataRequest? request,
+  }) => (request ?? MetadataRequest()).details(
+    _source(sourceId),
+    MetadataKind.manga,
+    externalId,
+  );
+
+  Future<MangaMetadata?> fetchBestMatch(String title, {String? sourceId}) =>
+      MetadataRequest().match(_source(sourceId), MetadataKind.manga, title);
 
   Future<Uint8List?> downloadCover(String? url) async {
     if (url == null || url.trim().isEmpty) return null;

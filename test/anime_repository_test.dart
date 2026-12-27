@@ -100,6 +100,10 @@ void main() {
       );
       expect(await repository.applyMetadata(anime.id, other), isTrue);
       expect(
+        await repository.applyMetadata(anime.id, same, expected: anime),
+        isFalse,
+      );
+      expect(
         await repository.cacheSkipData(anime.id, data, expectedMalId: 42),
         isFalse,
       );
@@ -489,6 +493,14 @@ void main() {
               ..startTime = 10.0
               ..endTime = 100.0,
           ],
+      );
+      expect(
+        await repository.cacheSkipData(
+          seeded.id,
+          EpisodeSkipData()..episodePath = ep1,
+          expectedMalId: 42,
+        ),
+        isFalse,
       );
 
       // Close without deleting files and reopen from the same directory.

@@ -6,6 +6,7 @@ import 'library_provider.dart';
 import '../core/logger.dart';
 import '../core/operation.dart';
 import '../data/services/file_discovery_service.dart';
+import '../data/services/metadata_request.dart';
 import 'maintenance_gate.dart';
 import 'standalone_notifier.dart';
 
@@ -28,6 +29,8 @@ class ScanState {
     this.total = 0,
     this.errors = const [],
     this.warnings = 0,
+    this.unclassified = 0,
+    this.metadataIssues = const {},
     this.cancelled = false,
     this.blockedByMaintenance = false,
   });
@@ -41,6 +44,8 @@ class ScanState {
   final int total;
   final List<String> errors;
   final int warnings;
+  final int unclassified;
+  final Map<MetadataReason, int> metadataIssues;
   final bool cancelled;
   final bool blockedByMaintenance;
 
@@ -51,7 +56,7 @@ class ScanState {
     if (blockedByMaintenance) return ScanOutcome.failed;
     if (errors.isNotEmpty) return ScanOutcome.failed;
     if (cancelled) return ScanOutcome.cancelled;
-    if (warnings > 0) return ScanOutcome.warning;
+    if (warnings > 0 || unclassified > 0) return ScanOutcome.warning;
     if (total > 0) return ScanOutcome.completed;
     return ScanOutcome.idle;
   }
@@ -73,6 +78,8 @@ class ScanState {
       total: total ?? this.total,
       errors: errors ?? this.errors,
       warnings: warnings ?? this.warnings,
+      unclassified: unclassified,
+      metadataIssues: metadataIssues,
       cancelled: cancelled ?? this.cancelled,
       blockedByMaintenance: blockedByMaintenance ?? this.blockedByMaintenance,
     );
@@ -137,6 +144,8 @@ class ScanController extends StandaloneNotifier<ScanState> {
     _cancellation = cancellation;
     var completed = 0;
     var warnings = 0;
+    var unclassified = 0;
+    final issues = <MetadataReason, int>{};
     var cancelled = false;
     final errors = <String>[];
     final roots = folders.toSet().toList();
@@ -158,6 +167,10 @@ class ScanController extends StandaloneNotifier<ScanState> {
           cancellation: cancellation.future,
         );
         warnings += result.warnings.length;
+        unclassified += result.unclassified;
+        result.metadataIssues.forEach((reason, count) {
+          issues[reason] = (issues[reason] ?? 0) + count;
+        });
         if (result.cancelled) cancelled = true;
       } catch (error, stack) {
         // A cancelled folder may surface an interrupted read; that is not a
@@ -190,6 +203,8 @@ class ScanController extends StandaloneNotifier<ScanState> {
         total: roots.length,
         errors: List.unmodifiable(errors),
         warnings: warnings,
+        unclassified: unclassified,
+        metadataIssues: Map.unmodifiable(issues),
         cancelled: cancelled,
       );
       if (!running) break;
@@ -202,6 +217,8 @@ class ScanController extends StandaloneNotifier<ScanState> {
       total: roots.length,
       errors: List.unmodifiable(errors),
       warnings: warnings,
+      unclassified: unclassified,
+      metadataIssues: Map.unmodifiable(issues),
       cancelled: cancelled,
     );
     return state;

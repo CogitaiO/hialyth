@@ -8,6 +8,8 @@ import '../../providers/repositories_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../data/services/metadata_source.dart';
 import '../core/localization/l10n.dart';
+import '../core/localization/metadata_messages.dart';
+import '../data/services/metadata_request.dart';
 import '../domain/anime.dart';
 import '../presentation/anime_details/anime_details_screen.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
@@ -183,20 +185,35 @@ Future<void> _searchAnimeMetadata(
         searchHint: context.l10n.metadataAnimeSearchHint,
         sources: controller.sources,
         defaultSourceId: defaultSourceId,
-        onSearch: (sourceId, query) =>
-            controller.search(query, sourceId: sourceId),
+        kind: MetadataKind.anime,
       ),
     ),
   );
   if (candidate == null || !context.mounted) return;
-  final updated = await controller.selectCandidate(anime, candidate);
+  try {
+    await controller.selectCandidate(
+      anime,
+      candidate,
+      MetadataRequest(isCancelled: () => !context.mounted),
+    );
+  } catch (error) {
+    if (context.mounted) _showMetadataFailure(context, metadataFailure(error));
+    return;
+  }
   if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(context.l10n.metadataUpdated)));
+}
+
+void _showMetadataFailure(BuildContext context, MetadataFailure failure) {
+  if (failure.reason == MetadataReason.cancelled) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        updated == null
-            ? context.l10n.metadataFailed
-            : context.l10n.metadataUpdated,
+        context.l10n.metadataMessage(
+          failure.reason,
+          retryAfter: failure.retryAfter,
+        ),
       ),
     ),
   );
@@ -212,14 +229,30 @@ Future<void> _syncAnimeWithApi(
   );
   final fetchMetadata = ref.read(animeMetadataFetcherProvider);
   final repository = ref.read(animeRepoProvider);
-  final sourceName = ref
-      .read(metadataRegistryProvider)
-      .resolve(ref.read(settingsProvider).animeMetadataSource)
-      .displayName;
-  final meta = await fetchMetadata(anime.title);
-
-  if (meta != null &&
-      await repository.applyMetadata(anime.id, meta, replaceCover: true)) {
+  final sourceId = ref.read(settingsProvider).animeMetadataSource;
+  final request = MetadataRequest(
+    isCancelled: () =>
+        !context.mounted ||
+        ref.read(settingsProvider).animeMetadataSource != sourceId,
+  );
+  try {
+    final meta = await fetchMetadata(anime.title, request);
+    request.check();
+    if (meta == null) throw const MetadataFailure(MetadataReason.empty);
+    if (anime.hasMetadata &&
+        (anime.boundSource != meta.source ||
+            anime.boundExternalId != meta.externalId)) {
+      throw const MetadataFailure(MetadataReason.ambiguous);
+    }
+    await saveMetadata(
+      meta.source,
+      () => repository.applyMetadata(
+        anime.id,
+        meta,
+        expected: anime,
+        replaceCover: true,
+      ),
+    );
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -228,15 +261,8 @@ Future<void> _syncAnimeWithApi(
         ),
       );
     }
-  } else {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.detailsMetadataNoData(sourceName)),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
+  } catch (error) {
+    if (context.mounted) _showMetadataFailure(context, metadataFailure(error));
   }
 }
 

@@ -21,7 +21,9 @@ void main() {
 
     test('preserves title when there is no episode suffix', () {
       expect(
-          AnimeFilenameParser.parseTitle('Cowboy Bebop.avi'), 'Cowboy Bebop');
+        AnimeFilenameParser.parseTitle('Cowboy Bebop.avi'),
+        'Cowboy Bebop',
+      );
     });
   });
 
@@ -29,7 +31,8 @@ void main() {
     test('parses a number after a release-group dash', () {
       expect(
         AnimeFilenameParser.parseEpisodeNumber(
-            '[SubsPlease] Anime - 01 [1080p].mkv'),
+          '[SubsPlease] Anime - 01 [1080p].mkv',
+        ),
         1,
       );
     });
@@ -44,6 +47,15 @@ void main() {
     });
 
     test('rejects resolution tags and likely release years', () {
+      expect(AnimeFilenameParser.parseEpisodeNumber('Movie.1999.mkv'), isNull);
+      expect(AnimeFilenameParser.parseEpisodeNumber('Movie 1984.mkv'), isNull);
+      expect(AnimeFilenameParser.parseEpisodeNumber('Show Ep 1999.mkv'), 1999);
+      expect(
+        AnimeFilenameParser.parseEpisodeNumber('Show Episode 2001.mkv'),
+        2001,
+      );
+      expect(AnimeFilenameParser.parseEpisodeNumber('Show - 1150.mkv'), 1150);
+      expect(AnimeFilenameParser.parseTitle('86 - 01.mkv'), '86');
       expect(AnimeFilenameParser.parseEpisodeNumber('Anime 1080p.mkv'), isNull);
       expect(AnimeFilenameParser.parseEpisodeNumber('Anime 2023.mkv'), isNull);
     });

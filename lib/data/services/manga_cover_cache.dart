@@ -130,10 +130,16 @@ class MangaCoverCache {
     try {
       await directory.create(recursive: true);
       final target = File(pathFor(key));
-      final temp = File('${target.path}.tmp');
-      await temp.writeAsBytes(bytes, flush: true);
-      if (await target.exists()) await target.delete();
-      await temp.rename(target.path);
+      final temp = File(
+        '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      try {
+        await temp.writeAsBytes(bytes, flush: true);
+        await temp.rename(target.path);
+      } catch (_) {
+        if (await temp.exists()) await temp.delete();
+        return null;
+      }
       return target.path;
     } catch (_) {
       return null;

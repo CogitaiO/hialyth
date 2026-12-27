@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
@@ -22,6 +23,7 @@ import 'package:nekaido_pre/providers/metadata_provider.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/widgets/media_card.dart';
+import 'package:nekaido_pre/widgets/metadata_search_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
@@ -43,6 +45,7 @@ class _AnimeRepo extends Fake implements AnimeRepository {
   Future<bool> applyMetadata(
     int id,
     MetadataDetails details, {
+    Anime? expected,
     bool onlyIfMissing = false,
     bool replaceCover = false,
   }) async {
@@ -55,9 +58,12 @@ class _MangaRepo extends Fake implements MangaRepository {
   _MangaRepo(this.items);
 
   final List<Manga> items;
+  bool unavailable = false;
 
   @override
-  Stream<List<Manga>> watchLibrary() => Stream.value(items);
+  Stream<List<Manga>> watchLibrary() => unavailable
+      ? Stream.error(StateError('private database details'))
+      : Stream.value(items);
 }
 
 class _FakeMetadataSource implements MetadataSource {
@@ -77,6 +83,8 @@ class _FakeMetadataSource implements MetadataSource {
   int searchCalls = 0;
   int fetchCalls = 0;
   final queries = <String>[];
+  Completer<void>? gate;
+  Object? failure;
 
   @override
   Future<List<MetadataCandidate>> search(
@@ -85,6 +93,8 @@ class _FakeMetadataSource implements MetadataSource {
   ) async {
     searchCalls++;
     queries.add(query);
+    if (gate != null) await gate!.future;
+    if (failure case final error?) throw error;
     return candidates;
   }
 
@@ -119,6 +129,79 @@ Widget _app(Widget home) => MaterialApp(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'source and query changes discard late replies and failures can retry',
+    (tester) async {
+      await _setDesktopSize(tester, const Size(320, 640));
+      final first = _FakeMetadataSource(
+        'a',
+        'First',
+        candidates: const [
+          MetadataCandidate(source: 'a', externalId: '1', title: 'Old result'),
+        ],
+      )..gate = Completer<void>();
+      final second = _FakeMetadataSource(
+        'b',
+        'Second',
+        candidates: const [
+          MetadataCandidate(
+            source: 'b',
+            externalId: '2',
+            title: 'Current result',
+          ),
+        ],
+      )..gate = Completer<void>();
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(1.3),
+              ),
+              child: MetadataSearchDialog(
+                idPrefix: 'test',
+                initialQuery: 'Test',
+                searchHint: 'Title',
+                sources: [first, second],
+                defaultSourceId: 'a',
+                kind: MetadataKind.anime,
+              ),
+            ),
+          ),
+        ),
+      );
+      final submit = find.byKey(const ValueKey('test-search-submit'));
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('test-source')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Second').last);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pump();
+      first.gate!.complete();
+      await tester.pump();
+      expect(find.text('Old result'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'New');
+      second.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Current result'), findsNothing);
+      second.failure = const SocketException('private');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check your connection'), findsOneWidget);
+      expect(find.textContaining('Nothing found'), findsNothing);
+      second.failure = null;
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Current result'), findsOneWidget);
+      expect(second.queries, ['Test', 'New', 'New']);
+    },
+  );
 
   test(
     'metadata source defaults preserve legacy installs and reset lineage',
@@ -216,6 +299,7 @@ void main() {
       final mangaRepo = _MangaRepo([]);
       await tester.pumpWidget(
         ProviderScope(
+          retry: (_, _) => null,
           overrides: [
             sharedPrefsProvider.overrideWithValue(prefs),
             animeRepoProvider.overrideWithValue(animeRepo),
@@ -292,6 +376,21 @@ void main() {
         find.byKey(const ValueKey('metadata-source-switch-dialog')),
         findsNothing,
       );
+      expect(prefs.getString(PreferencesStore.metadataMangaSourceKey), 'jikan');
+      mangaRepo.unavailable = true;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SettingsScreen)),
+        listen: false,
+      );
+      container.invalidate(mangaLibraryProvider);
+      await pickSource('metadata-source-manga', 'AniList');
+      expect(
+        find.textContaining('Could not check the library'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private database details'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
       expect(prefs.getString(PreferencesStore.metadataMangaSourceKey), 'jikan');
     },
   );
@@ -475,7 +574,10 @@ void main() {
       sourceId: 'shikimori',
     );
     final candidates = await controller.search('Picked', sourceId: 'anilist');
-    final updated = await controller.selectCandidate(saved, candidates.single);
+    final updated = (await controller.selectCandidate(
+      saved,
+      candidates.single,
+    )).manga;
     expect(anilist.fetchCalls, 1);
     expect(shikimori.fetchCalls, 0);
     expect(updated!.metadataSource, 'anilist');

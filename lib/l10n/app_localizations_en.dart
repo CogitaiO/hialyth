@@ -1554,6 +1554,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataFailed => 'Unable to fetch metadata';
 
   @override
+  String get metadataEmpty => 'No matches found.';
+
+  @override
+  String get metadataAmbiguous =>
+      'No unique match. Use manual search to choose a title.';
+
+  @override
+  String get metadataOffline =>
+      'Cannot reach the source. Check your connection and try again.';
+
+  @override
+  String get metadataTimeout => 'The lookup timed out. Try again later.';
+
+  @override
+  String get metadataRateLimited =>
+      'The source limits requests. Try again later.';
+
+  @override
+  String metadataRetryAfter(int seconds) {
+    return 'Request limit reached. Try again in $seconds s.';
+  }
+
+  @override
+  String get metadataRemoteFailure =>
+      'The source could not complete the request. Try again later.';
+
+  @override
+  String get metadataInvalidResponse => 'The source returned invalid data.';
+
+  @override
+  String get metadataWriteRejected =>
+      'Could not save metadata. Check the title and retry.';
+
+  @override
+  String get metadataCoverUnavailable =>
+      'Metadata saved. The cover could not be updated.';
+
+  @override
+  String get metadataConflictsUnknown =>
+      'Could not check the library. Existing titles may use other sources. Keep their saved metadata and switch the default for new lookups?';
+
+  @override
+  String libraryUnclassified(int count) {
+    return 'Files with no usable title: $count.';
+  }
+
+  @override
   String metadataSearchOptionHint(String source) {
     return 'Pick a match from $source results';
   }

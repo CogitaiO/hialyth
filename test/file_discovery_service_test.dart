@@ -17,8 +17,9 @@ class ScanRepository extends Fake implements AnimeRepository {
   @override
   Future<List<Anime>> reconcileScan(
     String folder,
-    Map<String, List<String>> grouped,
-  ) async {
+    Map<String, List<String>> grouped, {
+    Set<String> unclassified = const {},
+  }) async {
     reconciliations++;
     this.grouped = grouped;
     return [];
@@ -55,9 +56,8 @@ void main() {
           .setMockMethodCallHandler(channel, null),
     );
     final repo = ScanRepository();
-    final result = await FileDiscoveryService(
-      repo,
-    ).scanAndGroupFiles('content://provider/tree/a');
+    final result = await FileDiscoveryService(repo)
+        .scanAndGroupFiles('content://provider/tree/a');
     expect(result.files, 2);
     expect(repo.grouped!['Example'], hasLength(2));
   });
@@ -114,7 +114,9 @@ void main() {
   test('ScanController surfaces unavailable folder error while still scanning valid roots', () async {
     final repo = ScanRepository();
     final scanner = FileDiscoveryService(repo);
-    final directory = await Directory.systemTemp.createTemp('hialyth-scan-ctrl-');
+    final directory = await Directory.systemTemp.createTemp(
+      'hialyth-scan-ctrl-',
+    );
     addTearDown(() => directory.delete(recursive: true));
     final missing = '${directory.path}/unavailable';
     final valid = '${directory.path}/available';

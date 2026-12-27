@@ -21,6 +21,7 @@ class _ActionRepository extends Fake implements AnimeRepository {
   Future<bool> applyMetadata(
     int id,
     MetadataDetails details, {
+    Anime? expected,
     bool onlyIfMissing = false,
     bool replaceCover = false,
   }) async {
@@ -67,7 +68,10 @@ void main() {
           overrides: [
             sharedPrefsProvider.overrideWithValue(prefs),
             animeRepoProvider.overrideWithValue(repository),
-            animeMetadataFetcherProvider.overrideWithValue((title) async {
+            animeMetadataFetcherProvider.overrideWithValue((
+              title,
+              request,
+            ) async {
               requestedTitles.add(title);
               return MetadataDetails(
                 title: title,

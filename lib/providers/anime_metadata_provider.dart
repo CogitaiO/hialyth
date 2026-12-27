@@ -1,37 +1,40 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/anime_repository.dart';
+import '../data/services/metadata_request.dart';
 import '../data/services/metadata_source.dart';
 import '../domain/anime.dart';
 import 'metadata_provider.dart';
 import 'repositories_provider.dart';
 import 'settings_provider.dart';
 
-typedef AnimeMetadataFetcher = Future<MetadataDetails?> Function(String title);
+typedef AnimeMetadataFetcher = Future<MetadataDetails?> Function(
+  String title,
+  MetadataRequest request,
+);
 
-/// Auto-match a title using the active Anime source. Failures return null so
-/// callers keep already saved metadata.
+/// A null match means the site returned no results.
 final animeMetadataFetcherProvider = Provider<AnimeMetadataFetcher>((ref) {
   final registry = ref.watch(metadataRegistryProvider);
   final sourceId = ref.watch(
     settingsProvider.select((settings) => settings.animeMetadataSource),
   );
-  return (title) async {
+  final active = <MetadataRequest>{};
+  ref.onDispose(() {
+    for (final request in active) {
+      request.cancel();
+    }
+  });
+  return (title, request) async {
+    active.add(request);
     try {
-      final source = registry.resolve(sourceId);
-      final candidates = await source.search(MetadataKind.anime, title);
-      if (candidates.isEmpty) return null;
-      final normalized = normalizeMetadataTitle(title);
-      final best = candidates.firstWhere(
-        (candidate) => [
-          candidate.title,
-          ...candidate.alternativeTitles,
-        ].any((name) => normalizeMetadataTitle(name) == normalized),
-        orElse: () => candidates.first,
+      return await request.match(
+        registry.resolve(sourceId),
+        MetadataKind.anime,
+        title,
       );
-      return await source.fetchDetails(MetadataKind.anime, best.externalId);
-    } catch (_) {
-      return null;
+    } finally {
+      active.remove(request);
     }
   };
 });
@@ -47,35 +50,32 @@ class AnimeMetadataController {
   Future<List<MetadataCandidate>> search(
     String query, {
     required String sourceId,
-  }) async {
-    try {
-      return await _registry
-          .resolve(sourceId)
-          .search(MetadataKind.anime, query);
-    } catch (_) {
-      return const [];
-    }
-  }
+  }) => MetadataRequest().search(
+    _registry.require(sourceId),
+    MetadataKind.anime,
+    query,
+  );
 
-  Future<Anime?> selectCandidate(
+  Future<void> selectCandidate(
     Anime anime,
     MetadataCandidate candidate,
+    MetadataRequest request,
   ) async {
-    try {
-      final details = await _registry
-          .resolve(candidate.source)
-          .fetchDetails(MetadataKind.anime, candidate.externalId);
-      if (details == null) return null;
-      final applied = await _repository.applyMetadata(
+    final details = await request.details(
+      _registry.require(candidate.source),
+      MetadataKind.anime,
+      candidate.externalId,
+    );
+    request.check();
+    await saveMetadata(
+      details.source,
+      () => _repository.applyMetadata(
         anime.id,
         details,
+        expected: anime,
         replaceCover: true,
-      );
-      if (!applied) return null;
-      return await _repository.getAnimeById(anime.id);
-    } catch (_) {
-      return null;
-    }
+      ),
+    );
   }
 }
 
