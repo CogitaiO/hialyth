@@ -26,8 +26,14 @@ class CurrentRowHighlight extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!selected) return child;
     final tokens = context.appTheme;
-    final accent = accentColor ?? tokens.accent;
+    final accent = accentColor ?? Theme.of(context).colorScheme.primary;
     final surface = tokens.controlSurfaceOn(tokens.container, color: accent);
+    final barColor =
+        accentColor != null &&
+            (tokens.preset.flatSurfaces ||
+                tokens.preset.brightness == Brightness.light)
+        ? tokens.accentInkFor(accent)
+        : accent;
     return Semantics(
       selected: true,
       child: ClipRRect(
@@ -42,7 +48,7 @@ class CurrentRowHighlight extends StatelessWidget {
               width: sideBarWidth,
               child: ColoredBox(
                 key: const ValueKey('current-row-bar'),
-                color: accent,
+                color: barColor,
               ),
             ),
             child,

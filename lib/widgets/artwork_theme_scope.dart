@@ -48,3 +48,23 @@ Widget inheritAppTheme(BuildContext context, Widget child) {
     to: navigator.context,
   ).wrap(child);
 }
+
+/// Ensures video playback chrome stays dark and legible when a light visual
+/// preset is active.
+class DarkPlayerThemeScope extends StatelessWidget {
+  const DarkPlayerThemeScope({super.key, required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = AppTheme.forDarkPlayerContext(context);
+    if (identical(resolved, Theme.of(context))) {
+      return Builder(builder: builder);
+    }
+    return Theme(
+      data: resolved,
+      child: Builder(builder: builder),
+    );
+  }
+}

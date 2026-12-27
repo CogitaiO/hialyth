@@ -1021,6 +1021,36 @@ abstract class AppLocalizations {
   /// **'Theme & Colors'**
   String get settingsThemeColors;
 
+  /// No description provided for @settingsThemePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme preset'**
+  String get settingsThemePreset;
+
+  /// No description provided for @settingsThemePresetClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic dark'**
+  String get settingsThemePresetClassic;
+
+  /// No description provided for @settingsThemePresetNamidaDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Namida dark'**
+  String get settingsThemePresetNamidaDark;
+
+  /// No description provided for @settingsThemePresetLinenDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen dark'**
+  String get settingsThemePresetLinenDark;
+
+  /// No description provided for @settingsThemePresetLinenLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen light'**
+  String get settingsThemePresetLinenLight;
+
   /// No description provided for @settingsReduceTransparencyDescription.
   ///
   /// In en, this message translates to:
