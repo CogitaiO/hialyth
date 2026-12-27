@@ -22,7 +22,7 @@
   <b>English</b> · <a href="README.ru.md">Русский</a>
 </p>
 
-Hialyth is a Flutter app for organizing and enjoying a local anime and manga collection. Point it at your folders, and it builds libraries with poster art, episode and chapter progress, collections, search, a video player, and a manga reader. Your media stays on your device; Shikimori and AniSkip are optional online extras for metadata and opening/ending timestamps.
+Hialyth is a Flutter app for organizing and enjoying a local anime and manga collection. Point it at your folders, and it builds libraries with poster art, episode and chapter progress, collections, search, a video player, and a manga reader. Your media stays on your device; AniList, Shikimori, and Jikan are optional online metadata sources, and AniSkip supplies opening/ending timestamps.
 
 ## Highlights
 
@@ -32,14 +32,14 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 - **A player, not a launcher.** MediaKit / libmpv playback with audio and subtitle tracks, resumable progress, next-episode flow, picture-in-picture, and automatic OP/ED skipping through AniSkip.
 - **A poster you can pick up.** On mobile, drag a corner of the title poster to lift, rotate, and settle it back into place. The gesture is disabled on desktop and when Reduce motion is on.
 - **Anime and manga together.** Switch between the anime and manga libraries; read CBZ/CBR/RAR archives or image folders with saved chapter and page progress.
-- **Your library, your shape.** Search, status filters, collections, sorting, and a remembered grid/list preference.
+- **Your library, your shape.** Search, status and genre filters, collections, sorting, and a remembered grid/list preference.
 
 ## Features
 
 ### Anime library
 
 - Add folders with the system folder picker; scan `.mkv`, `.mp4`, and `.avi` files.
-- Match titles against Shikimori for descriptions and poster URLs when a connection is available.
+- Match titles against AniList, Shikimori, or Jikan for descriptions, genres, and poster URLs when a connection is available; manual search and explicit bulk refresh stay under your control.
 - Track watching, planned, completed, and dropped titles; create collections.
 - Continue watching with saved positions and per-episode progress.
 - Rescan saved folders on demand. Opening the app does not start a scan automatically.
@@ -58,13 +58,13 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 - Detect archive chapters such as `Chapter 22` or `Глава 22`, and volume-based series with natural numeric sorting.
 - Cached covers, saved chapter/page reading progress, and page prefetching.
 - Content-hash duplicate detection with merge, permanent ignore, and restore.
-- Optional Shikimori metadata with manual selection for ambiguous matches.
+- Optional AniList, Shikimori, or Jikan metadata with manual source selection for ambiguous matches.
 - Switch between Anime and Manga libraries while keeping each library's state.
 
 ### Interface
 
 - AMOLED-friendly black surfaces with artwork-derived accents.
-- Compact shared library toolbar with expandable search, fixed Anime/Manga switch, and scrollable quick filters.
+- Compact shared library toolbar with expandable search, genre filter, fixed Anime/Manga switch, and scrollable quick filters.
 - Readable file, folder, and episode labels with full paths available in tooltips.
 - Shared 48 dp back controls, book-style chapter icons, tonal current-row markers, and sanitized descriptions.
 - Manga covers with distinct loading/error/monogram states, 2:3 spread cropping with Left/Center/Right focus, and list actions inside the card surface.
@@ -144,7 +144,7 @@ dart run build_runner build --delete-conflicting-outputs
 - **MediaKit / libmpv** for playback; ZIP and libarchive readers for CBZ/CBR/RAR manga archives.
 - **Isar Community** for the local anime/manga libraries, playback progress, and reading positions.
 - **Riverpod** for state management.
-- **Shikimori** for optional anime/manga metadata and **AniSkip** for optional OP/ED timestamps.
+- **AniList, Shikimori, and Jikan** for optional anime/manga metadata and **AniSkip** for optional OP/ED timestamps.
 - **Iconsax** icon set and locally bundled Inter / JetBrains Mono fonts.
 
 ## Documentation
@@ -155,4 +155,4 @@ Some documents are maintained in Russian; the code, commit history, and this REA
 
 ## License
 
-Hialyth is released under the [GNU General Public License v3.0](LICENSE). Hialyth is not affiliated with Shikimori, AniSkip, or any streaming service.
+Hialyth is released under the [GNU General Public License v3.0](LICENSE). Hialyth is not affiliated with AniList, Shikimori, Jikan, MyAnimeList, AniSkip, or any streaming service.
