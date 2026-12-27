@@ -7,9 +7,12 @@ import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_monogram.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/current_row_highlight.dart';
 import '../../widgets/expandable_description.dart';
+import '../../widgets/library_card.dart';
+import '../../widgets/media_card.dart';
 
 class DesignSystemGallery extends StatelessWidget {
   const DesignSystemGallery({super.key});
@@ -269,6 +272,169 @@ class DesignSystemGallery extends StatelessWidget {
                     '${AppMotion.page.inMilliseconds} / '
                     '${AppMotion.slow.inMilliseconds} ms',
                     style: AppTypography.monoSmall,
+                  ),
+                ),
+                _GallerySection(
+                  title: 'Library cards',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          SizedBox(
+                            width: 170,
+                            height:
+                                170 * 1.5 + animeCardTextBlockHeight(context),
+                            child: LibraryGridCard(
+                              cardKey: const ValueKey(
+                                'gallery-library-grid-card',
+                              ),
+                              onTap: () {},
+                              cover: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const ArtworkMonogram(title: 'Frieren'),
+                                  Positioned(
+                                    top: AppSpacing.xs,
+                                    left: AppSpacing.xs,
+                                    child: LibraryCardBadge(
+                                      label: 'Watching',
+                                      textColor: tokens.statusWatching,
+                                      borderColor: tokens.borderFaint,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: LibraryCardProgress(
+                                      value: 0.45,
+                                      color: tokens.accentInk,
+                                      backgroundColor: tokens.surfaceOverlay,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              title: 'At the last stop · На платформе · 次の電車',
+                              subtitle: Row(
+                                children: [
+                                  Icon(
+                                    AppIcons.checkCircle,
+                                    size: 14,
+                                    color: tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xxs),
+                                  Text(
+                                    '12 / 28',
+                                    style: AppTypography.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 170,
+                            height:
+                                170 * 1.5 +
+                                animeCardTextBlockHeight(context) +
+                                56,
+                            child: LibraryGridCard(
+                              cardKey: const ValueKey(
+                                'gallery-library-manga-card',
+                              ),
+                              onTap: () {},
+                              borderColor: tokens.borderSubtle,
+                              cover: const ArtworkMonogram(
+                                title: 'Dungeon Meshi',
+                              ),
+                              title: 'Dungeon Meshi',
+                              titleStyle: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall,
+                              expandTitle: true,
+                              subtitle: Text(
+                                'Continue: Ch. 14 · p. 8',
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                              footer: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.sm,
+                                  AppSpacing.xxs,
+                                  AppSpacing.xs,
+                                  AppSpacing.xs,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: IconButton(
+                                    tooltip: 'Choose chapter',
+                                    icon: const Icon(AppIcons.chapters),
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 48,
+                                      height: 48,
+                                    ),
+                                    onPressed: () {},
+                                  ),
+                                ),
+                              ),
+                              overlays: [
+                                Positioned(
+                                  top: AppSpacing.xs,
+                                  left: AppSpacing.xs,
+                                  child: LibraryCardBadge(
+                                    label: 'Duplicate',
+                                    textColor: tokens.textPrimary,
+                                    backgroundColor: tokens.pageSurface
+                                        .withValues(alpha: .82),
+                                    borderColor: tokens.warning.withValues(
+                                      alpha: .7,
+                                    ),
+                                    borderRadius: AppRadii.sm,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(
+                        width: 420,
+                        child: LibraryListCard(
+                          cardKey: const ValueKey('gallery-library-list-card'),
+                          onTap: () {},
+                          borderColor: tokens.borderSubtle,
+                          cover: const ArtworkMonogram(title: 'Dungeon Meshi'),
+                          title: 'Dungeon Meshi',
+                          subtitle: Text(
+                            'Continue: Ch. 14 · p. 8',
+                            style: AppTypography.bodySmall.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          belowSubtitle: Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: LibraryCardProgress(
+                              value: 0.65,
+                              color: tokens.accentInk,
+                              borderRadius: AppRadii.pill,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'More options',
+                            icon: const Icon(AppIcons.more),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 48,
+                              height: 48,
+                            ),
+                            onPressed: () {},
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
