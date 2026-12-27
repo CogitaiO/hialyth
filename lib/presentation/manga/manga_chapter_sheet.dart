@@ -6,6 +6,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_sheet.dart';
 import '../../widgets/current_row_highlight.dart';
+import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/destructive_action.dart';
 
 typedef MangaChapterAction = Future<void> Function(
@@ -523,23 +524,13 @@ Future<bool> _confirmChapterAction(
               chapter.mergedSourceKeys.length,
             )
           : l10n.mangaRemoveChapterConfirmBody;
-      return AlertDialog(
+      return ConfirmationDialog(
         key: const ValueKey('manga-chapter-confirm-dialog'),
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.dialogCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('manga-chapter-confirm-action'),
-            style: destructiveConfirmButtonStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(hideDuplicate ? l10n.dialogHide : l10n.dialogRemove),
-          ),
-        ],
+        title: title,
+        body: body,
+        confirmKey: const ValueKey('manga-chapter-confirm-action'),
+        confirmLabel: hideDuplicate ? l10n.dialogHide : l10n.dialogRemove,
+        destructive: true,
       );
     },
   );

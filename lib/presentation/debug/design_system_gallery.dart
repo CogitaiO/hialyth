@@ -8,6 +8,7 @@ import '../../theme/app_theme_extension.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/artwork_monogram.dart';
+import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/current_row_highlight.dart';
 import '../../widgets/expandable_description.dart';
@@ -177,19 +178,13 @@ class DesignSystemGallery extends StatelessWidget {
                         child: Slider(value: 0.58, onChanged: (_) {}),
                       ),
                       ElevatedButton(
-                        onPressed: () => showDialog<void>(
+                        onPressed: () => showDialog<bool>(
                           context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Dialog title'),
-                            content: const Text(
-                              'This preview uses the shared dialog theme.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('Close'),
-                              ),
-                            ],
+                          builder: (_) => const ConfirmationDialog(
+                            title: 'Remove “Last stop · Платформа · 次の電車”?',
+                            body: 'This preview leaves the library and files unchanged.',
+                            confirmLabel: 'Remove',
+                            destructive: true,
                           ),
                         ),
                         child: const Text('Show dialog'),
@@ -229,7 +224,8 @@ class DesignSystemGallery extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const _ShadowSwatch(),
                           const SizedBox(width: AppSpacing.md),
@@ -339,7 +335,8 @@ class DesignSystemGallery extends StatelessWidget {
                             height:
                                 170 * 1.5 +
                                 animeCardTextBlockHeight(context) +
-                                56,
+                                60 +
+                                MediaQuery.textScalerOf(context).scale(36),
                             child: LibraryGridCard(
                               cardKey: const ValueKey(
                                 'gallery-library-manga-card',
