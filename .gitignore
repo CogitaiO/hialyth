@@ -71,7 +71,11 @@ key.properties
 /VISION.md
 /NAMIDA_STYLE.md
 /ZEN_LINEN.md
+/SETTINGS_INVENTORY.md
+/PERFORMANCE_BASELINE.md
 /hialyth-internal/
+/test/fixtures/manga-archive-recognition.md
+/test/fixtures/modernization-m*.md
 
 # Local IDE and agent tooling
 /.agents/
