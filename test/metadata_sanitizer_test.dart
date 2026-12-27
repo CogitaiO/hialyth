@@ -117,9 +117,11 @@ void main() {
     final result = await ShikimoriService(client: client)
         .fetchAnimeDetails('Test');
     expect(result, isNotNull);
-    expect(result!['description'], 'Описание\nМиямото & 日本語 🎉\nссылка');
-    expect(result['description'], isNot(contains('[[')));
-    expect(result['description'], isNot(contains('[b]')));
-    expect(result['coverUrl'], 'https://shikimori.one/images/42.jpg');
+    expect(result!.description, 'Описание\nМиямото & 日本語 🎉\nссылка');
+    expect(result.description, isNot(contains('[[')));
+    expect(result.description, isNot(contains('[b]')));
+    expect(result.coverUrl, 'https://shikimori.one/images/42.jpg');
+    expect(result.malId, 42);
+    expect(result.externalId, '42');
   });
 }

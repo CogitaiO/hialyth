@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'metadata_sanitizer.dart';
+import 'metadata_source.dart';
 
 class MangaMetadataException implements Exception {
   const MangaMetadataException(this.message);
@@ -14,68 +15,8 @@ class MangaMetadataException implements Exception {
   String toString() => message;
 }
 
-class MangaMetadataCandidate {
-  const MangaMetadataCandidate({
-    required this.source,
-    required this.externalId,
-    required this.title,
-    this.alternativeTitles = const [],
-    this.coverUrl,
-    this.kind,
-    this.status,
-    this.year,
-    this.score,
-  });
-
-  final String source;
-  final String externalId;
-  final String title;
-  final List<String> alternativeTitles;
-  final String? coverUrl;
-  final String? kind;
-  final String? status;
-  final int? year;
-  final double? score;
-
-  String get displayTitle {
-    for (final alternative in alternativeTitles) {
-      if (alternative.trim().isNotEmpty && alternative != title) {
-        return '$title · $alternative';
-      }
-    }
-    return title;
-  }
-}
-
-class MangaMetadata {
-  const MangaMetadata({
-    required this.source,
-    required this.externalId,
-    required this.title,
-    required this.alternativeTitles,
-    required this.description,
-    required this.genres,
-    required this.author,
-    required this.status,
-    required this.year,
-    this.kind,
-    this.coverUrl,
-    this.score,
-  });
-
-  final String source;
-  final String externalId;
-  final String title;
-  final List<String> alternativeTitles;
-  final String description;
-  final List<String> genres;
-  final String author;
-  final String status;
-  final int? year;
-  final String? kind;
-  final String? coverUrl;
-  final double? score;
-}
+typedef MangaMetadataCandidate = MetadataCandidate;
+typedef MangaMetadata = MetadataDetails;
 
 /// Shikimori metadata client for local manga titles. All methods are pure
 /// lookups: callers cache the result locally and keep working offline.

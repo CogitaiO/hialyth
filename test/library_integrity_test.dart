@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
+import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 
 void main() {
@@ -30,7 +32,9 @@ void main() {
     await repo.saveAnime(a);
     await repo.saveAnime(b);
     await expectLater(
-        repo.editAnimeDetails(a, 'B', ''), throwsA(isA<DuplicateAnimeTitle>()));
+      repo.editAnimeDetails(a, 'B', ''),
+      throwsA(isA<DuplicateAnimeTitle>()),
+    );
     expect(await db.animes.count(), 2);
     expect((await repo.getAnimeById(b.id))!.notes.single.text, 'Keep me');
   });
@@ -46,15 +50,20 @@ void main() {
     expect((await repo.getAnimeById(a.id))!.watchedEpisodes, ['/ep1.mkv']);
     await expectLater(repo.saveAnime(stale), throwsStateError);
   });
-  test(
-      'reconcile preserves other folders, removes vanished files, and respects hiding',
-      () async {
+  test('reconcile preserves other folders, removes vanished files, and respects hiding', () async {
     final one = await Directory('${dir.path}/one').create();
     final two = await Directory('${dir.path}/two').create();
     final first = await File('${one.path}/Example - 01.MKV').create();
     final second = await File('${two.path}/Example - 02.mkv').create();
-    final scanner = FileDiscoveryService(repo,
-        metadataLookup: (_) async => {'shikimoriId': '42'});
+    final scanner = FileDiscoveryService(
+      repo,
+      metadataLookup: (title) async => MetadataDetails(
+        title: title,
+        source: 'shikimori',
+        externalId: '42',
+        malId: 42,
+      ),
+    );
     await scanner.scanAndGroupFiles(one.path);
     await scanner.scanAndGroupFiles(two.path);
     final anime = (await repo.getAnimeByTitle('Example'))!;
@@ -67,17 +76,53 @@ void main() {
     await scanner.scanAndGroupFiles(two.path);
     expect((await repo.getAnimeById(anime.id))!.isHidden, isTrue);
   });
-  test('missing source reports an error and preserves current library',
-      () async {
-    final a = Anime()
-      ..title = 'A'
-      ..episodePaths = ['/keep.mkv'];
-    await repo.saveAnime(a);
-    await expectLater(
+  test(
+    'rescan skips a matched title without MAL ID and keeps manual art',
+    () async {
+      final root = await Directory('${dir.path}/local').create();
+      final episode = await File('${root.path}/Example - 01.mkv').create();
+      final original = (await repo.reconcileScan(root.path, {
+        'Example': [episode.path],
+      })).single;
+      await repo.editAnimeDetails(original, 'Example', '/manual.jpg');
+      var requests = 0;
+      final scanner = FileDiscoveryService(
+        repo,
+        metadataLookup: (title) async {
+          requests++;
+          return MetadataDetails(
+            title: title,
+            source: 'anilist',
+            externalId: '23',
+            coverUrl: 'https://example.org/poster',
+            genres: ['Drama'],
+          );
+        },
+      );
+      await scanner.scanAndGroupFiles(root.path);
+      await scanner.scanAndGroupFiles(root.path);
+      expect(requests, 1);
+      final saved = (await repo.getAnimeById(original.id))!;
+      expect(saved.shikimoriId, isNull);
+      expect(saved.genres, ['Drama']);
+      expect(saved.coverUrl, '/manual.jpg');
+    },
+  );
+
+  test(
+    'missing source reports an error and preserves current library',
+    () async {
+      final a = Anime()
+        ..title = 'A'
+        ..episodePaths = ['/keep.mkv'];
+      await repo.saveAnime(a);
+      await expectLater(
         FileDiscoveryService(repo).scanAndGroupFiles('${dir.path}/missing'),
-        throwsA(isA<FileSystemException>()));
-    expect((await repo.getAnimeById(a.id))!.episodePaths, ['/keep.mkv']);
-  });
+        throwsA(isA<FileSystemException>()),
+      );
+      expect((await repo.getAnimeById(a.id))!.episodePaths, ['/keep.mkv']);
+    },
+  );
   test('progress counts only current unique episodes', () {
     final a = Anime()
       ..title = 'A'
@@ -97,10 +142,11 @@ Future<void> _initializeIsarCore() async {
       jsonDecode(await packageConfigFile.readAsString()) as Map;
   final packages = packageConfig['packages'] as List;
   final isarFlutterLibs = packages.cast<Map>().firstWhere(
-        (package) => package['name'] == 'isar_community_flutter_libs',
-      );
-  final packageRoot =
-      Directory.fromUri(Uri.parse(isarFlutterLibs['rootUri'] as String));
+    (package) => package['name'] == 'isar_community_flutter_libs',
+  );
+  final packageRoot = Directory.fromUri(
+    Uri.parse(isarFlutterLibs['rootUri'] as String),
+  );
   final libraryRelativePath = switch (Abi.current()) {
     Abi.linuxX64 || Abi.linuxArm64 => 'linux/libisar.so',
     Abi.macosX64 || Abi.macosArm64 => 'macos/libisar.dylib',
