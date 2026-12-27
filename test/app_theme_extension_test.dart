@@ -74,9 +74,54 @@ void main() {
       expect(AppRadii.sm, 6);
       expect(AppRadii.md, 8);
       expect(AppRadii.lg, 12);
+      expect(AppRadii.card, 14);
+      expect(AppRadii.input, 14);
+      expect(AppRadii.chip, 10);
       expect(AppRadii.xl, 16);
+      expect(AppRadii.dialog, 24);
       expect(AppRadii.xxl, 24);
+      expect(AppRadii.sheet, 28);
       expect(AppRadii.pill, 999);
+
+      // Single subtle floating shadow
+      expect(AppShadows.color, const Color(0x33000000));
+      expect(AppShadows.blurRadius, 12);
+      expect(AppShadows.offset, const Offset(0, 2));
+      expect(AppShadows.subtle.blurRadius, 12);
+      expect(AppShadows.subtleList, [AppShadows.subtle]);
+    });
+
+    test('maps design radii and subtle shadow into component themes', () {
+      final theme = AppTheme.dark();
+      final cardShape = theme.cardTheme.shape! as RoundedRectangleBorder;
+      expect(cardShape.borderRadius, BorderRadius.circular(AppRadii.card));
+      expect(cardShape.side, BorderSide.none);
+      expect(theme.cardTheme.elevation, 2);
+      expect(theme.cardTheme.shadowColor, AppShadows.color);
+
+      final dialogShape = theme.dialogTheme.shape! as RoundedRectangleBorder;
+      expect(dialogShape.borderRadius, BorderRadius.circular(AppRadii.dialog));
+      expect(theme.dialogTheme.shadowColor, AppShadows.color);
+
+      final chipShape = theme.chipTheme.shape! as RoundedRectangleBorder;
+      expect(chipShape.borderRadius, BorderRadius.circular(AppRadii.chip));
+
+      final inputBorder = theme.inputDecorationTheme.enabledBorder;
+      expect(
+        inputBorder,
+        isA<OutlineInputBorder>().having(
+          (border) => border.borderRadius,
+          'borderRadius',
+          BorderRadius.circular(AppRadii.input),
+        ),
+      );
+
+      final sheetShape =
+          theme.bottomSheetTheme.shape! as RoundedRectangleBorder;
+      expect(
+        sheetShape.borderRadius,
+        BorderRadius.vertical(top: Radius.circular(AppRadii.sheet)),
+      );
     });
 
     test('raised layers stay distinct and artwork tints preserve contrast', () {

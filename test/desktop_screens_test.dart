@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
 import 'package:nekaido_pre/presentation/anime_details/widgets/left_control_panel.dart';
@@ -16,11 +17,14 @@ import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
-import 'package:nekaido_pre/presentation/library_screen.dart';
 import 'package:nekaido_pre/presentation/library/library_components.dart';
+import 'package:nekaido_pre/presentation/library/media_library_shell.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+
+import 'manga_test_support.dart';
 
 class _UnusedRepository extends Fake implements AnimeRepository {
   int cleared = 0;
@@ -133,11 +137,17 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final prefs = await SharedPreferences.getInstance();
         final repo = _UnusedRepository();
+        final coverDir = Directory.systemTemp.createTempSync(
+          'hialyth_reset_cov_',
+        );
+        addTearDown(() => coverDir.deleteSync(recursive: true));
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               sharedPrefsProvider.overrideWithValue(prefs),
               animeRepoProvider.overrideWithValue(repo),
+              mangaRepoProvider.overrideWithValue(MemoryMangaRepository()),
+              mangaCoverDirectoryProvider.overrideWithValue(coverDir),
             ],
             child: MaterialApp(
               theme: AppTheme.dark(),
@@ -189,8 +199,7 @@ void main() {
         final first = File('${dir.path}/Example - 01.mkv')..createSync();
         final anime = Anime()
           ..id = 1
-          ..title =
-              'Frieren: Beyond Journey’s End — A long title for the compact layout'
+          ..title = 'Frieren: Beyond Journey’s End — A long title for the compact layout'
           ..episodePaths = [first.path, '${dir.path}/missing-02.mkv']
           ..descripion = List.filled(
             12,
@@ -207,9 +216,8 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
             home: const AnimeDetailsScreen(animeId: 1, heroTag: 'test-details'),
@@ -267,6 +275,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final prefs = await SharedPreferences.getInstance();
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_desktop_cover_',
+      );
+      addTearDown(() => coverDir.deleteSync(recursive: true));
       final titles = [
         'Frieren: Beyond Journey’s End',
         'Cowboy Bebop',
@@ -292,12 +304,15 @@ void main() {
               FileDiscoveryService(_UnusedRepository()),
             ),
             libraryProvider.overrideWith((ref) => Stream.value(library)),
+            mangaRepoProvider.overrideWithValue(MemoryMangaRepository()),
+            mangaCoverDirectoryProvider.overrideWithValue(coverDir),
+            mangaFolderPickerProvider.overrideWithValue(() async => null),
           ],
           child: MaterialApp(
             theme: AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const LibraryScreen(),
+            home: const MediaLibraryShell(),
           ),
         ),
       );
@@ -316,12 +331,13 @@ void main() {
       expect(posterHeights.length, greaterThan(1));
       expect(posterHeights, everyElement(closeTo(posterHeights.first, .01)));
       await expectLater(
-        find.byType(Scaffold),
+        find.byType(MediaLibraryShell),
         matchesGoldenFile('goldens/library_$label.png'),
       );
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
         isTrue,

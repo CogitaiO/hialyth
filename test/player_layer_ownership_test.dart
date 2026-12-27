@@ -1,11 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/player_screen.dart';
 import 'package:nekaido_pre/presentation/player/widgets/mobile_player_overlay.dart';
@@ -24,44 +20,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as player_fakes;
 
-class _FakePlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _FakePlayer extends Fake implements Player {
-  @override
-  PlayerStream get stream => _FakePlayerStream();
-}
-
-class _Backend extends player_fakes.Backend {
-  @override
-  Player get player => _FakePlayer();
-}
-
-class _IdleVideoOutput extends PlatformPlayer {
-  _IdleVideoOutput() : super(configuration: const PlayerConfiguration());
-
-  @override
-  final handle = Completer<int>().future;
-
-  void setProperty(String key, String value) {}
-}
-
-class _ScreenBackend extends player_fakes.Backend {
-  @override
-  final player = Player(platformPlayer: _IdleVideoOutput());
-
-  @override
-  Future<void> dispose() async {
-    await player.dispose();
-    await super.dispose();
-  }
-}
+class _Backend extends player_fakes.Backend {}
 
 class _ScreenNotifier extends PlayerNotifier {
-  _ScreenNotifier(super.repository, super.prefs)
-    : super(engine: _ScreenBackend(), discordService: player_fakes.Presence());
+  _ScreenNotifier(
+    super.repository,
+    super.prefs, {
+    player_fakes.Backend? engine,
+  }) : super(
+         engine: engine ?? _Backend(),
+         discordService: player_fakes.Presence(),
+       );
 
   @override
   Future<void> loadVideo(int animeId, String path) async {}
@@ -330,13 +299,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PlayerScreen), findsOneWidget);
-      expect(
-        tester
-            .widget<Video>(find.byType(Video))
-            .subtitleViewConfiguration
-            .visible,
-        isFalse,
-      );
+      expect(find.byKey(const ValueKey('fake-video-output')), findsOneWidget);
       expect(find.byType(PlayerSidebar), findsOneWidget);
       expect(find.byType(PlayerOverlay), findsNothing);
       expect(find.byType(PlayerDock), findsNothing);
@@ -434,6 +397,47 @@ void main() {
       );
       expect(find.byType(PlayerDock), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen renders and disposes the backend-owned fake video output',
+    (tester) async {
+      final prefs = await _prefs();
+      final backend = _Backend();
+      final notifier = _ScreenNotifier(
+        player_fakes.Repository(),
+        prefs,
+        engine: backend,
+      );
+      addTearDown(() {
+        if (notifier.mounted) notifier.dispose();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerProvider.overrideWith(() => notifier),
+            sharedPrefsProvider.overrideWithValue(prefs),
+          ],
+          child: _app(
+            const Scaffold(
+              body: PlayerScreen(animeId: 1, videoPath: '/episode.mkv'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('fake-video-output')), findsOneWidget);
+      expect(backend.videoOutputs, hasLength(1));
+      expect(
+        backend.videoOutputs.single.config?.hardwareDecoderProfile,
+        'auto-safe',
+      );
+      expect(backend.videoOutputs.single.disposed, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(backend.videoOutputs.single.disposed, isTrue);
     },
   );
 }

@@ -7,9 +7,8 @@ import '../core/logger.dart';
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_content_hash.dart';
 import '../data/services/manga_cover_cache.dart';
-import '../data/services/library_folder_picker.dart';
-import '../data/services/manga_documents.dart';
 import '../data/services/manga_duplicates.dart';
+import '../data/services/library_folder_picker.dart';
 import '../data/services/manga_fingerprints.dart';
 import '../data/services/manga_index_models.dart';
 import '../data/services/manga_preferences.dart';
@@ -17,6 +16,7 @@ import '../data/services/manga_scan_metrics.dart';
 import '../data/services/manga_scanner.dart';
 import '../domain/manga.dart';
 import '../presentation/manga_reader/reader_behavior.dart';
+import '../utils/media_label_formatter.dart';
 import 'library_provider.dart';
 import 'standalone_notifier.dart';
 
@@ -42,7 +42,7 @@ final mangaPreferencesProvider = Provider<MangaPreferences>((ref) {
   return MangaPreferences(ref.watch(sharedPrefsProvider));
 });
 
-final mangaLibraryProvider = StreamProvider<List<Manga>>((ref) {
+final mangaLibraryProvider = StreamProvider.autoDispose<List<Manga>>((ref) {
   return ref.watch(mangaRepoProvider).watchLibrary();
 });
 
@@ -203,35 +203,6 @@ class MangaIgnoredEntriesNotifier
   Future<void> remove(String key) async {
     await _preferences.removeIgnoredEntry(key);
     reload();
-  }
-}
-
-final mangaDuplicateHintDismissedProvider =
-    NotifierProvider<MangaDuplicateHintDismissedNotifier, bool>(
-      MangaDuplicateHintDismissedNotifier.fromProvider,
-    );
-
-class MangaDuplicateHintDismissedNotifier extends StandaloneNotifier<bool> {
-  MangaDuplicateHintDismissedNotifier(MangaPreferences preferences)
-    : _preferences = preferences {
-    initDetached(preferences.readDuplicateHintSeen());
-  }
-
-  MangaDuplicateHintDismissedNotifier.fromProvider();
-
-  late MangaPreferences _preferences;
-
-  @override
-  bool build() {
-    final preferences = ref.watch(mangaPreferencesProvider);
-    _preferences = preferences;
-    return attach(preferences.readDuplicateHintSeen());
-  }
-
-  Future<void> dismiss() async {
-    if (state) return;
-    state = true;
-    await _preferences.writeDuplicateHintSeen(true);
   }
 }
 
@@ -1007,41 +978,114 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     }
   }
 
+  Future<void> _restoreMangaPolicy({
+    required MangaPreferences preferences,
+    required int mangaId,
+    required List<MangaIgnoredEntry> ignoredEntries,
+    required MangaProgress? progress,
+    required bool restoreProgress,
+  }) async {
+    try {
+      await preferences.writeIgnoredEntries(ignoredEntries);
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to roll back ignored manga entries');
+    }
+    if (!restoreProgress) return;
+    try {
+      if (progress == null) {
+        await preferences.removeProgress(mangaId);
+      } else {
+        await preferences.writeProgress(mangaId, progress);
+      }
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to roll back manga progress');
+    }
+  }
+
   /// Permanently ignores a title/series until restored in Settings. Files on
   /// disk are untouched; the record, cached cover and saved progress are
-  /// removed.
+  /// removed. Policy changes are rolled back if the repository delete fails.
   Future<void> removeMangaFromLibrary(Manga manga) {
     return _enqueueMutation((lease) async {
       final preferences = _preferences;
       if (preferences == null) return;
+      final ignoredBefore = preferences.readIgnoredEntries();
+      final progressBefore = preferences.readProgress(manga.id);
       final keys = <String>{manga.sourceKey, ...manga.mergedSourceKeys}
         ..remove('');
-      for (final sourceKey in keys) {
-        if (!_alive) return;
-        final saved = await preferences.addIgnoredEntry(
-          MangaIgnoredEntry(
-            key: mangaTitleIgnoreKey(sourceKey),
-            kind: MangaIgnoreKind.title,
-            rootPath: manga.rootPath,
-            mangaSourceKey: sourceKey,
-            title: manga.title,
-            sourceLabel: manga.relativePath,
-            ignoredAt: DateTime.now(),
-          ),
-        );
-        if (!_alive) return;
-        if (!saved) {
-          throw const MangaScanException(
-            'Unable to save ignored manga entries',
+      try {
+        for (final sourceKey in keys) {
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: progressBefore,
+              restoreProgress: true,
+            );
+            return;
+          }
+          final saved = await preferences.addIgnoredEntry(
+            MangaIgnoredEntry(
+              key: mangaTitleIgnoreKey(sourceKey),
+              kind: MangaIgnoreKind.title,
+              rootPath: manga.rootPath,
+              mangaSourceKey: sourceKey,
+              title: manga.title,
+              sourceLabel: manga.relativePath,
+              ignoredAt: DateTime.now(),
+            ),
           );
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: progressBefore,
+              restoreProgress: true,
+            );
+            return;
+          }
+          if (!saved) {
+            throw const MangaScanException(
+              'Unable to save ignored manga entries',
+            );
+          }
         }
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: progressBefore,
+            restoreProgress: true,
+          );
+          return;
+        }
+        await preferences.removeProgress(manga.id);
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: progressBefore,
+            restoreProgress: true,
+          );
+          return;
+        }
+        await _repository.deleteManga(manga.id);
+      } catch (error, stack) {
+        await _restoreMangaPolicy(
+          preferences: preferences,
+          mangaId: manga.id,
+          ignoredEntries: ignoredBefore,
+          progress: progressBefore,
+          restoreProgress: true,
+        );
+        Error.throwWithStackTrace(error, stack);
       }
       if (!_alive) return;
-      await preferences.removeProgress(manga.id);
-      if (!_alive) return;
       await _deleteCachedCover(manga);
-      if (!_alive) return;
-      await _repository.deleteManga(manga.id);
       if (!_alive) return;
       _onPolicyChanged?.call();
       await _setHintAfterMutation();
@@ -1057,33 +1101,72 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     return _enqueueMutation((lease) async {
       final preferences = _preferences;
       if (preferences == null) return;
+      final ignoredBefore = preferences.readIgnoredEntries();
       final chapterKeys = <String>{
         chapter.stableKey,
         ...chapter.mergedSourceKeys,
       }..remove('');
-      for (final chapterKey in chapterKeys) {
-        if (!_alive) return;
-        final saved = await preferences.addIgnoredEntry(
-          MangaIgnoredEntry(
-            key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
-            kind: MangaIgnoreKind.chapter,
-            rootPath: manga.rootPath,
-            mangaSourceKey: manga.sourceKey,
-            chapterKey: chapterKey,
-            title: manga.title,
-            sourceLabel: chapter.title,
-            ignoredAt: DateTime.now(),
-          ),
-        );
-        if (!_alive) return;
-        if (!saved) {
-          throw const MangaScanException(
-            'Unable to save ignored manga entries',
+      try {
+        for (final chapterKey in chapterKeys) {
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: null,
+              restoreProgress: false,
+            );
+            return;
+          }
+          final saved = await preferences.addIgnoredEntry(
+            MangaIgnoredEntry(
+              key: mangaChapterIgnoreKey(manga.sourceKey, chapterKey),
+              kind: MangaIgnoreKind.chapter,
+              rootPath: manga.rootPath,
+              mangaSourceKey: manga.sourceKey,
+              chapterKey: chapterKey,
+              title: manga.title,
+              sourceLabel: chapter.title,
+              ignoredAt: DateTime.now(),
+            ),
           );
+          if (!_alive) {
+            await _restoreMangaPolicy(
+              preferences: preferences,
+              mangaId: manga.id,
+              ignoredEntries: ignoredBefore,
+              progress: null,
+              restoreProgress: false,
+            );
+            return;
+          }
+          if (!saved) {
+            throw const MangaScanException(
+              'Unable to save ignored manga entries',
+            );
+          }
         }
+        if (!_alive) {
+          await _restoreMangaPolicy(
+            preferences: preferences,
+            mangaId: manga.id,
+            ignoredEntries: ignoredBefore,
+            progress: null,
+            restoreProgress: false,
+          );
+          return;
+        }
+        await _repository.removeChapter(manga.id, chapter.stableKey);
+      } catch (error, stack) {
+        await _restoreMangaPolicy(
+          preferences: preferences,
+          mangaId: manga.id,
+          ignoredEntries: ignoredBefore,
+          progress: null,
+          restoreProgress: false,
+        );
+        Error.throwWithStackTrace(error, stack);
       }
-      if (!_alive) return;
-      await _repository.removeChapter(manga.id, chapter.stableKey);
       if (!_alive) return;
       _onPolicyChanged?.call();
       await _setHintAfterMutation();
@@ -1299,63 +1382,8 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   static String _displayName(String root) => mangaDisplayName(root);
 }
 
-String mangaDisplayName(String location) {
-  if (MangaDocuments.isDocumentUri(location)) {
-    final uri = Uri.tryParse(location);
-    if (uri != null && uri.pathSegments.isNotEmpty) {
-      final raw = uri.pathSegments.last;
-      String decoded;
-      try {
-        decoded = Uri.decodeComponent(raw);
-      } catch (_) {
-        decoded = raw;
-      }
-      final leaf = decoded.split('/').last;
-      if (leaf.isNotEmpty) return leaf;
-    }
-  }
-  final normalized = location
-      .replaceAll('\\', '/')
-      .replaceFirst(RegExp(r'/+$'), '');
-  final parts = normalized.split('/');
-  return parts.isEmpty || parts.last.isEmpty ? normalized : parts.last;
-}
-
-enum MediaLibraryMode { anime, manga }
-
-final mediaLibraryModeProvider =
-    NotifierProvider<MediaLibraryModeNotifier, MediaLibraryMode>(
-      MediaLibraryModeNotifier.fromProvider,
-    );
-
-class MediaLibraryModeNotifier extends StandaloneNotifier<MediaLibraryMode> {
-  MediaLibraryModeNotifier(MangaPreferences preferences)
-    : _preferences = preferences {
-    initDetached(_modeFrom(preferences));
-  }
-
-  MediaLibraryModeNotifier.fromProvider();
-
-  late MangaPreferences _preferences;
-
-  static MediaLibraryMode _modeFrom(MangaPreferences preferences) =>
-      preferences.readMediaMode() == MediaLibraryMode.manga.name
-      ? MediaLibraryMode.manga
-      : MediaLibraryMode.anime;
-
-  @override
-  MediaLibraryMode build() {
-    final preferences = ref.watch(mangaPreferencesProvider);
-    _preferences = preferences;
-    return attach(_modeFrom(preferences));
-  }
-
-  void setMode(MediaLibraryMode mode) {
-    if (state == mode) return;
-    state = mode;
-    _preferences.writeMediaMode(mode.name);
-  }
-}
+String mangaDisplayName(String location) =>
+    MediaLabelFormatter.displayName(location);
 
 final mangaReaderModeProvider =
     NotifierProvider<MangaReaderModeNotifier, ReadingMode>(

@@ -8,33 +8,33 @@ import '../../providers/settings_provider.dart';
 
 Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
   if (ref.read(scanProvider).running) return;
+  // Capture everything before the first await so the action also works when
+  // the drawer that started it is already closing.
+  final scanNotifier = ref.read(scanProvider.notifier);
+  final savedFolders = ref.read(savedFoldersProvider.notifier);
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     final path = await pickLibraryFolder();
-    if (path == null || !context.mounted) return;
-    final result = await ref.read(scanProvider.notifier).scan([path]);
+    if (path == null) return;
+    final result = await scanNotifier.scan([path]);
     if (!result.cancelled && result.errors.isEmpty) {
-      ref.read(savedFoldersProvider.notifier).addFolder(path);
+      savedFolders.addFolder(path);
     }
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.errors.isNotEmpty
-                ? context.l10n.libraryScanError
-                : result.cancelled
-                ? context.l10n.libraryScanCancelled
-                : result.warnings > 0
-                ? context.l10n.libraryMetadataWarning
-                : context.l10n.libraryFolderAdded,
-          ),
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          result.errors.isNotEmpty
+              ? l10n.libraryScanError
+              : result.cancelled
+              ? l10n.libraryScanCancelled
+              : result.warnings > 0
+              ? l10n.libraryMetadataWarning
+              : l10n.libraryFolderAdded,
         ),
-      );
-    }
+      ),
+    );
   } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.libraryScanError)));
-    }
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.libraryScanError)));
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
+import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
@@ -22,12 +23,46 @@ import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/app_theme_extension.dart';
+import 'package:nekaido_pre/widgets/custom_title_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talker_flutter/talker_flutter.dart' show TalkerScreen;
 
 import 'manga_test_support.dart';
 
 class _UnusedAnimeRepository extends Fake implements AnimeRepository {}
+
+class _TrackingMangaRepository extends MemoryMangaRepository {
+  int libraryListeners = 0;
+
+  @override
+  Stream<List<Manga>> watchLibrary() {
+    final source = super.watchLibrary();
+    return Stream<List<Manga>>.multi((listener) {
+      libraryListeners++;
+      var active = true;
+      late final StreamSubscription<List<Manga>> subscription;
+      subscription = source.listen(
+        listener.add,
+        onError: listener.addError,
+        onDone: () {
+          if (!active) return;
+          active = false;
+          libraryListeners--;
+          listener.close();
+        },
+      );
+      listener.onCancel = () {
+        if (!active) return Future<void>.value();
+        active = false;
+        libraryListeners--;
+        return subscription.cancel();
+      };
+      listener.onPause = subscription.pause;
+      listener.onResume = subscription.resume;
+    });
+  }
+}
 
 class _ControlledMangaScanner extends MangaScanner {
   _ControlledMangaScanner(Directory coverDir)
@@ -57,6 +92,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   double textScale = 1.0,
   bool disableAnimations = false,
   MangaScanner? mangaScanner,
+  MangaRepository? mangaRepository,
   Widget? root,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -83,7 +119,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
     ...prefValues,
   });
   final prefs = await SharedPreferences.getInstance();
-  final repo = MemoryMangaRepository();
+  final repo = mangaRepository ?? MemoryMangaRepository();
   final coverDir = Directory.systemTemp.createTempSync('hialyth_shell_cover_');
   addTearDown(() => coverDir.delete(recursive: true));
   final container = ProviderContainer(
@@ -184,7 +220,12 @@ void main() {
     await tester.tap(advanced);
     await tester.pumpAndSettle();
     final logs = find.text(strings.settingsViewLogs);
-    await tester.ensureVisible(logs);
+    await tester.scrollUntilVisible(
+      logs,
+      120,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(logs);
     await tester.pumpAndSettle();
     expect(find.byType(TalkerScreen), findsOneWidget);
@@ -245,7 +286,7 @@ void main() {
         semantics.dispose();
       }
 
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'manga');
       expect(find.byType(MangaLibraryScreen), findsOneWidget);
@@ -253,18 +294,51 @@ void main() {
       stack = tester.widget<IndexedStack>(find.byType(IndexedStack));
       expect(stack.index, 1);
 
-      await tester.tap(find.text('Anime'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'anime');
       expect(find.byType(LibraryScreen), findsOneWidget);
 
       // Switching back to Manga persists the new mode in the same key.
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('library_media_mode'), 'manga');
       expect(find.byType(MangaLibraryScreen), findsOneWidget);
     },
   );
+
+  testWidgets('desktop manga tab keeps the shared window title bar chrome', (
+    tester,
+  ) async {
+    await _mountShell(
+      tester,
+      size: const Size(1280, 720),
+      prefValues: {'library_media_mode': 'manga'},
+    );
+    expect(find.byType(MangaLibraryScreen), findsOneWidget);
+    final titleBar = find.descendant(
+      of: find.byType(MangaLibraryScreen),
+      matching: find.byType(CustomTitleBar),
+    );
+    expect(titleBar, findsOneWidget);
+    expect(tester.getSize(titleBar).height, AppSpacing.s40);
+    final toolbar = find.byKey(const ValueKey('library-toolbar'));
+    expect(
+      tester.getRect(titleBar).bottom,
+      lessThanOrEqualTo(tester.getRect(toolbar).top),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(find.byType(CustomTitleBar), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MangaLibraryScreen), findsOneWidget);
+    expect(titleBar, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('saved library_media_mode=manga opens the manga tab directly', (
     tester,
@@ -273,6 +347,90 @@ void main() {
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+  });
+
+  testWidgets('hidden manga tab keeps the library stream paused', (
+    tester,
+  ) async {
+    final repository = _TrackingMangaRepository();
+    await _mountShell(tester, mangaRepository: repository);
+    expect(repository.libraryListeners, 0);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 1);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 0);
+
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
+    await tester.pumpAndSettle();
+    expect(repository.libraryListeners, 1);
+  });
+
+  testWidgets(
+    'bottom mode tiles are equal-width, inset and sit above library content',
+    (tester) async {
+      await _mountShell(tester, size: const Size(390, 800));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('library-toolbar')),
+          matching: find.byKey(const ValueKey('media-mode-anime')),
+        ),
+        findsNothing,
+      );
+      final anime = tester.getRect(
+        find.byKey(const ValueKey('media-mode-anime')),
+      );
+      final manga = tester.getRect(
+        find.byKey(const ValueKey('media-mode-manga')),
+      );
+      expect(anime.left, closeTo(16, .5));
+      expect(manga.right, closeTo(390 - 16, .5));
+      expect(manga.left - anime.right, closeTo(12, .5));
+      expect(anime.width, closeTo(manga.width, .5));
+      expect(anime.height, greaterThanOrEqualTo(48));
+      expect(anime.top, closeTo(manga.top, .5));
+      expect(anime.bottom, closeTo(800 - 16, .5));
+      final content = tester.getRect(find.byType(CustomScrollView));
+      expect(content.bottom, lessThanOrEqualTo(anime.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('bottom mode tiles hide while the keyboard is open', (
+    tester,
+  ) async {
+    await _mountShell(tester);
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsNothing);
+    expect(find.byKey(const ValueKey('media-mode-manga')), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-mode-anime')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-mode-manga')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('bottom mode tiles stay centered on wide screens', (
+    tester,
+  ) async {
+    await _mountShell(tester, size: const Size(1280, 720));
+    final anime = tester.getRect(
+      find.byKey(const ValueKey('media-mode-anime')),
+    );
+    final manga = tester.getRect(
+      find.byKey(const ValueKey('media-mode-manga')),
+    );
+    expect(manga.right - anime.left, closeTo(480, .5));
+    expect(anime.left, closeTo((1280 - 480) / 2, .5));
+    expect(manga.right, closeTo((1280 + 480) / 2, .5));
+    expect(anime.bottom, closeTo(720 - 16, .5));
+    expect(tester.takeException(), isNull);
   });
 
   for (final size in const [Size(320, 640), Size(390, 800), Size(800, 360)]) {
@@ -289,11 +447,11 @@ void main() {
           expect(target.height, greaterThanOrEqualTo(48), reason: key);
           expect(target.width, greaterThanOrEqualTo(48), reason: key);
         }
-        await tester.tap(find.text('Manga'));
+        await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
         await tester.pumpAndSettle();
         expect(find.byType(MangaLibraryScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Anime'));
+        await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
         await tester.pumpAndSettle();
         expect(find.byType(LibraryScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -305,10 +463,10 @@ void main() {
     tester,
   ) async {
     await _mountShell(tester, disableAnimations: true);
-    await tester.tap(find.text('Manga'));
+    await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
     await tester.pumpAndSettle();
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
-    await tester.tap(find.text('Anime'));
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
     await tester.pumpAndSettle();
     expect(find.byType(LibraryScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -348,12 +506,14 @@ void main() {
       // 1. Start scan in Manga tab, switch to Anime, finish, and switch back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;
       await tester.pump();
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
-      await tester.tap(find.text('Anime'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(LibraryScreen), findsOneWidget);
@@ -364,7 +524,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.text('Manga'));
+      await tester.tap(find.byKey(const ValueKey('media-mode-manga')));
       await tester.pumpAndSettle();
       expect(scanner.scanCalls, 1);
       expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -373,6 +533,8 @@ void main() {
       // 2. Start scan, push an opaque route, finish off-route, and pop back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
+      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;
       await tester.pump();

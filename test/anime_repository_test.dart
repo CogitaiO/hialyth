@@ -152,6 +152,274 @@ void main() {
       expect(updated.notes.single.text, 'keep');
     },
   );
+
+  test('first saved playback progress promotes planned to watching', () async {
+    final anime = Anime()
+      ..title = 'Planned progress'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+    await repository.saveAnime(anime);
+
+    await repository.savePlaybackPosition(anime.id, '/anime/1.mkv', 42);
+
+    var saved = await repository.getAnimeById(anime.id);
+    expect(saved!.status, AnimeStatus.watching);
+    expect(saved.lastWatchedAt, isNotNull);
+    expect(saved.playbackPositions.single.position, 42);
+
+    final zero = Anime()
+      ..title = 'Zero progress'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv'];
+    await repository.saveAnime(zero);
+    await repository.savePlaybackPosition(zero.id, '/anime/1.mkv', 0);
+    saved = await repository.getAnimeById(zero.id);
+    expect(saved!.status, AnimeStatus.planned);
+  });
+
+  test('marking a watched episode promotes planned to watching', () async {
+    final anime = Anime()
+      ..title = 'Planned watched'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+    await repository.saveAnime(anime);
+
+    await repository.markEpisodeAsWatched(anime.id, '/anime/1.mkv');
+    var saved = await repository.getAnimeById(anime.id);
+    expect(saved!.status, AnimeStatus.watching);
+    expect(saved.watchedEpisodes, ['/anime/1.mkv']);
+
+    final invalid = Anime()
+      ..title = 'Invalid path'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv'];
+    await repository.saveAnime(invalid);
+    await repository.markEpisodeAsWatched(invalid.id, '/elsewhere/1.mkv');
+    saved = await repository.getAnimeById(invalid.id);
+    expect(saved!.status, AnimeStatus.planned);
+  });
+
+  test('marking all episodes watched promotes planned with episodes', () async {
+    final anime = Anime()
+      ..title = 'Planned mark all'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/2.mkv', '/anime/1.mkv'];
+    await repository.saveAnime(anime);
+    await repository.markAllEpisodesWatched(anime.id);
+    expect(
+      (await repository.getAnimeById(anime.id))!.status,
+      AnimeStatus.watching,
+    );
+
+    final empty = Anime()
+      ..title = 'Planned no episodes'
+      ..status = AnimeStatus.planned;
+    await repository.saveAnime(empty);
+    await repository.markAllEpisodesWatched(empty.id);
+    expect(
+      (await repository.getAnimeById(empty.id))!.status,
+      AnimeStatus.planned,
+    );
+  });
+
+  test('auto-promotion never overrides completed or dropped', () async {
+    for (final status in [AnimeStatus.completed, AnimeStatus.dropped]) {
+      final anime = Anime()
+        ..title = 'Manual ${status.name}'
+        ..status = status
+        ..episodePaths = ['/anime/1.mkv', '/anime/2.mkv'];
+      await repository.saveAnime(anime);
+
+      await repository.savePlaybackPosition(anime.id, '/anime/1.mkv', 30);
+      await repository.markEpisodeAsWatched(anime.id, '/anime/1.mkv');
+      await repository.markAllEpisodesWatched(anime.id);
+
+      final saved = await repository.getAnimeById(anime.id);
+      expect(saved!.status, status);
+    }
+  });
+
+  test('legacy planned records with progress normalize to watching', () async {
+    final watched = Anime()
+      ..title = 'Legacy watched'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..watchedEpisodes = ['/anime/1.mkv'];
+    final position = Anime()
+      ..title = 'Legacy position'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..playbackPositions = [
+        PlaybackEntry()
+          ..path = '/anime/1.mkv'
+          ..position = 25,
+      ];
+    final cleanPlanned = Anime()
+      ..title = 'Still planned'
+      ..status = AnimeStatus.planned
+      ..episodePaths = ['/anime/1.mkv']
+      ..playbackPositions = [
+        PlaybackEntry()
+          ..path = '/anime/1.mkv'
+          ..position = 0,
+      ];
+    final completed = Anime()
+      ..title = 'Manual completed'
+      ..status = AnimeStatus.completed
+      ..episodePaths = ['/anime/1.mkv']
+      ..watchedEpisodes = ['/anime/1.mkv'];
+    for (final anime in [watched, position, cleanPlanned, completed]) {
+      await repository.saveAnime(anime);
+    }
+
+    final promoted = await repository.normalizeProgressStatuses();
+
+    expect(promoted, 2);
+    expect(
+      (await repository.getAnimeById(watched.id))!.status,
+      AnimeStatus.watching,
+    );
+    expect(
+      (await repository.getAnimeById(position.id))!.status,
+      AnimeStatus.watching,
+    );
+    expect(
+      (await repository.getAnimeById(cleanPlanned.id))!.status,
+      AnimeStatus.planned,
+    );
+    expect(
+      (await repository.getAnimeById(completed.id))!.status,
+      AnimeStatus.completed,
+    );
+  });
+
+  test('persists anime state across actual Isar database close and disk reopen', () async {
+    final root = databaseDirectory.path;
+    final ep1 = '$root/Show/01.mkv';
+    final ep2 = '$root/Show/02.mkv';
+    final seeded = (await repository.reconcileScan(root, {
+      'Original Name': [ep1, ep2],
+    })).single;
+    await repository.editAnimeDetails(seeded, 'Custom Display', '/cover.png');
+    await repository.savePlaybackPosition(seeded.id, ep1, 42);
+    await repository.markEpisodeAsWatched(seeded.id, ep1);
+    await repository.addNote(seeded.id, ep1, 12, 'OP starts');
+    await repository.addToCollection(seeded.id, 'Favorites');
+    await repository.updateAmbientColor(seeded.id, '/cover.png', 0xFF336699);
+    await repository.cacheSkipData(
+      seeded.id,
+      EpisodeSkipData()
+        ..episodePath = ep1
+        ..intervals = [
+          SkipIntervalDb()
+            ..type = 'op'
+            ..startTime = 10.0
+            ..endTime = 100.0,
+        ],
+    );
+
+    // Close without deleting files and reopen from the same directory.
+    await isar.close();
+    isar = await Isar.open(
+      [AnimeSchema],
+      directory: databaseDirectory.path,
+      inspector: false,
+    );
+    repository = AnimeRepository(isar);
+
+    final reopened = await repository.getAnimeById(seeded.id);
+    expect(reopened, isNotNull);
+    expect(reopened!.title, 'Custom Display');
+    expect(reopened.scanTitle, 'Original Name');
+    expect(reopened.coverUrl, '/cover.png');
+    expect(reopened.ambientColorValue, 0xFF336699);
+    expect(reopened.status, AnimeStatus.watching);
+    expect(reopened.watchedEpisodes, [ep1]);
+    expect(reopened.savedSecondsFor(ep1), 42);
+    expect(reopened.notes.single.text, 'OP starts');
+    expect(reopened.customCollections, ['Favorites']);
+    expect(reopened.skipData.single.intervals.single.endTime, 100.0);
+
+    // Subsequent rescan matches by preserved scanTitle and keeps user state.
+    await repository.reconcileScan(root, {
+      'Original Name': [ep1, ep2],
+    });
+    final rescanned = await repository.getAnimeById(seeded.id);
+    expect(rescanned!.title, 'Custom Display');
+    expect(rescanned.savedSecondsFor(ep1), 42);
+    expect(rescanned.notes.single.text, 'OP starts');
+    expect(rescanned.customCollections, ['Favorites']);
+  });
+
+  test('temporarily empty root preserves notes, collections and saved positions when files return', () async {
+    final root = '${databaseDirectory.path}/root_a';
+    final ep1 = '$root/Show/01.mkv';
+    final seeded = (await repository.reconcileScan(root, {
+      'Show': [ep1],
+    })).single;
+    await repository.savePlaybackPosition(seeded.id, ep1, 77);
+    await repository.markEpisodeAsWatched(seeded.id, ep1);
+    await repository.addNote(seeded.id, ep1, 30, 'keep note');
+    await repository.addToCollection(seeded.id, 'Weekend');
+
+    // Folder temporarily appears empty (e.g. unmounted subfolder).
+    await repository.reconcileScan(root, {});
+    final whileEmpty = await repository.getAnimeById(seeded.id);
+    expect(whileEmpty!.episodePaths, isEmpty);
+    expect(whileEmpty.savedSecondsFor(ep1), 77);
+    expect(whileEmpty.notes.single.text, 'keep note');
+    expect(whileEmpty.customCollections, ['Weekend']);
+
+    // Files return on the next scan and progress/notes match again.
+    await repository.reconcileScan(root, {
+      'Show': [ep1],
+    });
+    final restored = await repository.getAnimeById(seeded.id);
+    expect(restored!.episodePaths, [ep1]);
+    expect(restored.savedSecondsFor(ep1), 77);
+    expect(restored.watchedEpisodes, [ep1]);
+    expect(restored.notes.single.text, 'keep note');
+  });
+
+  test(
+    'reconcileScan handles collision when a renamed anime matches an incoming scan title',
+    () async {
+      final rootA = '${databaseDirectory.path}/root_a';
+      final rootB = '${databaseDirectory.path}/root_b';
+      final seeded = (await repository.reconcileScan(rootA, {
+        'Original Title': ['$rootA/01.mkv'],
+      })).single;
+      await repository.editAnimeDetails(seeded, 'Target Title', '');
+
+      // Scanning another folder whose parsed title equals the manually renamed
+      // title must not throw IsarError on Anime.title unique index.
+      await repository.reconcileScan(rootB, {
+        'Target Title': ['$rootB/01.mkv'],
+      });
+
+      final all = await isar.animes.where().findAll();
+      expect(all, hasLength(2));
+      final original = all.singleWhere((a) => a.id == seeded.id);
+      expect(original.title, 'Target Title');
+      expect(original.scanTitle, 'Original Title');
+      expect(original.episodePaths, ['$rootA/01.mkv']);
+      final incomer = all.singleWhere((a) => a.id != seeded.id);
+      expect(incomer.title, 'Target Title (2)');
+      expect(incomer.scanTitle, 'Target Title');
+      expect(incomer.episodePaths, ['$rootB/01.mkv']);
+
+      // A repeated scan resolves through scanTitle and creates no duplicates.
+      await repository.reconcileScan(rootB, {
+        'Target Title': ['$rootB/01.mkv'],
+      });
+      final rescanned = await isar.animes.where().findAll();
+      expect(rescanned, hasLength(2));
+      expect(
+        rescanned.singleWhere((a) => a.id == seeded.id).title,
+        'Target Title',
+      );
+    },
+  );
 }
 
 class _AnimeWithGuardedGetters extends Anime {

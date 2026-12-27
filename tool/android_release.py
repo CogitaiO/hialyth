@@ -58,29 +58,47 @@ def _git_output(repository, *args):
     return result.stdout
 
 
-def read_tagged_build_numbers(repository="."):
+def _read_tagged_releases(repository="."):
     tags = [
         tag.strip()
         for tag in _git_output(repository, "tag", "--list", "v*").splitlines()
         if tag.strip()
     ]
-    builds = {}
+    releases = {}
     for tag in tags:
         try:
             text = _git_output(repository, "show", f"{tag}:pubspec.yaml")
         except ValueError as error:
             raise ValueError(f"Cannot read pubspec.yaml from tag {tag}") from error
         try:
-            _, builds[tag] = _parse_version(text)
+            releases[tag] = _parse_version(text)
         except ValueError as error:
             raise ValueError(
                 f"Tag {tag} has no valid version and build number in pubspec.yaml"
             ) from error
-    return builds
+    return releases
+
+
+def read_tagged_build_numbers(repository="."):
+    return {
+        tag: build for tag, (_, build) in _read_tagged_releases(repository).items()
+    }
 
 
 def _core(version):
     return tuple(map(int, version.partition("-")[0].split(".")))
+
+
+def _version_key(version):
+    core, separator, prerelease = version.partition("-")
+    major, minor, patch = map(int, core.split("."))
+    if not separator:
+        return major, minor, patch, 1, ()
+    identifiers = tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in prerelease.split(".")
+    )
+    return major, minor, patch, 0, identifiers
 
 
 def _check_stable_order(version, tags):
@@ -89,26 +107,51 @@ def _check_stable_order(version, tags):
             raise ValueError(f"Version {version} must be newer than stable tag {tag}")
 
 
+def _check_newer_than_tags(version, releases):
+    version_key = _version_key(version)
+    for tag, (tagged_version, _) in releases.items():
+        if version_key <= _version_key(tagged_version):
+            raise ValueError(
+                f"Version {version} must be newer than existing tag {tag} "
+                f"({tagged_version}); version is stale or would be reused"
+            )
+
+
 def prepare_version(repository, bump, dry_run=False):
     pubspec = repository / "pubspec.yaml"
     text = pubspec.read_text()
     current, build = _parse_version(text)
     major, minor, patch = _core(current)
-    if bump == "stable":
+    if bump == "beta":
+        beta = re.fullmatch(
+            r"([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)", current
+        )
+        if beta:
+            version = f"{beta[1]}-beta.{int(beta[2]) + 1}"
+        elif "-" not in current:
+            version = f"{major}.{minor}.{patch + 1}-beta.1"
+        else:
+            raise ValueError(
+                "Current version must be stable or a X.Y.Z-beta.N release "
+                "to prepare beta"
+            )
+    elif bump == "stable":
         if "-" not in current:
             raise ValueError("Already stable; choose patch, minor or major")
+        version = f"{major}.{minor}.{patch}"
     elif bump == "patch":
-        patch += 1
+        version = f"{major}.{minor}.{patch + 1}"
     elif bump == "minor":
-        minor, patch = minor + 1, 0
+        version = f"{major}.{minor + 1}.0"
     elif bump == "major":
-        major, minor, patch = major + 1, 0, 0
+        version = f"{major + 1}.0.0"
     else:
         raise ValueError(f"Unknown version increment: {bump}")
 
-    version = f"{major}.{minor}.{patch}"
-    tags = read_tagged_build_numbers(repository)
+    releases = _read_tagged_releases(repository)
+    tags = {tag: tagged_build for tag, (_, tagged_build) in releases.items()}
     _check_stable_order(version, tags)
+    _check_newer_than_tags(version, releases)
     # Even a failed prerelease can have a permanent tag and consume a build.
     next_build = max(build, max(tags.values(), default=0)) + 1
     updated = f"{version}+{next_build}"
@@ -121,8 +164,9 @@ def prepare_version(repository, bump, dry_run=False):
 
 def validate_build_number(pubspec, repository=".", current_tag=""):
     version, build = _parse_version(pubspec.read_text())
-    tags = read_tagged_build_numbers(repository)
-    tags.pop(current_tag, None)
+    releases = _read_tagged_releases(repository)
+    releases.pop(current_tag, None)
+    tags = {tag: tagged_build for tag, (_, tagged_build) in releases.items()}
     for tag, tagged_build in tags.items():
         if build <= tagged_build:
             raise ValueError(
@@ -130,6 +174,7 @@ def validate_build_number(pubspec, repository=".", current_tag=""):
                 f"{tagged_build} in existing tag {tag}"
             )
     _check_stable_order(version, tags)
+    _check_newer_than_tags(version, releases)
     return build
 
 
@@ -189,8 +234,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("version", "signing", "package"):
         commands.add_parser(name)
-    prepare = commands.add_parser("prepare", help="Prepare a stable version in pubspec.yaml")
-    prepare.add_argument("bump", choices=("stable", "patch", "minor", "major"))
+    prepare = commands.add_parser("prepare", help="Prepare a release version in pubspec.yaml")
+    prepare.add_argument("bump", choices=("beta", "stable", "patch", "minor", "major"))
     prepare.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     command = args.command

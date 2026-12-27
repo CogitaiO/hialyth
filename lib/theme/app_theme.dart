@@ -1,35 +1,126 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_motion.dart';
 import 'app_palette.dart';
 import 'app_surfaces.dart';
 import 'app_theme_extension.dart';
+import 'app_theme_preset.dart';
 import 'app_typography.dart';
 
 /// Centralized Material theme builder. Standard Material components use
 /// semantic ColorScheme, AppThemeExtension, and component themes. App-specific
 /// widgets should use the same semantic tokens instead of raw color literals.
 abstract final class AppTheme {
-  /// Builds the dark theme with the given accent color.
-  /// [accent] defaults to [AppPalette.fallbackAccent] (Iris).
-  static ThemeData dark({Color accent = AppPalette.fallbackAccent}) {
-    const base = AppThemeExtension.dark();
+  /// Resolves a preset with an optional accent override (defaults to the
+  /// preset's default accent). This is the single entry point for app themes.
+  static ThemeData forPreset(AppThemePreset preset, {Color? accent}) {
+    return _resolve(
+      preset: preset,
+      accent: accent ?? preset.defaultAccent,
+      kind: AppThemeKind.app,
+    );
+  }
+
+  /// Resolves the A4 appearance selection: a persisted preset id plus accent.
+  /// Unknown or stale preset ids fall back to [AppThemePresets.defaultPreset].
+  static ThemeData forSelection({
+    required String presetId,
+    required Color accent,
+  }) => forPreset(AppThemePresets.resolve(presetId), accent: accent);
+
+  /// Builds the app theme with the given accent color using [preset]
+  /// (defaults to [AppThemePresets.defaultPreset]).
+  static ThemeData dark({Color? accent, AppThemePreset? preset}) {
+    final resolved = preset ?? AppThemePresets.defaultPreset;
+    return _resolve(
+      preset: resolved,
+      accent: accent ?? resolved.defaultAccent,
+      kind: AppThemeKind.app,
+    );
+  }
+
+  /// Neutral theme for title surfaces without usable poster color.
+  static ThemeData neutral({AppThemePreset? preset}) {
+    final resolved = preset ?? AppThemePresets.defaultPreset;
+    return _resolve(
+      preset: resolved,
+      accent: resolved.neutralAccent,
+      kind: AppThemeKind.neutral,
+    );
+  }
+
+  /// Theme for title-scoped surfaces: poster color when available, otherwise
+  /// the neutral fallback. The platform is copied by [forArtworkContext].
+  static ThemeData artwork(Color? artworkColor, {AppThemePreset? preset}) {
+    final resolved = preset ?? AppThemePresets.defaultPreset;
+    if (artworkColor == null) return neutral(preset: resolved);
+    return _resolve(
+      preset: resolved,
+      accent: artworkColor,
+      kind: AppThemeKind.artwork,
+      artworkColor: artworkColor,
+    );
+  }
+
+  /// Resolves and preserves the host platform and active preset for local
+  /// title themes.
+  static ThemeData forArtworkContext(
+    BuildContext context,
+    Color? artworkColor,
+  ) {
+    final preset =
+        Theme.of(context).extension<AppThemeExtension>()?.preset ??
+        AppThemePresets.defaultPreset;
+    return artwork(
+      artworkColor,
+      preset: preset,
+    ).copyWith(platform: Theme.of(context).platform);
+  }
+
+  static ThemeData _resolve({
+    required AppThemePreset preset,
+    required Color accent,
+    required AppThemeKind kind,
+    Color? artworkColor,
+  }) {
+    final base = AppThemeExtension.fromPalette(
+      preset.palette,
+      preset: preset,
+      kind: kind,
+      accent: accent,
+      artworkColor: artworkColor,
+    );
     final extension = base.copyWith(
+      titleBarSurface: AppSurfaces.artworkWash(
+        accent,
+        base.titleBarSurface,
+        strength: preset.titleBarWash,
+      ),
       cardSurface: AppSurfaces.artworkWash(
         accent,
         base.cardSurface,
-        strength: .04,
+        strength: preset.cardWash,
       ),
-      container: AppSurfaces.artworkWash(accent, base.container, strength: .07),
+      container: AppSurfaces.artworkWash(
+        accent,
+        base.container,
+        strength: preset.containerWash,
+      ),
       containerHigh: AppSurfaces.artworkWash(
         accent,
         base.containerHigh,
-        strength: .10,
+        strength: preset.containerHighWash,
+      ),
+      hover: AppSurfaces.artworkWash(
+        accent,
+        base.hover,
+        strength: preset.hoverWash,
       ),
     );
-    final scheme = _buildColorScheme(accent, Brightness.dark, extension);
+    final scheme = _buildColorScheme(accent, preset.brightness, extension);
 
     return ThemeData(
-      brightness: Brightness.dark,
+      brightness: preset.brightness,
       useMaterial3: true,
       splashFactory: NoSplash.splashFactory,
       colorScheme: scheme,
@@ -38,7 +129,7 @@ abstract final class AppTheme {
       textTheme: AppTypography.textTheme(scheme),
       // Font families are baked into TextTheme styles; set here as fallback.
       fontFamily: 'Inter',
-      fontFamilyFallback: ['JetBrainsMono', 'Roboto'],
+      fontFamilyFallback: const ['JetBrainsMono', 'Roboto'],
 
       // ── Component themes ──
 
@@ -99,13 +190,13 @@ abstract final class AppTheme {
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
           return states.contains(WidgetState.selected)
-              ? AppSurfaces.accentInk(accent)
+              ? extension.accentInk
               : extension.textMuted;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return null;
           return states.contains(WidgetState.selected)
-              ? AppSurfaces.controlSurface(accent, extension.containerHigh)
+              ? extension.controlSurfaceOn(extension.containerHigh)
               : extension.container;
         }),
       ),
@@ -153,7 +244,7 @@ abstract final class AppTheme {
         modalBackgroundColor: extension.containerHigh,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadii.xxl),
+            top: Radius.circular(AppRadii.sheet),
           ),
         ),
         elevation: 0,
@@ -208,10 +299,9 @@ abstract final class AppTheme {
     Brightness brightness,
     AppThemeExtension surfaces,
   ) {
+    final palette = surfaces.preset.palette;
     final onAccent = AppPalette.onAccent(accent);
-    final base = brightness == Brightness.dark
-        ? AppSurfaces.base
-        : Colors.white;
+    final base = brightness == Brightness.dark ? palette.page : Colors.white;
 
     return ColorScheme.fromSeed(
       seedColor: accent,
@@ -221,41 +311,41 @@ abstract final class AppTheme {
       onPrimary: onAccent,
       primaryContainer: accent.withValues(alpha: 0.16),
       onPrimaryContainer: brightness == Brightness.dark
-          ? AppSurfaces.contentPrimary
+          ? palette.contentPrimary
           : Colors.black,
       secondary: accent,
       onSecondary: onAccent,
       secondaryContainer: accent.withValues(alpha: 0.12),
       onSecondaryContainer: brightness == Brightness.dark
-          ? AppSurfaces.contentPrimary
+          ? palette.contentPrimary
           : Colors.black,
       surface: base,
       onSurface: brightness == Brightness.dark
-          ? AppSurfaces.contentPrimary
+          ? palette.contentPrimary
           : Colors.black,
       surfaceContainer: surfaces.container,
-      surfaceContainerLow: AppSurfaces.quiet,
-      surfaceContainerLowest: AppSurfaces.base,
+      surfaceContainerLow: palette.quiet,
+      surfaceContainerLowest: palette.page,
       surfaceContainerHigh: surfaces.containerHigh,
-      surfaceContainerHighest: AppSurfaces.hover,
+      surfaceContainerHighest: palette.hover,
       onSurfaceVariant: brightness == Brightness.dark
-          ? AppSurfaces.contentMuted
+          ? palette.contentMuted
           : Colors.grey.shade600,
-      outline: AppSurfaces.borderSubtle,
-      outlineVariant: AppSurfaces.borderFaint,
+      outline: palette.borderSubtle,
+      outlineVariant: palette.borderFaint,
       shadow: Colors.black,
-      scrim: AppSurfaces.scrim,
+      scrim: palette.scrim,
       inverseSurface: brightness == Brightness.dark
           ? Colors.white
-          : AppSurfaces.base,
+          : palette.page,
       onInverseSurface: brightness == Brightness.dark
           ? Colors.black
-          : AppSurfaces.contentPrimary,
+          : palette.contentPrimary,
       inversePrimary: accent,
-      error: AppPalette.danger,
-      onError: AppPalette.onAccent(AppPalette.danger),
-      errorContainer: AppPalette.danger.withValues(alpha: 0.16),
-      onErrorContainer: AppPalette.danger,
+      error: palette.danger,
+      onError: AppPalette.onAccent(palette.danger),
+      errorContainer: palette.danger.withValues(alpha: 0.16),
+      onErrorContainer: palette.danger,
     );
   }
 
@@ -449,11 +539,11 @@ abstract final class AppTheme {
     return CardThemeData(
       color: ext.cardSurface,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shadowColor: Colors.transparent,
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        side: BorderSide(color: ext.borderSubtle),
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide.none,
       ),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -467,10 +557,10 @@ abstract final class AppTheme {
     return DialogThemeData(
       backgroundColor: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.38),
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.xxl),
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
       ),
       titleTextStyle: AppTypography.titleLarge.copyWith(color: ext.textPrimary),
       contentTextStyle: AppTypography.body.copyWith(color: ext.textSecondary),
@@ -484,10 +574,8 @@ abstract final class AppTheme {
       style: MenuStyle(
         backgroundColor: WidgetStateProperty.all(ext.containerHigh),
         surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-        elevation: WidgetStateProperty.all(6),
-        shadowColor: WidgetStateProperty.all(
-          Colors.black.withValues(alpha: 0.32),
-        ),
+        elevation: WidgetStateProperty.all(2),
+        shadowColor: WidgetStateProperty.all(AppShadows.color),
         shape: WidgetStateProperty.all(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -509,8 +597,8 @@ abstract final class AppTheme {
     return PopupMenuThemeData(
       color: ext.containerHigh,
       surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shadowColor: Colors.black.withValues(alpha: 0.32),
+      elevation: 2,
+      shadowColor: AppShadows.color,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.lg),
         side: BorderSide(color: ext.borderSubtle),
@@ -526,26 +614,18 @@ abstract final class AppTheme {
     return ChipThemeData(
       backgroundColor: ext.container,
       disabledColor: ext.surfaceDisabled,
-      selectedColor: AppSurfaces.controlSurface(
-        scheme.primary,
-        ext.cardSurface,
-      ),
-      secondarySelectedColor: AppSurfaces.controlSurface(
-        scheme.primary,
-        ext.cardSurface,
-      ),
+      selectedColor: ext.controlSurfaceOn(ext.cardSurface),
+      secondarySelectedColor: ext.controlSurfaceOn(ext.cardSurface),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       labelPadding: const EdgeInsets.symmetric(horizontal: 8),
       labelStyle: AppTypography.label.copyWith(color: ext.textPrimary),
-      secondaryLabelStyle: AppTypography.label.copyWith(
-        color: AppSurfaces.accentInk(scheme.primary),
-      ),
-      brightness: Brightness.dark,
+      secondaryLabelStyle: AppTypography.label.copyWith(color: ext.accentInk),
+      brightness: ext.preset.brightness,
       elevation: 0,
       shadowColor: Colors.transparent,
       pressElevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.pill),
+        borderRadius: BorderRadius.circular(AppRadii.chip),
         side: BorderSide(color: ext.borderSubtle),
       ),
       selectedShadowColor: Colors.transparent,
@@ -605,7 +685,7 @@ abstract final class AppTheme {
   ) {
     OutlineInputBorder outline(Color color, {double width = 1}) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadii.lg),
+          borderRadius: BorderRadius.circular(AppRadii.input),
           borderSide: BorderSide(color: color, width: width),
         );
 

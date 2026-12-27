@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -22,6 +21,7 @@ import 'package:nekaido_pre/presentation/player/widgets/mobile_player_overlay.da
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,20 +30,8 @@ import 'player_loading_test.dart' as player_fakes;
 
 class _UnusedRepository extends Fake implements AnimeRepository {}
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _Player extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
 class _OverlayBackend extends player_fakes.Backend {
   int playPauseCalls = 0;
-  @override
-  Player get player => _Player();
   @override
   Future<void> setRate(double rate) async {}
   @override
@@ -239,12 +227,18 @@ void main() {
         await tester.tap(find.text('Open details'));
         await tester.pumpAndSettle();
         if (size.width < size.height) {
-          expect(find.text('Episode 1'), findsOneWidget);
           final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor));
           expect(
             menu.style!.backgroundColor!.resolve({}),
             AppSurfaces.artworkMenu(Colors.blue),
           );
+          await tester.scrollUntilVisible(
+            find.text('Episode 1'),
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Episode 1'), findsOneWidget);
         }
         final back = find.byKey(const ValueKey('details-back'));
         final rect = tester.getRect(back);
@@ -302,9 +296,15 @@ void main() {
         closeTo(size.width - 16 - 23, 1),
       );
       if (size.width < 600) {
-        final search = find.byType(TextField);
+        final searchButton = find.byKey(
+          const ValueKey('library-search-button'),
+        );
         final sort = find.byTooltip('Sort library');
         final list = find.byTooltip('List view');
+        expect(searchButton, findsOneWidget);
+        await tester.tap(searchButton);
+        await tester.pumpAndSettle();
+        final search = find.byType(TextField);
         expect(
           tester.getCenter(search).dy,
           greaterThan(tester.getCenter(sort).dy + 20),
@@ -317,6 +317,8 @@ void main() {
         await tester.tap(find.byTooltip('Clear search'));
         await tester.pumpAndSettle();
         tester.testTextInput.hide();
+        await tester.tap(searchButton);
+        await tester.pumpAndSettle();
       }
       final navigation = find.byTooltip('Library navigation');
       if (navigation.evaluate().isEmpty) {
@@ -337,9 +339,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
       if (size.width < 600) {
-        expect(find.byType(BackButton).hitTestable(), findsOneWidget);
+        expect(find.byType(AppBackButton).hitTestable(), findsOneWidget);
         expect(
-          tester.getTopLeft(find.byType(BackButton)).dy,
+          tester.getTopLeft(find.byType(AppBackButton)).dy,
           greaterThanOrEqualTo(32),
         );
       } else {

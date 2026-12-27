@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
+import 'package:nekaido_pre/providers/scan_provider.dart';
 
 class ScanRepository extends Fake implements AnimeRepository {
   int reconciliations = 0;
@@ -104,5 +105,27 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
     expect(repo.reconciliations, 1);
+  });
+
+  test('ScanController surfaces unavailable folder error while still scanning valid roots', () async {
+    final repo = ScanRepository();
+    final scanner = FileDiscoveryService(repo);
+    final directory = await Directory.systemTemp.createTemp('hialyth-scan-ctrl-');
+    addTearDown(() => directory.delete(recursive: true));
+    final missing = '${directory.path}/unavailable';
+    final valid = '${directory.path}/available';
+    await Directory(valid).create();
+    await File('$valid/Show - 01.mkv').create();
+
+    final controller = ScanController(scanner);
+    addTearDown(controller.dispose);
+    final result = await controller.scan([missing, valid]);
+
+    expect(result.outcome, ScanOutcome.failed);
+    expect(result.errors, [missing]);
+    expect(result.completed, 2);
+    expect(result.total, 2);
+    expect(repo.reconciliations, 1);
+    expect(repo.grouped!['Show'], ['$valid/Show - 01.mkv']);
   });
 }

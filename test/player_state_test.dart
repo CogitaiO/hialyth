@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/services/aniskip_service.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_state.dart';
 
 void main() {
@@ -46,8 +46,8 @@ void main() {
         ui: state.ui.copyWith(isUiVisible: false, isSidebarOpen: true),
         tracks: state.tracks.copyWith(
           volume: 65,
-          audioTracks: const [AudioTrack('jpn', null, null)],
-          subtitleTracks: const [SubtitleTrack('rus', null, null)],
+          audioTracks: const [PlaybackAudioTrack('jpn', null, null)],
+          subtitleTracks: const [PlaybackSubtitleTrack('rus', null, null)],
         ),
       );
 
@@ -64,8 +64,14 @@ void main() {
       expect(updated.isPiP, isFalse);
 
       expect(updated.volume, 65);
-      expect(updated.audioTracks, const [AudioTrack('jpn', null, null)]);
-      expect(updated.subtitleTracks, const [SubtitleTrack('rus', null, null)]);
+      expect(
+        updated.audioTracks,
+        const [PlaybackAudioTrack('jpn', null, null)],
+      );
+      expect(
+        updated.subtitleTracks,
+        const [PlaybackSubtitleTrack('rus', null, null)],
+      );
     });
 
     test('keeps flat getters in sync with grouped state', () {
@@ -113,6 +119,62 @@ void main() {
       );
 
       expect(cleared.activeSkip, isNull);
+    });
+  });
+
+  group('PlayerTrackMetadata', () {
+    test('keeps language and title metadata separate', () {
+      final audio = PlayerTrackMetadata.fromAudio(
+        const PlaybackAudioTrack('2', 'Crunchyroll Dub', 'eng'),
+      );
+      expect(audio.kind, PlayerTrackKind.audio);
+      expect(audio.title, 'Crunchyroll Dub');
+      expect(audio.language, 'eng');
+      expect(audio.languageLabel, 'English');
+      expect(audio.release, isNull);
+
+      final bare = PlayerTrackMetadata.fromAudio(
+        const PlaybackAudioTrack('3', null, null),
+      );
+      expect(bare.title, isNull);
+      expect(bare.language, isNull);
+      expect(bare.languageLabel, isNull);
+    });
+
+    test('resolves external subtitle release metadata and duplicates', () {
+      final resolved = PlayerTrackMetadata.resolveSubtitles(
+        const [
+          PlaybackSubtitleTrack('s1', '02.ass', 'rus'),
+          PlaybackSubtitleTrack('s2', '02.ass', 'rus'),
+          PlaybackSubtitleTrack('s3', 'Signs.ass', null),
+          PlaybackSubtitleTrack('s4', '03.srt', 'eng'),
+        ],
+        externalSubsMap: const {
+          '02.ass': ['Crunchyroll', 'Надписи'],
+          'Signs.ass': ['Signs / Songs'],
+        },
+      );
+
+      expect(resolved.map((track) => track.release).toList(), [
+        'Crunchyroll',
+        'Надписи',
+        'Signs / Songs',
+        null,
+      ]);
+      expect(resolved[0].title, '02.ass');
+      expect(resolved[0].language, 'rus');
+      expect(resolved[0].languageLabel, 'Russian');
+      expect(resolved[2].languageLabel, isNull);
+      expect(resolved[3].languageLabel, 'English');
+    });
+
+    test('maps common ISO codes and hides undetermined languages', () {
+      expect(PlayerTrackLanguage.label('jpn'), 'Japanese');
+      expect(PlayerTrackLanguage.label('ru'), 'Russian');
+      expect(PlayerTrackLanguage.label('pt-BR'), 'Portuguese');
+      expect(PlayerTrackLanguage.label('und'), isNull);
+      expect(PlayerTrackLanguage.label('  '), isNull);
+      expect(PlayerTrackLanguage.label('xyz'), 'XYZ');
     });
   });
 }

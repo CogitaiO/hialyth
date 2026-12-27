@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 import 'document_access.dart';
@@ -132,6 +134,20 @@ class MangaDocuments {
 
   Future<void> trimCache() async {
     await DocumentAccess.trimCache();
+  }
+
+  /// Deletes all materialized archive/page cache files in the app cache.
+  Future<void> clearCache() async {
+    try {
+      await DocumentAccess.clearCache();
+    } on MissingPluginException {
+      if (Platform.isAndroid) rethrow;
+      // Desktop/no SAF host: there is no materialized archive cache.
+    } on PlatformException catch (error) {
+      throw MangaDocumentsException(
+        error.message ?? 'Could not clear the archive cache',
+      );
+    }
   }
 }
 

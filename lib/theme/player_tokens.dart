@@ -78,4 +78,9 @@ abstract final class PlayerTokens {
   static const double skipRailGap = 4;
   static const double skipRailHeight = 3;
   static const double skipRailInset = 4;
+
+  /// Next-episode overlay geometry.
+  static const double nextEpisodeCountdownSize = 120;
+  static const double nextEpisodeRingStroke = 8;
+  static const Size nextEpisodeButtonMinSize = Size(88, 48);
 }

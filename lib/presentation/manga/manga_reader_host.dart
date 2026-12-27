@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../data/repositories/manga_repository.dart';
+import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_page_loader.dart';
 import '../../data/services/manga_progress_saver.dart';
 import '../../domain/manga.dart';
@@ -15,6 +16,8 @@ import '../manga_reader/manga_image_page.dart';
 import '../manga_reader/manga_reader_screen.dart';
 import '../manga_reader/reader_behavior.dart';
 import '../manga_reader/reader_page.dart';
+import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import 'manga_chapter_sheet.dart';
 
 /// Opens the local manga reader on the saved chapter/page (or a chosen
@@ -73,6 +76,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
   int _page = 0;
   ReadingMode _mode = ReadingMode.pagedRtl;
   bool _completed = false;
+  String? _coverPath;
   final Map<int, double> _pageAspects = {};
   void _schedulePrefetch() {
     final manga = _manga;
@@ -330,9 +334,8 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _showChapterSheet() async {
@@ -343,6 +346,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       context,
       manga,
       currentChapter: _chapterIndex,
+      artworkSource: _coverPath,
       onRemoveChapter: (item, chapter) =>
           scan.removeChapterFromLibrary(item, chapter),
       onMergeDuplicate: (item, chapter) => scan.mergeDuplicateChapters(
@@ -419,7 +423,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(
                 child: Center(
                   child: Padding(
@@ -456,7 +463,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(
                 child: Center(
                   child: Padding(
@@ -482,7 +492,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         body: SafeArea(
           child: Column(
             children: [
-              Align(alignment: Alignment.centerLeft, child: const BackButton()),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: const AppBackButton(),
+              ),
               Expanded(child: Center(child: Text(l10n.mangaReaderImageError))),
             ],
           ),
@@ -516,30 +529,36 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
     final chapterIdentity = chapter.stableKey.isEmpty
         ? '$chapterIndex'
         : chapter.stableKey;
-    return MangaReaderScreen(
-      key: ValueKey('${manga.id}:$chapterIdentity'),
-      title: manga.title,
-      chapterTitle: chapter.title,
-      chapterIndex: chapterIndex,
-      chapterCount: manga.chapters.length,
-      pages: pages,
-      initialPage: initialPage,
-      initialMode: _mode,
-      onChooseChapter: _showChapterSheet,
-      onPageChanged: (page) {
-        setState(() => _page = page);
-        _saver?.schedule(chapter.stableKey, chapterIndex, page);
-        _schedulePrefetch();
-      },
-      onModeChanged: (mode) {
-        _mode = mode;
-        ref.read(mangaReaderModeProvider.notifier).setMode(mode);
-        _schedulePrefetch();
-      },
-      onNextChapter: hasNext ? () => _openChapter(nextIndex) : null,
-      onFinishManga: hasNext ? null : _finishManga,
-      isLastChapter: !hasNext,
-      isCompleted: _completed,
+    final coverState = MangaCoverCache.resolveState(manga);
+    final coverPath = coverState.isError ? null : coverState.path;
+    _coverPath = coverPath;
+    return ArtworkThemeScope(
+      artworkSource: coverPath,
+      builder: (context) => MangaReaderScreen(
+        key: ValueKey('${manga.id}:$chapterIdentity'),
+        title: manga.title,
+        chapterTitle: chapter.title,
+        chapterIndex: chapterIndex,
+        chapterCount: manga.chapters.length,
+        pages: pages,
+        initialPage: initialPage,
+        initialMode: _mode,
+        onChooseChapter: _showChapterSheet,
+        onPageChanged: (page) {
+          setState(() => _page = page);
+          _saver?.schedule(chapter.stableKey, chapterIndex, page);
+          _schedulePrefetch();
+        },
+        onModeChanged: (mode) {
+          _mode = mode;
+          ref.read(mangaReaderModeProvider.notifier).setMode(mode);
+          _schedulePrefetch();
+        },
+        onNextChapter: hasNext ? () => _openChapter(nextIndex) : null,
+        onFinishManga: hasNext ? null : _finishManga,
+        isLastChapter: !hasNext,
+        isCompleted: _completed,
+      ),
     );
   }
 }

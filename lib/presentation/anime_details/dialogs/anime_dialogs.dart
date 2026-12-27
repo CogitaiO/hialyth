@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 
@@ -7,11 +6,12 @@ import '../../../../domain/anime.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../theme/app_icons.dart';
-import '../../../theme/app_palette.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
+import '../../../widgets/artwork_theme_scope.dart';
 import '../../../core/localization/l10n.dart';
 import 'collection_dialog.dart';
+import 'edit_anime_dialog.dart';
 
 class AnimeDialogs {
   static Future<void> openFolderInOs(
@@ -21,9 +21,9 @@ class AnimeDialogs {
 
   static void showAnimeStatsDialog(
     BuildContext context,
-    Anime anime,
-    Color accentColor,
-  ) {
+    Anime anime, [
+    Color? accentColor,
+  ]) {
     int watchedCount = anime.episodePaths
         .toSet()
         .intersection(anime.watchedEpisodes.toSet())
@@ -32,63 +32,65 @@ class AnimeDialogs {
     String dateAdded =
         "${anime.dateAdded.day.toString().padLeft(2, '0')}.${anime.dateAdded.month.toString().padLeft(2, '0')}.${anime.dateAdded.year}";
 
+    final resolvedAccent = accentColor ?? context.appTheme.accent;
     showDialog(
       context: context,
-      builder: (context) {
-        final tokens = context.appTheme;
-        return AlertDialog(
-          backgroundColor: tokens.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-          ),
-          title: Row(
-            children: [
-              Icon(AppIcons.stats, color: accentColor),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                context.l10n.detailsInformation,
-                style: TextStyle(color: tokens.textPrimary),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildStatRow(context, context.l10n.detailsAdded, dateAdded),
-              const SizedBox(height: AppSpacing.sm),
-              _buildStatRow(
-                context,
-                context.l10n.detailsWatchedLabel,
-                context.l10n.detailsWatched(
-                  anime.sortedEpisodes.length,
-                  watchedCount,
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: resolvedAccent,
+        builder: (context) {
+          final tokens = context.appTheme;
+          final accentInk = tokens.accentInk;
+          return AlertDialog(
+            backgroundColor: tokens.containerHigh,
+            title: Row(
+              children: [
+                Icon(AppIcons.stats, color: accentInk),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  context.l10n.detailsInformation,
+                  style: TextStyle(color: tokens.textPrimary),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildStatRow(context, context.l10n.detailsAdded, dateAdded),
+                const SizedBox(height: AppSpacing.sm),
+                _buildStatRow(
+                  context,
+                  context.l10n.detailsWatchedLabel,
+                  context.l10n.detailsWatched(
+                    anime.sortedEpisodes.length,
+                    watchedCount,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _buildStatRow(
+                  context,
+                  context.l10n.detailsWatchTime,
+                  context.l10n.detailsHours(totalHours.toStringAsFixed(1)),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _buildStatRow(
+                  context,
+                  context.l10n.detailsFolderLabel,
+                  anime.folderPath ?? context.l10n.commonUnknown,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(
+                  context.l10n.dialogClose,
+                  style: TextStyle(color: accentInk),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              _buildStatRow(
-                context,
-                context.l10n.detailsWatchTime,
-                context.l10n.detailsHours(totalHours.toStringAsFixed(1)),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _buildStatRow(
-                context,
-                context.l10n.detailsFolderLabel,
-                anime.folderPath ?? context.l10n.commonUnknown,
-              ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                context.l10n.dialogClose,
-                style: TextStyle(color: accentColor),
-              ),
-            ),
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -98,120 +100,16 @@ class AnimeDialogs {
     Anime anime,
     Color accentColor,
   ) {
-    TextEditingController titleController = TextEditingController(
-      text: anime.title,
-    );
-    TextEditingController coverController = TextEditingController(
-      text: anime.coverUrl ?? '',
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final tokens = ctx.appTheme;
-        return AlertDialog(
-          backgroundColor: tokens.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-          ),
-          title: Row(
-            children: [
-              Icon(AppIcons.edit, color: accentColor),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                context.l10n.dialogEdit,
-                style: TextStyle(color: tokens.textPrimary),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleController,
-                  style: TextStyle(color: tokens.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: ctx.l10n.detailsTitleField,
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: accentColor),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  controller: coverController,
-                  style: TextStyle(color: tokens.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: ctx.l10n.detailsPosterUrl,
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: accentColor),
-                    ),
-                    suffixIcon: IconButton(
-                      icon: Icon(AppIcons.imageSearch, color: accentColor),
-                      onPressed: () async {
-                        final result = await FilePicker.pickFile(
-                          type: FileType.image,
-                        );
-                        if (result?.path != null) {
-                          coverController.text = result!.path!;
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                ctx.l10n.dialogCancel,
-                style: TextStyle(color: tokens.textMuted),
-              ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: accentColor,
-                foregroundColor: AppPalette.onAccent(accentColor),
-              ),
-              onPressed: () async {
-                try {
-                  await ref
-                      .read(animeRepoProvider)
-                      .editAnimeDetails(
-                        anime,
-                        titleController.text.trim(),
-                        coverController.text.trim(),
-                      );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (_) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(ctx.l10n.commonSaveFailed)),
-                    );
-                  }
-                }
-              },
-              child: Text(
-                ctx.l10n.dialogSave,
-                style: TextStyle(color: AppPalette.onAccent(accentColor)),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    showEditAnimeDialog(context, anime, artworkColor: accentColor);
   }
 
   static void showCollectionDialog(
     BuildContext context,
     WidgetRef ref,
     Anime anime,
-    Color accentColor,
-  ) {
+    Color? accentColor, {
+    String? artworkSource,
+  }) {
     final allCollections = ref.read(allCollectionsProvider);
     final availableCollections = allCollections
         .where((c) => !anime.customCollections.contains(c))
@@ -222,14 +120,18 @@ class AnimeDialogs {
       animationStyle: AppMotion.isReduced(context)
           ? AnimationStyle.noAnimation
           : null,
-      builder: (_) => CollectionDialog(
-        collections: availableCollections,
-        accentColor: accentColor,
-        onSave: (name) async {
-          if (!anime.customCollections.contains(name)) {
-            await repository.addToCollection(anime.id, name);
-          }
-        },
+      builder: (_) => ArtworkThemeScope(
+        artworkColor: accentColor,
+        artworkSource: artworkSource,
+        builder: (dialogContext) => CollectionDialog(
+          collections: availableCollections,
+          accentColor: dialogContext.appTheme.accent,
+          onSave: (name) async {
+            if (!anime.customCollections.contains(name)) {
+              await repository.addToCollection(anime.id, name);
+            }
+          },
+        ),
       ),
     );
   }

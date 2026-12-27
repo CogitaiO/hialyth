@@ -27,7 +27,7 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ## Highlights
 
 - **Local-first.** Hialyth indexes the anime and manga folders you choose and never uploads or deletes your media. Libraries, metadata, progress, collections, and settings live in local Isar databases.
-- **Made for a phone.** True-black surfaces, a collapsing library header, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
+- **Made for a phone.** True-black surfaces, a compact shared library toolbar, thumb-sized controls, and a navigation drawer you can pull from anywhere in the left half of the screen.
 - **Artwork-led.** Accent colors are drawn from the current poster. When a poster is missing, Hialyth creates a deterministic tinted placeholder from the title.
 - **A player, not a launcher.** MediaKit / libmpv playback with audio and subtitle tracks, resumable progress, next-episode flow, picture-in-picture, and automatic OP/ED skipping through AniSkip.
 - **A poster you can pick up.** On mobile, drag a corner of the title poster to lift, rotate, and settle it back into place. The gesture is disabled on desktop and when Reduce motion is on.
@@ -47,8 +47,8 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ### Playback
 
 - Local playback through MediaKit / libmpv.
-- Audio and subtitle track selection.
-- Episode notes and progress saved back to Isar.
+- Audio and subtitle track selection with language and release metadata, selected-track visibility, and persisted per-title choices.
+- Episode notes and progress saved back to Isar; the player sidebar shows a compact header, and notes show a live timecode with keyboard-aware scrolling.
 - Automatic opening/ending skip when AniSkip returns timestamps.
 - Next-episode prompt and picture-in-picture.
 
@@ -64,7 +64,15 @@ Hialyth is a Flutter app for organizing and enjoying a local anime and manga col
 ### Interface
 
 - AMOLED-friendly black surfaces with artwork-derived accents.
-- Collapsing library header with pinned status filters.
+- Compact shared library toolbar with expandable search, fixed Anime/Manga switch, and scrollable quick filters.
+- Readable file, folder, and episode labels with full paths available in tooltips.
+- Shared 48 dp back controls, book-style chapter icons, tonal current-row markers, and sanitized descriptions.
+- Manga covers with distinct loading/error/monogram states, 2:3 spread cropping with Left/Center/Right focus, and list actions inside the card surface.
+- Chapter sheet header with manga title and numbered fallbacks, danger-styled removal with named targets, high-contrast current chapter rows, and a single chapter label in the reader header.
+- Unified anime and manga details with cover-derived backdrop, exact 2:3 covers, one primary Read/Continue action, flat metadata tags and episode rows, shared expandable descriptions, and long-press cover/title action sheets with danger-styled removal.
+- Collection dialog separates creating a new collection from selecting an existing one with checkmarks, Create/Add labels, and compact-landscape keyboard scrolling; Planned titles auto-promote to Watching on saved progress without overriding manual Completed/Dropped, filter counts stay aligned, and Continue Watching shows the exact resume point (`Ep. N · M:SS`).
+- Title surfaces, dropdown menus, dialogs, sheets, manga chapter lists, and collection menus use the poster/cover color when available; global chrome uses the selected accent, and titles without a usable poster switch to the neutral theme.
+- Compact Settings tabs scroll with fade cues and auto-reveal the active tab, with accessible 48 dp targets and large-text fit.
 - Left navigation drawer with a wide swipe zone; Android's system Back edge stays free.
 - Grid and list layouts, search, sorting, and reduced-motion support.
 
@@ -111,16 +119,18 @@ The debug APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Relea
 
 ### Versioning
 
-Stable releases use `MAJOR.MINOR.PATCH`. From `0.7.0`, choose `patch` for a fix (`0.7.1`), `minor` for new features (`0.8.0`), or `major` for a breaking release (`1.0.0`). Use `stable` to promote an existing preview, e.g. `0.7.0-beta.2` → `0.7.0`.
+Stable releases use `MAJOR.MINOR.PATCH`. From `0.7.0`, choose `patch` for a fix (`0.7.1`), `minor` for new features (`0.8.0`), or `major` for a breaking release (`1.0.0`). Use `stable` to promote an existing preview, e.g. `0.7.0-beta.2` → `0.7.0`. Use `beta` to start a preview from a stable version by advancing to the next patch (`0.7.3` → `0.7.4-beta.1`) or to continue the current preview (`0.7.4-beta.1` → `0.7.4-beta.2`).
 
 ```bash
 git fetch --tags
+python3 tool/android_release.py prepare beta --dry-run
+python3 tool/android_release.py prepare beta
 python3 tool/android_release.py prepare patch --dry-run
 python3 tool/android_release.py prepare patch
 python3 tool/android_release.py version
 ```
 
-Run one increment per release. `prepare` updates only `pubspec.yaml`. The build number after `+` increases above both the current build and all local release tags. The command prints the matching tag (e.g. `v0.7.1`) without creating or pushing it.
+Run one increment per release. `prepare` updates only `pubspec.yaml` and leaves it untouched on error. The build number after `+` increases above both the current build and every build number in local `v*` tags. All local release tags are checked too, so a stale version, an older version, or a version whose number is already tagged is rejected safely instead of being reused. The command prints the matching tag (e.g. `v0.7.1`) without creating or pushing it.
 
 After changing `lib/domain/anime.dart`, regenerate the Isar model:
 

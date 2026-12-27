@@ -128,9 +128,8 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mount(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: home,
@@ -322,8 +321,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hide extra copy'));
     await tester.pumpAndSettle();
-    expect(find.text('Remove chapter / source?'), findsOneWidget);
-    await tester.tap(find.text('Remove'));
+    expect(
+      find.byKey(const ValueKey('manga-chapter-confirm-dialog')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Hide "'), findsOneWidget);
+    expect(
+      find.textContaining('Files on disk are not deleted'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Hide'));
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
@@ -340,6 +347,8 @@ void main() {
     final lastScanBeforeRescan = mounted.container
         .read(mangaScanProvider)
         .lastScan;
+    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-rescan')));
     await _pumpUntil(tester, () {
       final scan = mounted.container.read(mangaScanProvider);
@@ -386,6 +395,8 @@ void main() {
       ),
       findsWidgets,
     );
+    await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
     await _pumpUntil(
       tester,
@@ -434,6 +445,8 @@ void main() {
       coverDir: coverDir,
       metadataService: service,
     );
+    await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
     await _pumpUntil(
       tester,
@@ -570,9 +583,13 @@ void main() {
       );
 
       expect(repository.mangasForTest, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await tester.pumpAndSettle();
       expect(
         tester
-            .widget<IconButton>(find.byKey(const ValueKey('manga-add-folder')))
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('manga-add-folder')),
+            )
             .onPressed,
         isNotNull,
       );

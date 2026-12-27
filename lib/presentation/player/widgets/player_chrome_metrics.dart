@@ -25,13 +25,11 @@ abstract final class PlayerChromeMetrics {
   static const double mobileSkipGap = 8;
   static const double mobileTimeLabelBottom = 36;
 
-  static const double dockInnerHorizontalPadding = 12;
   static const double dockInnerVerticalPadding = 8;
 
   static const double desktopTimelineGap = 4;
   static const double desktopControlRowHeight = PlayerTokens.primaryDesktopSize;
   static const double mobileTransportGap = 44;
-  static const double mobileActionSlotSize = PlayerTokens.mobileStepSize;
 
   static const double skipButtonHeight = 48;
   static const double subtitleHorizontalPadding = 16;

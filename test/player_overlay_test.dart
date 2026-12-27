@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/data/services/aniskip_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
@@ -14,6 +13,7 @@ import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_status_overlay.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,21 +53,8 @@ class _FadeHarnessState extends State<_FadeHarness> {
   );
 }
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _FakePlayer extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
 class _RecordingBackend extends player_fakes.Backend {
   final seeks = <Duration>[];
-
-  @override
-  Player get player => _FakePlayer();
 
   @override
   Future<void> seek(Duration value) async => seeks.add(value);
@@ -323,7 +310,7 @@ void main() {
         engine: backend,
         discordService: player_fakes.Presence(),
       );
-      final audio = AudioTrack('eng', 'English', 'eng');
+      final audio = PlaybackAudioTrack('eng', 'English', 'eng');
       notifier.state = notifier.state.copyWith(
         playback: notifier.state.playback.copyWith(
           animeId: 1,
@@ -539,6 +526,79 @@ void main() {
     },
   );
 
+  testWidgets('sidebar decodes SAF labels and disambiguates duplicate names', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final prefs = await SharedPreferences.getInstance();
+    final notifier = await _notifier(prefs);
+    String safDocument(String path) =>
+        'content://com.android.externalstorage.documents/document/'
+        '${Uri.encodeComponent('primary:$path')}';
+    final first = safDocument(
+      'Download/Season 1/[NC-Raws] Show - 01 [1080p].mkv',
+    );
+    final second = safDocument(
+      'Download/Season 2/[NC-Raws] Show - 01 [1080p].mkv',
+    );
+    final third = safDocument('Download/Аниме/Серия 02 - Японский.mkv');
+    final anime = Anime()
+      ..id = 1
+      ..title = 'Sidebar Labels'
+      ..episodePaths = [first, second, third];
+    notifier.state = notifier.state.copyWith(
+      playback: notifier.state.playback.copyWith(
+        animeId: 1,
+        videoPath: first,
+        playlist: [first, second, third],
+        isLoading: false,
+        isPlaying: false,
+      ),
+      ui: notifier.state.ui.copyWith(isUiVisible: true, isSidebarOpen: true),
+    );
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerProvider.overrideWith(() => notifier),
+          sharedPrefsProvider.overrideWithValue(prefs),
+          animeDetailsProvider(1).overrideWith((ref) => Stream.value(anime)),
+        ],
+        child: _app(
+          Stack(children: [PlayerSidebar(playerFocusNode: focusNode)]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Season 1 / [NC-Raws] Show - 01 [1080p].mkv'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Season 2 / [NC-Raws] Show - 01 [1080p].mkv'),
+      findsOneWidget,
+    );
+    expect(find.text('Серия 02 - Японский.mkv'), findsOneWidget);
+    expect(find.textContaining('%3A'), findsNothing);
+    expect(find.textContaining('content://'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Tooltip &&
+            widget.message ==
+                'primary:Download/Season 1/[NC-Raws] Show - 01 [1080p].mkv',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'auto-next Cancel stops countdown once and letting it finish opens one next episode',
     (tester) async {
@@ -589,6 +649,58 @@ void main() {
       notifier.dispose();
     },
   );
+
+  testWidgets('opening the speed menu keeps controls visible past auto-hide', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final prefs = await SharedPreferences.getInstance();
+    final notifier = PlayerNotifier(
+      player_fakes.Repository(),
+      prefs,
+      engine: player_fakes.Backend(),
+      discordService: player_fakes.Presence(),
+    );
+    addTearDown(() {
+      if (notifier.mounted) notifier.dispose();
+    });
+    notifier.state = notifier.state.copyWith(
+      playback: notifier.state.playback.copyWith(
+        videoPath: '/episode.mkv',
+        isLoading: false,
+        isPlaying: true,
+        position: const Duration(seconds: 10),
+        duration: const Duration(seconds: 100),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerProvider.overrideWith(() => notifier),
+          sharedPrefsProvider.overrideWithValue(prefs),
+        ],
+        child: _app(const Scaffold(body: PlayerOverlay())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Speed'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<double>), findsWidgets);
+    expect(notifier.state.isUiVisible, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    expect(notifier.state.isUiVisible, isTrue);
+
+    await tester.tapAt(const Offset(4, 600));
+    await tester.pumpAndSettle();
+    expect(notifier.state.isUiVisible, isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(notifier.state.isUiVisible, isFalse);
+  });
 }
 
 class _AutoNextBackend extends player_fakes.Backend {
