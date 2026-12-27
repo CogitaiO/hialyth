@@ -4,6 +4,7 @@ import '../../../theme/app_motion.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/operation.dart';
 import '../../../../domain/anime.dart';
 import '../../../../widgets/anime_artwork.dart';
 import '../../../../providers/repositories_provider.dart';
@@ -195,8 +196,26 @@ class _StatusMenu extends ConsumerWidget {
                     : Colors.transparent,
               ),
             ),
-            onPressed: () =>
-                ref.read(animeRepoProvider).updateStatus(anime.id, status),
+            onPressed: () async {
+              OperationOutcome<bool> outcome;
+              try {
+                outcome = await ref
+                    .read(animeRepoProvider)
+                    .updateStatus(anime.id, status);
+              } catch (error, stack) {
+                outcome = OperationFailure(
+                  OperationAttempt('mutation'),
+                  'updateStatus',
+                  error,
+                  stack,
+                );
+              }
+              if (context.mounted && outcome is OperationFailure) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(content: Text(context.l10n.commonOperationFailed)),
+                );
+              }
+            },
             child: Text(
               _label(context, status),
               style: TextStyle(
@@ -343,7 +362,24 @@ class _MoreMenu extends ConsumerWidget {
           case 'stats':
             AnimeDialogs.showAnimeStatsDialog(context, anime, tokens.accent);
           case 'mark_all':
-            await ref.read(animeRepoProvider).markAllEpisodesWatched(anime.id);
+            OperationOutcome<bool> outcome;
+            try {
+              outcome = await ref
+                  .read(animeRepoProvider)
+                  .markAllEpisodesWatched(anime.id);
+            } catch (error, stack) {
+              outcome = OperationFailure(
+                OperationAttempt('mutation'),
+                'markAllWatched',
+                error,
+                stack,
+              );
+            }
+            if (context.mounted && outcome is OperationFailure) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text(context.l10n.commonOperationFailed)),
+              );
+            }
         }
       },
       child: _HoverButton(

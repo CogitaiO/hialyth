@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/operation.dart';
 import '../../data/services/manga_index_models.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
@@ -18,11 +19,18 @@ class MangaIndexingScreen extends ConsumerWidget {
     WidgetRef ref,
     MangaIgnoredEntry entry,
   ) async {
-    await ref.read(mangaScanProvider.notifier).restoreIgnoredEntry(entry);
+    final outcome = await ref
+        .read(mangaScanProvider.notifier)
+        .restoreIgnoredEntry(entry);
     ref.read(mangaIgnoredEntriesProvider.notifier).reload();
     if (!context.mounted) return;
+    final message = outcome is Applied<void>
+        ? context.l10n.mangaRestored
+        : outcome is Partial<void>
+        ? context.l10n.mangaRestorePartial
+        : context.l10n.commonOperationFailed;
     ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(context.l10n.mangaRestored)));
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -81,9 +89,16 @@ class MangaIndexingScreen extends ConsumerWidget {
                       ),
                       value: collapseDownloadCopies,
                       onChanged: (value) async {
-                        await ref
+                        final saved = await ref
                             .read(mangaCollapseDownloadCopiesProvider.notifier)
                             .setCollapseDownloadCopies(value);
+                        if (context.mounted && !saved) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.commonOperationFailed),
+                            ),
+                          );
+                        }
                       },
                     ),
                   ),
@@ -101,9 +116,16 @@ class MangaIndexingScreen extends ConsumerWidget {
                       subtitle: Text(l10n.mangaAutoMergeDescription),
                       value: autoMerge,
                       onChanged: (value) async {
-                        await ref
+                        final saved = await ref
                             .read(mangaAutoMergeProvider.notifier)
                             .setAutoMerge(value);
+                        if (context.mounted && !saved) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.commonOperationFailed),
+                            ),
+                          );
+                        }
                       },
                     ),
                   ),

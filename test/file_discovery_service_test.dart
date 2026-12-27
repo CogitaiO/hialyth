@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -35,16 +36,19 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           expect(call.method, 'scan');
-          return [
-            {
-              'name': 'Example - 01.mkv',
-              'uri': 'content://provider/tree/a/document/1',
-            },
-            {
-              'name': 'Example - 02.mkv',
-              'uri': 'content://provider/tree/a/document/2',
-            },
-          ];
+          return {
+            'complete': true,
+            'entries': [
+              {
+                'name': 'Example - 01.mkv',
+                'uri': 'content://provider/tree/a/document/1',
+              },
+              {
+                'name': 'Example - 02.mkv',
+                'uri': 'content://provider/tree/a/document/2',
+              },
+            ],
+          };
         });
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -118,11 +122,19 @@ void main() {
     await File('$valid/Show - 01.mkv').create();
 
     final controller = ScanController(scanner);
+    addTearDown(AppLog.resetForTests);
     addTearDown(controller.dispose);
     final result = await controller.scan([missing, valid]);
 
     expect(result.outcome, ScanOutcome.failed);
     expect(result.errors, [missing]);
+    await AppLog.flush();
+    final event = AppLog.recent.singleWhere(
+      (r) => r.event == 'anime.scan.failed',
+    );
+    expect(event.data?['stage'], 'discovery');
+    expect(event.error?['stack'], isNotEmpty);
+    expect(event.data.toString(), isNot(contains(missing)));
     expect(result.completed, 2);
     expect(result.total, 2);
     expect(repo.reconciliations, 1);

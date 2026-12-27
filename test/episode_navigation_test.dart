@@ -56,6 +56,7 @@ class _DetailsFixture {
   final idleProbes = <String>{};
   final tapChecks = <String>[];
   final missingOnTap = <String>{};
+  final probeOverrides = <String, Object?>{};
   bool delayChecks = false;
 
   PageRoute<dynamic> get detailsRoute => _observer.pages[1];
@@ -95,11 +96,20 @@ class _DetailsFixture {
     messenger.setMockMethodCallHandler(documents, (call) async {
       expect(call.method, 'exists');
       final path = call.arguments['uri'] as String;
+      if (detailsRoute.isCurrent && probeOverrides.containsKey(path)) {
+        tapChecks.add(path);
+        final reply = probeOverrides.remove(path);
+        if (reply is PlatformException) throw reply;
+        return reply;
+      }
       // The player's own load check also uses this channel.
       if (delayChecks && detailsRoute.isCurrent) {
         tapChecks.add(path);
         final available = !missingOnTap.contains(path);
-        return Future<bool>.delayed(_checkDelay, () => available);
+        return Future<Object>.delayed(
+          _checkDelay,
+          () => available ? 'available' : 'missing',
+        );
       }
       idleProbes.add(path);
       return true;
@@ -259,6 +269,35 @@ void main() {
       expect(fixture.playerPushes, isEmpty);
     },
   );
+
+  testWidgets('access denial is distinct from absence and retries in place', (
+    tester,
+  ) async {
+    final fixture = _DetailsFixture();
+    await fixture.open(tester);
+    fixture.probeOverrides[fixture.paths[1]] = PlatformException(
+      code: 'access_denied',
+      message: 'revoked',
+    );
+
+    await tester.tap(_episode(2));
+    await tester.pumpAndSettle();
+    expect(fixture.detailsRoute.isCurrent, isTrue);
+    expect(fixture.playerPushes, isEmpty);
+    expect(
+      find.descendant(of: _row(2), matching: find.text('File access denied')),
+      findsOneWidget,
+    );
+
+    fixture.probeOverrides[fixture.paths[1]] = 'available';
+    await tester.tap(find.byKey(ValueKey('episode-retry-${fixture.paths[1]}')));
+    await tester.pumpAndSettle();
+    expect(find.text('File access denied'), findsNothing);
+    await tester.tap(_episode(2));
+    await tester.pumpAndSettle();
+    _expectPlayer(fixture, tester, fixture.paths[1]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'a missing selection stays on Details and another episode opens',

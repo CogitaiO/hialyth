@@ -31,9 +31,20 @@ class PlayerStatusOverlay extends StatelessWidget {
     final mobile = Platform.isAndroid || Platform.isIOS;
     final title = loading
         ? l10n.playerLoading
-        : errorCode == 'missing'
-        ? l10n.detailsMissingFile
-        : l10n.playerLoadFailed;
+        : switch (errorCode) {
+            'missing' => l10n.detailsMissingFile,
+            'accessDenied' => l10n.detailsFileAccessDenied,
+            'unavailable' || 'timeout' => l10n.playerUnavailableTitle,
+            'incomplete' => l10n.playerIncompleteTitle,
+            _ => l10n.playerLoadFailed,
+          };
+    final body = switch (errorCode) {
+      'missing' => l10n.playerMissingBody,
+      'accessDenied' => l10n.playerAccessDeniedBody,
+      'unavailable' || 'timeout' => l10n.playerUnavailableBody,
+      'incomplete' => l10n.playerIncompleteBody,
+      _ => l10n.playerLoadFailedBody,
+    };
     return ColoredBox(
       color: tokens.scrim(.86),
       child: SafeArea(
@@ -92,7 +103,7 @@ class PlayerStatusOverlay extends StatelessWidget {
                         if (!loading) ...[
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            l10n.playerLoadFailedBody,
+                            body,
                             textAlign: TextAlign.center,
                             style: AppTypography.body.copyWith(
                               color: tokens.textMuted,

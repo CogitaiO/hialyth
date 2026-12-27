@@ -16,10 +16,20 @@ class DiscordService {
       _rpc = DiscordRPC(applicationId: _clientId);
       _rpc!.start(autoRegister: true);
       _isInitialized = true;
-      talker.info('DiscordService: RPC Initialized');
-    } catch (e) {
+      AppLog.info(
+        'Discord RPC initialized.',
+        event: 'discord.rpc.initialized',
+        source: 'discord_service',
+      );
+    } catch (error, stack) {
       // Discord may be closed or not installed.
-      talker.debug('DiscordService: Failed to initialize. Error: $e');
+      AppLog.debug(
+        'Discord RPC initialization failed.',
+        event: 'discord.rpc.init.failed',
+        source: 'discord_service',
+        error: error,
+        stackTrace: stack,
+      );
       _isInitialized = false;
     }
   }
@@ -58,8 +68,14 @@ class DiscordService {
           endTimeStamp: endTimestamp,
         ),
       );
-    } catch (e) {
-      talker.warning('DiscordService: Error updating presence: $e');
+    } catch (error, stack) {
+      AppLog.warning(
+        'Failed to update Discord presence.',
+        event: 'discord.presence.update.failed',
+        source: 'discord_service',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -67,8 +83,14 @@ class DiscordService {
     if (!_isInitialized || _rpc == null) return;
     try {
       _rpc!.clearPresence();
-    } catch (e) {
-      talker.debug('DiscordService: Error clearing presence: $e');
+    } catch (error, stack) {
+      AppLog.debug(
+        'Failed to clear Discord presence.',
+        event: 'discord.presence.clear.failed',
+        source: 'discord_service',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 

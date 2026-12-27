@@ -421,6 +421,37 @@ void main() {
   });
 
   testWidgets(
+    'PlayerStatusOverlay distinguishes missing, denied and unavailable',
+    (tester) async {
+      const cases = {
+        'missing': ('File missing', 'The file was not found'),
+        'accessDenied': ('File access denied', 'Storage access was denied'),
+        'unavailable': (
+          'Video temporarily unavailable',
+          'Storage did not respond',
+        ),
+        'timeout': ('Video temporarily unavailable', 'Storage did not respond'),
+        'incomplete': ('Could not verify this video', 'incomplete details'),
+      };
+      for (final entry in cases.entries) {
+        await tester.pumpWidget(
+          _app(
+            PlayerStatusOverlay(
+              loading: false,
+              errorCode: entry.key,
+              onRetry: () {},
+              onBack: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(entry.value.$1), findsOneWidget);
+        expect(find.textContaining(entry.value.$2), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets(
     'closed PlayerSidebar excludes focus and Back closes open sidebar before popping',
     (tester) async {
       final prefs = await SharedPreferences.getInstance();

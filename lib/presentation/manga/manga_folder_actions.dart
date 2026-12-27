@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/operation.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
@@ -113,7 +114,16 @@ Future<void> openMangaFoldersSheet(
                 onPressed: () async {
                   final confirmed = await _confirmRemoveFolder(context);
                   if (!confirmed) return;
-                  await ref.read(mangaScanProvider.notifier).removeFolder(root);
+                  final outcome = await ref
+                      .read(mangaScanProvider.notifier)
+                      .removeFolder(root);
+                  if (context.mounted && outcome is! Applied<void>) {
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      SnackBar(
+                        content: Text(context.l10n.commonOperationFailed),
+                      ),
+                    );
+                  }
                 },
               ),
             );

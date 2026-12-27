@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:isar_community/isar.dart';
 
+import '../../core/logger.dart';
+import '../../core/operation.dart';
 import '../../domain/anime.dart';
 import '../services/metadata_sanitizer.dart';
 import '../services/metadata_source.dart';
@@ -42,42 +44,125 @@ class AnimeRepository implements PlaybackProgressStore {
         await db.animes.put(anime);
       });
 
-  Future<void> updateStatus(Id id, AnimeStatus status) =>
-      _update(id, (anime) => anime.status = status);
-  @override
-  Future<void> markEpisodeAsWatched(Id id, String path) => _update(id, (anime) {
-    if (!anime.episodePaths.contains(path)) return;
+  Future<OperationOutcome<bool>> _mutate(
+    Id id,
+    String stage,
+    bool Function(Anime anime) change, {
+    bool logFailure = true,
+    bool allowHidden = false,
+  }) async {
+    final attempt = OperationAttempt('mutation');
+    OperationOutcome<bool> outcome;
+    try {
+      outcome = await db.writeTxn<OperationOutcome<bool>>(() async {
+        final anime = await db.animes.get(id);
+        if (anime == null || (anime.isHidden && !allowHidden)) {
+          return OperationFailure(
+            attempt,
+            stage,
+            StateError('Anime record is missing'),
+            StackTrace.current,
+            reason: FailureReason.missing,
+          );
+        }
+        if (!change(anime)) return const Unchanged(false);
+        await db.animes.put(anime);
+        return const Applied(true);
+      });
+    } catch (error, stack) {
+      outcome = OperationFailure(attempt, stage, error, stack);
+    }
+    if (logFailure && outcome is OperationFailure) {
+      final failure = outcome;
+      AppLog.error(
+        'Anime change failed.',
+        event: 'anime.mutation.failed',
+        source: 'anime_repository',
+        data: {...failure.fields, 'animeId': id},
+        error: failure.cause,
+        stackTrace: failure.stack,
+      );
+    }
+    return outcome;
+  }
+
+  static void _throwIfFailure(OperationOutcome<bool> outcome) {
+    if (outcome is OperationFailure) {
+      Error.throwWithStackTrace(outcome.cause, outcome.stack);
+    }
+  }
+
+  Future<OperationOutcome<bool>> updateStatus(Id id, AnimeStatus status) =>
+      _mutate(id, 'updateStatus', (anime) {
+        if (anime.status == status) return false;
+        anime.status = status;
+        return true;
+      });
+
+  Future<OperationOutcome<bool>> _markEpisodeAsWatched(
+    Id id,
+    String path, {
+    required bool logFailure,
+  }) => _mutate(id, 'markWatched', (anime) {
+    if (!anime.episodePaths.contains(path)) return false;
     anime.watchedEpisodes = {...anime.watchedEpisodes, path}.toList();
     anime.lastWatchedAt = DateTime.now();
     _promotePlanned(anime);
-  });
-  Future<void> markAllEpisodesWatched(Id id) => _update(id, (anime) {
-    if (anime.episodePaths.isEmpty) return;
-    anime.watchedEpisodes = {
-      ...anime.watchedEpisodes,
-      ...anime.sortedEpisodes,
-    }.toList();
-    _promotePlanned(anime);
-  });
-  Future<void> markEpisodeUnwatched(Id id, String path) => _update(id, (anime) {
-    anime.watchedEpisodes = anime.watchedEpisodes
-        .where((item) => item != path)
-        .toList();
-  });
+    return true;
+  }, logFailure: logFailure);
+
+  Future<OperationOutcome<bool>> markEpisodeAsWatchedOutcome(
+    Id id,
+    String path,
+  ) => _markEpisodeAsWatched(id, path, logFailure: true);
+
   @override
-  Future<void> savePlaybackPosition(Id id, String path, int seconds) =>
-      _update(id, (anime) {
-        anime.playbackPositions = [
-          ...anime.playbackPositions.where((entry) => entry.path != path),
-          PlaybackEntry()
-            ..path = path
-            ..position = seconds,
-        ];
-        if (seconds > 0) {
-          anime.lastWatchedAt = DateTime.now();
-          _promotePlanned(anime);
-        }
+  Future<void> markEpisodeAsWatched(Id id, String path) async {
+    _throwIfFailure(await _markEpisodeAsWatched(id, path, logFailure: false));
+  }
+
+  Future<OperationOutcome<bool>> markAllEpisodesWatched(Id id) => _mutate(
+    id,
+    'markAllWatched',
+    (anime) {
+      if (anime.episodePaths.isEmpty) return false;
+      final next = {...anime.watchedEpisodes, ...anime.sortedEpisodes}.toList();
+      final changed =
+          next.length != anime.watchedEpisodes.length ||
+          anime.status == AnimeStatus.planned;
+      if (!changed) return false;
+      anime.watchedEpisodes = next;
+      _promotePlanned(anime);
+      return true;
+    },
+  );
+
+  Future<OperationOutcome<bool>> markEpisodeUnwatched(Id id, String path) =>
+      _mutate(id, 'markUnwatched', (anime) {
+        if (!anime.watchedEpisodes.contains(path)) return false;
+        anime.watchedEpisodes = anime.watchedEpisodes
+            .where((item) => item != path)
+            .toList();
+        return true;
       });
+
+  @override
+  Future<void> savePlaybackPosition(Id id, String path, int seconds) async {
+    final outcome = await _mutate(id, 'progress', (anime) {
+      anime.playbackPositions = [
+        ...anime.playbackPositions.where((entry) => entry.path != path),
+        PlaybackEntry()
+          ..path = path
+          ..position = seconds,
+      ];
+      if (seconds > 0) {
+        anime.lastWatchedAt = DateTime.now();
+        _promotePlanned(anime);
+      }
+      return true;
+    }, logFailure: false);
+    _throwIfFailure(outcome);
+  }
 
   /// Planned titles start watching as soon as progress is actually saved.
   ///
@@ -117,7 +202,9 @@ class AnimeRepository implements PlaybackProgressStore {
           throw DuplicateAnimeTitle(trimmed);
         }
         final anime = await db.animes.get(snapshot.id);
-        if (anime == null) return;
+        if (anime == null) {
+          throw StateError('Anime record is missing');
+        }
         anime.scanTitle ??= anime.title;
         anime.title = trimmed;
         if (anime.coverUrl != cover) anime.ambientColorValue = null;
@@ -209,32 +296,53 @@ class AnimeRepository implements PlaybackProgressStore {
     await db.animes.put(anime);
     return true;
   });
-  Future<void> addToCollection(Id id, String name) => _update(id, (anime) {
-    anime.customCollections = {
-      ...anime.customCollections,
-      name.trim(),
-    }.where((s) => s.isNotEmpty).toList();
+  Future<OperationOutcome<bool>> addToCollection(Id id, String name) => _mutate(
+    id,
+    'collection',
+    (anime) {
+      final trimmed = name.trim();
+      if (trimmed.isEmpty || anime.customCollections.contains(trimmed)) {
+        return false;
+      }
+      anime.customCollections = {...anime.customCollections, trimmed}.toList();
+      return true;
+    },
+  );
+  Future<OperationOutcome<bool>> addNote(
+    Id id,
+    String path,
+    int seconds,
+    String text,
+  ) => _mutate(id, 'saveNote', (anime) {
+    anime.notes = [
+      ...anime.notes,
+      EpisodeNote()
+        ..episodePath = path
+        ..timestampSeconds = seconds
+        ..text = text
+        ..createdAt = DateTime.now(),
+    ];
+    return true;
   });
-  Future<void> addNote(Id id, String path, int seconds, String text) =>
-      _update(id, (anime) {
-        anime.notes = [
-          ...anime.notes,
-          EpisodeNote()
-            ..episodePath = path
-            ..timestampSeconds = seconds
-            ..text = text
-            ..createdAt = DateTime.now(),
-        ];
+  Future<OperationOutcome<bool>> deleteNote(Id id, DateTime createdAt) =>
+      _mutate(id, 'deleteNote', (anime) {
+        final next = anime.notes
+            .where((n) => n.createdAt != createdAt)
+            .toList();
+        if (next.length == anime.notes.length) return false;
+        anime.notes = next;
+        return true;
       });
-  Future<void> deleteNote(Id id, DateTime createdAt) => _update(id, (anime) {
-    anime.notes = anime.notes.where((n) => n.createdAt != createdAt).toList();
-  });
   Future<void> clearAll() => db.writeTxn(() async {
     await db.animes.clear();
   });
   // A hidden record keeps import identity, so an automatic rescan does not undo removal.
-  Future<void> deleteAnime(Id id) =>
-      _update(id, (anime) => anime.isHidden = true);
+  Future<OperationOutcome<bool>> deleteAnime(Id id) =>
+      _mutate(id, 'delete', (anime) {
+        if (anime.isHidden) return false;
+        anime.isHidden = true;
+        return true;
+      }, allowHidden: true);
 
   /// Only creates new records. Existing models must use the field-level APIs.
   Future<void> saveAnime(Anime anime) => db.writeTxn(() async {

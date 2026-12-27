@@ -1028,6 +1028,44 @@ void main() {
   );
 
   testWidgets(
+    'corrupt saved progress is quarantined without an implicit overwrite',
+    (tester) async {
+      final root = _makeSeriesLibrary();
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      const corrupt = '{broken-progress';
+      final mounted = await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+          'manga_progress_${manga.id}': corrupt,
+        },
+      );
+
+      await tester.tap(find.text('Series'));
+      await _pumpUntil(
+        tester,
+        () =>
+            find.text('Saved position could not be read').evaluate().isNotEmpty,
+      );
+      expect(find.textContaining('preserved in quarantine'), findsOneWidget);
+      expect(mounted.prefs.getString('manga_progress_${manga.id}'), corrupt);
+      expect(
+        mounted.prefs.getString('manga_quarantine_manga_progress_${manga.id}'),
+        corrupt,
+      );
+    },
+  );
+
+  testWidgets(
     'damaged archive keeps library/progress and retries after repair',
     (tester) async {
       final root = Directory.systemTemp.createTempSync('hialyth_bad_archive_');
