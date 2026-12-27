@@ -2,6 +2,12 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4-beta.5] - 2026-12-27
+
+- Manga: clearing the cache preserves manually selected covers and reports cleanup failures. Rescanning restores generated covers without restarting the app and skips redundant generation for titles with manual covers.
+- Anime and manga: the description toggle now appears only when the text exceeds the collapsed line limit, accounting for available width and text scale.
+- Dialogs: aligned corner radii with the shared theme and improved Cancel contrast in the collection dialog.
+
 ## [0.7.4-beta.4] - 2026-12-27
 
 - Theme: centralized visual theme resolution into replaceable presets and palette/surface tokens; app accent, neutral title, and artwork-tinted contexts now resolve through one theme architecture, with legacy screen-level theme branching and the unused alternate theme path removed.
