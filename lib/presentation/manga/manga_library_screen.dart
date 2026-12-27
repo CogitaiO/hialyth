@@ -596,6 +596,19 @@ double _measureMangaTextHeight(
   return height;
 }
 
+class _LibraryCover extends ConsumerWidget {
+  const _LibraryCover(this.manga);
+
+  final Manga manga;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MangaCover(
+    key: ValueKey('manga-cover-${manga.id}'),
+    manga: manga,
+    lastScan: ref.watch(mangaScanProvider.select((scan) => scan.lastScan)),
+  );
+}
+
 class _MangaGrid extends StatefulWidget {
   const _MangaGrid({
     required this.mangas,
@@ -815,10 +828,7 @@ class _MangaGridCard extends StatelessWidget {
                         children: [
                           SizedBox(
                             height: coverHeight,
-                            child: MangaCover(
-                              key: ValueKey('manga-cover-${manga.id}'),
-                              manga: manga,
-                            ),
+                            child: _LibraryCover(manga),
                           ),
                           Expanded(
                             child: Padding(
@@ -1049,10 +1059,7 @@ class _MangaListTile extends StatelessWidget {
                           height: 81,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(AppRadii.md),
-                            child: MangaCover(
-                              key: ValueKey('manga-cover-${manga.id}'),
-                              manga: manga,
-                            ),
+                            child: _LibraryCover(manga),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),

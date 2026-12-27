@@ -15,9 +15,15 @@ import 'cover_image.dart';
 /// states. Landscape spreads use the saved focus (front half by default) and
 /// are decoded at a resolution sufficient for that crop.
 class MangaCover extends StatefulWidget {
-  const MangaCover({super.key, required this.manga, this.onStateChanged});
+  const MangaCover({
+    super.key,
+    required this.manga,
+    this.lastScan,
+    this.onStateChanged,
+  });
 
   final Manga manga;
+  final DateTime? lastScan;
   final ValueChanged<MangaCoverState>? onStateChanged;
 
   @override
@@ -39,12 +45,11 @@ class _MangaCoverState extends State<MangaCover> {
   @override
   void didUpdateWidget(MangaCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_signature(widget.manga) != _resolvedSignature) {
+    // A cached image can fail during decoding when cleanup removes its file.
+    // Retry once per completed scan, even if the stable path did not change.
+    if (_signature(widget.manga) != _resolvedSignature ||
+        (_state.isError && widget.lastScan != oldWidget.lastScan)) {
       _resolve();
-    } else if (_state.failure == MangaCoverFailure.fileMissing) {
-      // Rescans recreate generated covers under the same stable path.
-      final restored = MangaCoverCache.resolveState(widget.manga);
-      if (restored.isLoading) _resolve(restored);
     }
   }
 
@@ -53,12 +58,12 @@ class _MangaCoverState extends State<MangaCover> {
       '${manga.metadataCoverCachePath ?? ''}|'
       '${manga.coverSourceKey ?? ''}';
 
-  void _resolve([MangaCoverState? restored]) {
+  void _resolve() {
     final signature = _signature(widget.manga);
     _resolvedSignature = signature;
     _dimensions = null;
     _probeInFlight = false;
-    final state = restored ?? MangaCoverCache.resolveState(widget.manga);
+    final state = MangaCoverCache.resolveState(widget.manga);
     if (state.isLoading && state.path != null) {
       _state = state;
       _notify();
