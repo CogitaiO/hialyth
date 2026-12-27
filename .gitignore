@@ -63,6 +63,7 @@ key.properties
 /AGENTS.md.backup
 /AGENTS.md.bak-*
 # Local documentation stays outside version control.
+*.md
 /docs/
 /ARCHITECTURE_AUDIT.md
 /CRITICAL.md
