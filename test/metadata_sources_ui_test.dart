@@ -372,6 +372,15 @@ void main() {
       find.byKey(const ValueKey('anime-metadata-source-hint')),
       findsNothing,
     );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('anime-metadata-search-field')),
+          )
+          .decoration
+          ?.hintText,
+      'Anime title',
+    );
     await tester.tap(
       find.byKey(const ValueKey('anime-metadata-search-submit')),
     );

@@ -1358,6 +1358,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataSourceLabel => 'Source';
 
   @override
+  String get metadataAnimeSearchHint => 'Anime title';
+
+  @override
+  String get mangaMetadataSearchHint => 'Manga title';
+
+  @override
   String get metadataSourceOverrideHint =>
       'Not your default source. Genres and matches may differ.';
 
@@ -1517,9 +1523,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';
-
-  @override
-  String get mangaMetadataSearchHint => 'Manga title';
 
   @override
   String get mangaMetadataSearchAction => 'Search';

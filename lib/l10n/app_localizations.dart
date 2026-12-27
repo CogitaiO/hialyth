@@ -2407,6 +2407,18 @@ abstract class AppLocalizations {
   /// **'Source'**
   String get metadataSourceLabel;
 
+  /// No description provided for @metadataAnimeSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime title'**
+  String get metadataAnimeSearchHint;
+
+  /// No description provided for @mangaMetadataSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga title'**
+  String get mangaMetadataSearchHint;
+
   /// No description provided for @metadataSourceOverrideHint.
   ///
   /// In en, this message translates to:
@@ -2652,12 +2664,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search Shikimori'**
   String get mangaMetadataSearchTitle;
-
-  /// No description provided for @mangaMetadataSearchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Manga title'**
-  String get mangaMetadataSearchHint;
 
   /// No description provided for @mangaMetadataSearchAction.
   ///
