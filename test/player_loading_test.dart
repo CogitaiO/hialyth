@@ -2,38 +2,86 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/discord_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
-import 'package:nekaido_pre/providers/player/playback_engine.dart';
+import 'package:nekaido_pre/providers/player/playback_backend.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
+import 'package:nekaido_pre/providers/player/playback_video.dart';
 import 'package:nekaido_pre/providers/player/external_media_discovery.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 
 class Repository extends Fake implements AnimeRepository {
   final records = <int, Anime>{};
+  final savedPositions = <(int, String, int)>[];
+  final watchedEpisodes = <(int, String)>[];
   Completer<Anime?>? firstRead;
+  Completer<void>? saveGate;
   @override
   Future<Anime?> getAnimeById(int id) => id == 1 && firstRead != null
       ? firstRead!.future
       : Future.value(records[id]);
   @override
-  Future<void> savePlaybackPosition(int id, String path, int seconds) async {}
+  Future<void> savePlaybackPosition(int id, String path, int seconds) async {
+    if (saveGate != null) await saveGate!.future;
+    savedPositions.add((id, path, seconds));
+    final anime = records[id];
+    if (anime != null) {
+      anime.playbackPositions = [
+        ...anime.playbackPositions.where((e) => e.path != path),
+        PlaybackEntry()
+          ..path = path
+          ..position = seconds,
+      ];
+    }
+  }
+
   @override
-  Future<void> markEpisodeAsWatched(int id, String path) async {}
+  Future<void> markEpisodeAsWatched(int id, String path) async {
+    watchedEpisodes.add((id, path));
+  }
+}
+
+class FakeVideoOutput implements PlaybackVideoOutput {
+  FakeVideoOutput({this.config});
+
+  final PlaybackVideoConfig? config;
+  bool disposed = false;
+
+  @override
+  Widget buildView({Key? key}) => const ColoredBox(
+    key: ValueKey('fake-video-output'),
+    color: Color(0xFF000000),
+  );
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+  }
 }
 
 class Backend extends Fake implements PlaybackBackend {
   final opened = <String>[];
   final transport = <String>[];
-  final properties = <String, String>{};
+  final volumes = <double>[];
+  final selectedAudio = <PlaybackAudioTrack>[];
+  final selectedSubtitles = <PlaybackSubtitleTrack>[];
+  final videoOutputs = <FakeVideoOutput>[];
   bool disposed = false;
   bool failDuration = false;
   bool failOpen = false;
   Duration openDelay = Duration.zero;
-  final volumes = <double>[];
   String? subtitles;
+  String? audioLanguage;
+  String? subtitleLanguage;
+  List<String>? externalAudioDirectories;
+  List<String>? externalSubtitleDirectories;
+  String? externalFontsDirectory;
+  bool? subtitlesPositionVisible;
+  int resetTrackSelections = 0;
+
   @override
   Stream<Duration> get positionStream => const Stream.empty();
   @override
@@ -45,13 +93,18 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Stream<double> get volumeStream => const Stream.empty();
   @override
-  Stream<Tracks> get tracksStream => const Stream.empty();
+  Stream<PlaybackTracks> get tracksStream => const Stream.empty();
   @override
-  Stream<Track> get trackStream => const Stream.empty();
+  Stream<PlaybackTrackSelection> get trackStream => const Stream.empty();
   @override
   Stream<bool> get completedStream => const Stream.empty();
   @override
-  Stream<PlayerLog> get logStream => const Stream.empty();
+  Stream<PlaybackLogEvent> get logStream => const Stream.empty();
+  @override
+  Stream<List<String>> get subtitleStream => const Stream.empty();
+  @override
+  List<String> get currentSubtitleLines => const [];
+
   @override
   void initialize({
     required double volume,
@@ -62,8 +115,40 @@ class Backend extends Fake implements PlaybackBackend {
   }
 
   @override
-  void setProperty(String key, String value) {
-    properties[key] = value;
+  void configureLanguages({
+    required String audioLanguage,
+    required String subtitleLanguage,
+  }) {
+    this.audioLanguage = audioLanguage;
+    this.subtitleLanguage = subtitleLanguage;
+  }
+
+  @override
+  void resetTrackSelection() {
+    resetTrackSelections++;
+  }
+
+  @override
+  void configureExternalMedia({
+    required List<String> audioDirectories,
+    required List<String> subtitleDirectories,
+    String? fontsDirectory,
+  }) {
+    externalAudioDirectories = List.of(audioDirectories);
+    externalSubtitleDirectories = List.of(subtitleDirectories);
+    externalFontsDirectory = fontsDirectory;
+  }
+
+  @override
+  void setSubtitlesPosition({required bool controlsVisible}) {
+    subtitlesPositionVisible = controlsVisible;
+  }
+
+  @override
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    final output = FakeVideoOutput(config: config);
+    videoOutputs.add(output);
+    return output;
   }
 
   @override
@@ -83,6 +168,16 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> play() async => transport.add('play');
   @override
+  Future<void> playOrPause() async {}
+  @override
+  Future<void> setAudioTrack(PlaybackAudioTrack track) async =>
+      selectedAudio.add(track);
+  @override
+  Future<void> setSubtitleTrack(PlaybackSubtitleTrack track) async =>
+      selectedSubtitles.add(track);
+  @override
+  Future<void> setRate(double rate) async {}
+  @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
   @override
   Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
@@ -93,6 +188,40 @@ class Backend extends Fake implements PlaybackBackend {
   @override
   Future<void> dispose() async {
     disposed = true;
+  }
+}
+
+class _UnsupportedBackend extends Backend {
+  @override
+  void configureLanguages({
+    required String audioLanguage,
+    required String subtitleLanguage,
+  }) {
+    throw PlaybackException.unsupported('configureLanguages');
+  }
+
+  @override
+  void resetTrackSelection() {
+    throw PlaybackException.unsupported('resetTrackSelection');
+  }
+
+  @override
+  void configureExternalMedia({
+    required List<String> audioDirectories,
+    required List<String> subtitleDirectories,
+    String? fontsDirectory,
+  }) {
+    throw PlaybackException.unsupported('configureExternalMedia');
+  }
+
+  @override
+  void setSubtitlesPosition({required bool controlsVisible}) {
+    throw PlaybackException.unsupported('setSubtitlesPosition');
+  }
+
+  @override
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    throw PlaybackException.unsupported('createVideoOutput');
   }
 }
 
@@ -158,6 +287,7 @@ void main() {
       await notifier.loadVideo(1, one);
       expect(backend.opened, [one]);
       expect(backend.transport, ['play']);
+      expect(backend.resetTrackSelections, 1);
       expect(notifier.state.isPlaying, isTrue);
       expect(notifier.state.isLoading, isFalse);
       expect(presence.updates, 0);
@@ -167,7 +297,8 @@ void main() {
         subtitleLanguage: 'rus',
         discordEnabled: true,
       );
-      expect(backend.properties['slang'], 'rus');
+      expect(backend.audioLanguage, 'eng');
+      expect(backend.subtitleLanguage, 'rus');
       expect(presence.updates, 1);
       notifier.applyPreferences(
         audioLanguage: 'eng',
@@ -271,15 +402,62 @@ void main() {
         externalMedia: discovery,
       );
       await notifier.loadVideo(1, one);
-      expect(backend.properties['sub-file-paths'], '${dir.path}/subs');
+      expect(backend.externalSubtitleDirectories, ['${dir.path}/subs']);
       await notifier.loadVideo(2, two);
       expect(cancelled, isTrue);
-      expect(backend.properties['sub-file-paths'], isEmpty);
+      expect(backend.externalSubtitleDirectories, isEmpty);
       expect(backend.opened, [one, two]);
       expect(notifier.state.isPlaying, isTrue);
       expect(notifier.state.errorCode, isNull);
     },
   );
+  test(
+    'unsupported optional backend operations are ignored safely',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final unsupported = _UnsupportedBackend();
+      final controller = PlayerNotifier(
+        repo,
+        prefs,
+        engine: unsupported,
+        discordService: Presence(),
+      );
+      addTearDown(() {
+        if (controller.mounted) controller.dispose();
+      });
+
+      await controller.loadVideo(1, one);
+      expect(controller.state.errorCode, isNull);
+      expect(controller.state.videoPath, one);
+      expect(
+        () => controller.applyPreferences(
+          audioLanguage: 'eng',
+          subtitleLanguage: 'rus',
+          discordEnabled: false,
+        ),
+        returnsNormally,
+      );
+      expect(() => controller.toggleUi(), returnsNormally);
+      expect(
+        controller.createVideoOutput(
+          const PlaybackVideoConfig(
+            hardwareDecoderProfile: 'auto-safe',
+            hardwareAccelerationEnabled: true,
+          ),
+        ),
+        isA<UnsupportedPlaybackVideoOutput>(),
+      );
+    },
+  );
+
+  test('toggleUi forwards named subtitle-position operation', () async {
+    await notifier.loadVideo(1, one);
+    notifier.toggleUi();
+    expect(backend.subtitlesPositionVisible, isFalse);
+    notifier.toggleUi();
+    expect(backend.subtitlesPositionVisible, isTrue);
+  });
+
   test(
     'coalesces volume changes and flushes the last value on dispose',
     () async {
@@ -357,4 +535,227 @@ void main() {
       container.dispose();
     },
   );
+
+  test(
+    'switching from a playing episode to a failing episode surfaces error and supports retry',
+    () async {
+      await notifier.loadVideo(1, one);
+      expect(notifier.state.isPlaying, isTrue);
+      expect(notifier.state.errorCode, isNull);
+
+      backend.failOpen = true;
+      await notifier.loadVideo(2, two);
+      expect(notifier.state.videoPath, two);
+      expect(notifier.state.isLoading, isFalse);
+      expect(notifier.state.isPlaying, isFalse);
+      expect(notifier.state.errorCode, 'load');
+
+      backend.failOpen = false;
+      await notifier.loadVideo(2, two);
+      expect(notifier.state.videoPath, two);
+      expect(notifier.state.isPlaying, isTrue);
+      expect(notifier.state.errorCode, isNull);
+    },
+  );
+
+  group('A1 pending reproducers (AUD-003)', () {
+    late String three;
+    late _StreamBackend streamBackend;
+    late PlayerNotifier streamNotifier;
+
+    setUp(() async {
+      three = (await File('${dir.path}/z_three.mkv').create()).path;
+      repo.records[1]!.episodePaths = [one, two, three];
+      streamBackend = _StreamBackend();
+      final prefs = await SharedPreferences.getInstance();
+      streamNotifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: streamBackend,
+        discordService: presence,
+      );
+    });
+
+    tearDown(() async {
+      if (streamNotifier.mounted) streamNotifier.dispose();
+      await streamBackend.close();
+      await Future<void>.delayed(Duration.zero);
+    });
+
+    test(
+      'late completed event from previous episode does not trigger next episode',
+      () async {
+        await streamNotifier.loadVideo(1, one);
+        await streamNotifier.loadVideo(1, two);
+        expect(streamNotifier.state.videoPath, two);
+        expect(streamNotifier.state.isLoading, isFalse);
+
+        // Simulate a delayed completion signal from episode A arriving after B
+        // has finished loading.
+        streamBackend.completedController.add(true);
+        await pumpEventQueue();
+
+        expect(streamNotifier.state.isVideoCompleted, isFalse);
+        expect(streamBackend.opened, [one, two]);
+      },
+    );
+
+    test(
+      'late playing(false) event from previous episode does not pause or save current episode',
+      () async {
+        await streamNotifier.loadVideo(1, one);
+        await streamNotifier.loadVideo(1, two);
+        repo.savedPositions.clear();
+        expect(streamNotifier.state.isPlaying, isTrue);
+
+        // Delayed pause/stop notification emitted when A was replaced by B.
+        streamBackend.playingController.add(false);
+        await pumpEventQueue();
+
+        expect(streamNotifier.state.isPlaying, isTrue);
+        expect(
+          repo.savedPositions.where((e) => e.$2 == two),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'late position event from previous episode does not overwrite or mark current episode watched',
+      () async {
+        await streamNotifier.loadVideo(1, one);
+        await streamNotifier.loadVideo(1, two);
+        streamBackend.durationController.add(const Duration(seconds: 100));
+        await pumpEventQueue();
+        repo.savedPositions.clear();
+        repo.watchedEpisodes.clear();
+
+        // Delayed end-of-episode position from A arrives while watching B.
+        streamBackend.positionController.add(const Duration(seconds: 95));
+        await pumpEventQueue();
+
+        expect(streamNotifier.state.position, Duration.zero);
+        expect(repo.watchedEpisodes, isEmpty);
+        expect(repo.savedPositions.where((e) => e.$2 == two), isEmpty);
+      },
+    );
+
+    test(
+      'rapid close and immediate reopen preserves finalized position and serializes engine disposal',
+      () async {
+        repo.records[1]!.playbackPositions = [
+          PlaybackEntry()
+            ..path = one
+            ..position = 17,
+        ];
+        final prefs = await SharedPreferences.getInstance();
+        final firstBackend = _StreamBackend();
+        addTearDown(firstBackend.close);
+        final firstNotifier = PlayerNotifier(
+          repo,
+          prefs,
+          engine: firstBackend,
+          discordService: presence,
+        );
+        final firstContainer = ProviderContainer(
+          overrides: [playerProvider.overrideWith(() => firstNotifier)],
+        );
+        addTearDown(firstContainer.dispose);
+        final sub1 = firstContainer.listen(playerProvider, (_, _) {});
+        await firstNotifier.loadVideo(1, one);
+        firstBackend.playingController.add(true);
+        await pumpEventQueue();
+        firstBackend.durationController.add(const Duration(seconds: 100));
+        // Advance 8s past the 17s checkpoint (< 15s threshold so only finalize saves 25s).
+        firstBackend.positionController.add(const Duration(seconds: 25));
+        await pumpEventQueue();
+        expect(firstNotifier.state.position, const Duration(seconds: 25));
+        expect(repo.savedPositions, isEmpty);
+
+        // Block finalize DB write in flight while closing Session 1.
+        final saveGate = repo.saveGate = Completer<void>();
+        sub1.close();
+        await pumpEventQueue();
+
+        // Immediately open Session 2 before Session 1's unawaited finalize finishes.
+        final secondBackend = _StreamBackend();
+        addTearDown(secondBackend.close);
+        final secondNotifier = PlayerNotifier(
+          repo,
+          prefs,
+          engine: secondBackend,
+          discordService: presence,
+        );
+        final secondContainer = ProviderContainer(
+          overrides: [playerProvider.overrideWith(() => secondNotifier)],
+        );
+        addTearDown(secondContainer.dispose);
+        final sub2 = secondContainer.listen(playerProvider, (_, _) {});
+        addTearDown(sub2.close);
+
+        final reopenFuture = secondNotifier.loadVideo(1, one);
+        await pumpEventQueue();
+        saveGate.complete();
+        await reopenFuture;
+
+        expect(secondBackend.transport, contains('seek 25'));
+      },
+    );
+
+    test('confirmed session accepts current episode events after switching', () async {
+      await streamNotifier.loadVideo(1, one);
+      await streamNotifier.loadVideo(1, two);
+      streamBackend.durationController.add(const Duration(seconds: 100));
+      streamBackend.playingController.add(true);
+      await pumpEventQueue();
+      expect(streamNotifier.state.isPlaying, isTrue);
+
+      streamBackend.positionController.add(const Duration(seconds: 95));
+      await pumpEventQueue();
+      expect(streamNotifier.state.position, const Duration(seconds: 95));
+
+      streamBackend.completedController.add(true);
+      await pumpEventQueue();
+      expect(streamNotifier.state.isVideoCompleted, isTrue);
+      streamNotifier.cancelAutoPlay();
+    });
+  });
+}
+
+class _StreamBackend extends Backend {
+  final positionController = StreamController<Duration>.broadcast();
+  final durationController = StreamController<Duration>.broadcast();
+  final playingController = StreamController<bool>.broadcast();
+  final completedController = StreamController<bool>.broadcast();
+  final tracksController = StreamController<PlaybackTracks>.broadcast();
+
+  @override
+  Stream<Duration> get positionStream => positionController.stream;
+  @override
+  Stream<Duration> get durationStream => durationController.stream;
+  @override
+  Stream<bool> get playingStream => playingController.stream;
+  @override
+  Stream<bool> get completedStream => completedController.stream;
+  @override
+  Stream<PlaybackTracks> get tracksStream => tracksController.stream;
+
+  @override
+  Future<Duration> get currentDuration async => const Duration(seconds: 100);
+
+  @override
+  Future<Duration?> waitForDuration({Future<void>? cancelled}) async {
+    if (failDuration) throw TimeoutException('No duration');
+    return const Duration(seconds: 100);
+  }
+
+  Future<void> close() async {
+    await Future.wait([
+      positionController.close(),
+      durationController.close(),
+      playingController.close(),
+      completedController.close(),
+      tracksController.close(),
+    ]);
+  }
 }

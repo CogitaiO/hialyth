@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/android_documents.dart';
+import 'package:nekaido_pre/data/services/app_data_reset_service.dart';
 import 'package:nekaido_pre/data/services/document_access.dart';
 import 'package:nekaido_pre/data/services/manga_documents.dart';
 
@@ -110,6 +111,41 @@ void main() {
       await DocumentAccess.releasePermission(root);
       expect(calls.last.method, 'releasePermission');
       expect(calls.last.arguments, {'uri': root});
+    },
+  );
+
+  test(
+    'archive cache clear delegates to channel and tolerates desktop hosts',
+    () async {
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return null;
+      });
+      await manga.clearCache();
+      expect(calls.single.method, 'clearCache');
+      expect(calls.single.arguments, isNull);
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw MissingPluginException();
+      });
+      await expectLater(manga.clearCache(), completes);
+    },
+  );
+
+  test(
+    'archive cleanup reports platform failures to the reset action',
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(
+          code: 'document_access',
+          message: 'cannot delete',
+        );
+      });
+      await expectLater(
+        const SystemArchiveCacheCleaner().clear(),
+        throwsA(isA<MangaDocumentsException>()),
+      );
     },
   );
 

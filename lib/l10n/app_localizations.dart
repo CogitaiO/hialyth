@@ -289,6 +289,12 @@ abstract class AppLocalizations {
   /// **'Collection'**
   String get detailsCollection;
 
+  /// No description provided for @detailsAddToCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to collection'**
+  String get detailsAddToCollection;
+
   /// No description provided for @detailsInformation.
   ///
   /// In en, this message translates to:
@@ -337,10 +343,16 @@ abstract class AppLocalizations {
   /// **'New collection'**
   String get detailsNewCollection;
 
+  /// No description provided for @detailsCollectionNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection name'**
+  String get detailsCollectionNameHint;
+
   /// No description provided for @detailsChooseCollection.
   ///
   /// In en, this message translates to:
-  /// **'Or choose an existing collection'**
+  /// **'Existing collections'**
   String get detailsChooseCollection;
 
   /// No description provided for @detailsChooseImage.
@@ -408,6 +420,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add'**
   String get dialogAdd;
+
+  /// No description provided for @dialogCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get dialogCreate;
 
   /// No description provided for @detailsPlayFromStart.
   ///
@@ -628,7 +646,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerNoNotes.
   ///
   /// In en, this message translates to:
-  /// **'There are no notes for this series'**
+  /// **'No notes for this episode yet'**
   String get playerNoNotes;
 
   /// No description provided for @playerNoTracks.
@@ -648,6 +666,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get playerTrackOff;
+
+  /// No description provided for @playerTrackFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Track {number}'**
+  String playerTrackFallback(int number);
+
+  /// No description provided for @playerNotesScopeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes are saved at the current moment of this episode.'**
+  String get playerNotesScopeHint;
+
+  /// No description provided for @playerNotesAtTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Note at {time}'**
+  String playerNotesAtTime(String time);
+
+  /// No description provided for @playerSaveNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Save note'**
+  String get playerSaveNote;
+
+  /// No description provided for @playerDeleteNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete note'**
+  String get playerDeleteNote;
 
   /// No description provided for @playerBack.
   ///
@@ -1339,6 +1387,12 @@ abstract class AppLocalizations {
   /// **'Remove'**
   String get dialogRemove;
 
+  /// No description provided for @dialogHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get dialogHide;
+
   /// No description provided for @dialogSave.
   ///
   /// In en, this message translates to:
@@ -1591,6 +1645,12 @@ abstract class AppLocalizations {
   /// **'Continue watching'**
   String get libraryContinueWatching;
 
+  /// No description provided for @libraryResumePoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ep. {episode} · {time}'**
+  String libraryResumePoint(int episode, String time);
+
   /// No description provided for @detailsReadLess.
   ///
   /// In en, this message translates to:
@@ -1723,11 +1783,35 @@ abstract class AppLocalizations {
   /// **'Manga'**
   String get libraryMediaManga;
 
+  /// No description provided for @librarySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get librarySearch;
+
+  /// No description provided for @libraryDrawerBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get libraryDrawerBrowse;
+
+  /// No description provided for @libraryDrawerStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get libraryDrawerStatus;
+
   /// No description provided for @mangaLibraryTitle.
   ///
   /// In en, this message translates to:
   /// **'Manga library'**
   String get mangaLibraryTitle;
+
+  /// No description provided for @mangaTitleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 manga} other{{count} manga}}'**
+  String mangaTitleCount(int count);
 
   /// No description provided for @mangaEmptyTitle.
   ///
@@ -1831,6 +1915,18 @@ abstract class AppLocalizations {
   /// **'Chapters'**
   String get mangaChapterSheetTitle;
 
+  /// No description provided for @mangaChapterNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {number}'**
+  String mangaChapterNumber(int number);
+
+  /// No description provided for @mangaReaderChapterPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Chapter {chapter} of {count}'**
+  String mangaReaderChapterPosition(int chapter, int count);
+
   /// No description provided for @mangaChapterPageCount.
   ///
   /// In en, this message translates to:
@@ -1866,6 +1962,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load this cover'**
   String get mangaCoverError;
+
+  /// No description provided for @mangaCoverLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading cover'**
+  String get mangaCoverLoading;
+
+  /// No description provided for @mangaCoverMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No cover'**
+  String get mangaCoverMissing;
+
+  /// No description provided for @mangaCoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover unavailable'**
+  String get mangaCoverUnavailable;
+
+  /// No description provided for @mangaCoverFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Spread crop'**
+  String get mangaCoverFocus;
+
+  /// No description provided for @mangaCoverFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Used for two-page spread covers'**
+  String get mangaCoverFocusHint;
+
+  /// No description provided for @mangaCoverFocusLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'Left'**
+  String get mangaCoverFocusLeft;
+
+  /// No description provided for @mangaCoverFocusCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get mangaCoverFocusCenter;
+
+  /// No description provided for @mangaCoverFocusRight.
+  ///
+  /// In en, this message translates to:
+  /// **'Right'**
+  String get mangaCoverFocusRight;
 
   /// No description provided for @mangaReaderImageError.
   ///
@@ -2053,11 +2197,17 @@ abstract class AppLocalizations {
   /// **'Remove from library'**
   String get mangaRemoveFromLibrary;
 
+  /// No description provided for @mangaDetailsRemoveShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get mangaDetailsRemoveShort;
+
   /// No description provided for @mangaRemoveTitleConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove from library?'**
-  String get mangaRemoveTitleConfirmTitle;
+  /// **'Remove \"{title}\" from library?'**
+  String mangaRemoveTitleConfirmTitle(String title);
 
   /// No description provided for @mangaRemoveTitleConfirmBody.
   ///
@@ -2068,14 +2218,32 @@ abstract class AppLocalizations {
   /// No description provided for @mangaRemoveChapterConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Remove chapter / source?'**
-  String get mangaRemoveChapterConfirmTitle;
+  /// **'Remove \"{chapter}\" from library?'**
+  String mangaRemoveChapterConfirmTitle(String chapter);
 
   /// No description provided for @mangaRemoveChapterConfirmBody.
   ///
   /// In en, this message translates to:
   /// **'This chapter or source will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.'**
   String get mangaRemoveChapterConfirmBody;
+
+  /// No description provided for @mangaRemoveAssembledChapterConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This assembled chapter and its {count} sources will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore them from Settings → Indexing.'**
+  String mangaRemoveAssembledChapterConfirmBody(int count);
+
+  /// No description provided for @mangaHideChapterConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide \"{chapter}\"?'**
+  String mangaHideChapterConfirmTitle(String chapter);
+
+  /// No description provided for @mangaHideChapterConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This extra copy will be ignored on rescans and removed from the record. Files on disk are not deleted. Restore it from Settings → Indexing.'**
+  String get mangaHideChapterConfirmBody;
 
   /// No description provided for @mangaChaptersButton.
   ///
@@ -2194,14 +2362,26 @@ abstract class AppLocalizations {
   /// No description provided for @mangaMetadataFetch.
   ///
   /// In en, this message translates to:
-  /// **'Fetch metadata'**
+  /// **'Fetch automatically'**
   String get mangaMetadataFetch;
+
+  /// No description provided for @mangaMetadataFetchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Find and apply the best match'**
+  String get mangaMetadataFetchHint;
 
   /// No description provided for @mangaMetadataSearch.
   ///
   /// In en, this message translates to:
-  /// **'Search metadata'**
+  /// **'Search manually'**
   String get mangaMetadataSearch;
+
+  /// No description provided for @mangaMetadataSearchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a match from Shikimori results'**
+  String get mangaMetadataSearchOptionHint;
 
   /// No description provided for @mangaMetadataSearchTitle.
   ///
@@ -2250,6 +2430,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 chapter} other{{count} chapters}}'**
   String mangaDetailsChapterCount(int count);
+
+  /// No description provided for @settingsClearCacheTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files'**
+  String get settingsClearCacheTitle;
+
+  /// No description provided for @settingsClearCacheDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.'**
+  String get settingsClearCacheDescription;
+
+  /// No description provided for @settingsClearCacheConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files?'**
+  String get settingsClearCacheConfirmTitle;
+
+  /// No description provided for @settingsClearCacheConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.'**
+  String get settingsClearCacheConfirmBody;
+
+  /// No description provided for @settingsClearCacheButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsClearCacheButton;
+
+  /// No description provided for @settingsAnimeLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library'**
+  String get settingsAnimeLibraryTitle;
+
+  /// No description provided for @settingsAnimeLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.'**
+  String get settingsAnimeLibraryDescription;
+
+  /// No description provided for @settingsAnimeLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library?'**
+  String get settingsAnimeLibraryConfirmTitle;
+
+  /// No description provided for @settingsAnimeLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.'**
+  String get settingsAnimeLibraryConfirmBody;
+
+  /// No description provided for @settingsMangaLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library'**
+  String get settingsMangaLibraryTitle;
+
+  /// No description provided for @settingsMangaLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.'**
+  String get settingsMangaLibraryDescription;
+
+  /// No description provided for @settingsMangaLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library?'**
+  String get settingsMangaLibraryConfirmTitle;
+
+  /// No description provided for @settingsMangaLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.'**
+  String get settingsMangaLibraryConfirmBody;
+
+  /// No description provided for @settingsResetSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset settings'**
+  String get settingsResetSettingsSection;
+
+  /// No description provided for @settingsResetAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset appearance settings'**
+  String get settingsResetAppearance;
+
+  /// No description provided for @settingsResetPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset playback settings'**
+  String get settingsResetPlayback;
+
+  /// No description provided for @settingsResetLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset library settings'**
+  String get settingsResetLibrary;
+
+  /// No description provided for @settingsResetReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset reader settings'**
+  String get settingsResetReader;
+
+  /// No description provided for @settingsResetIntegrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset integration settings'**
+  String get settingsResetIntegrations;
+
+  /// No description provided for @settingsResetAllSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all settings'**
+  String get settingsResetAllSettings;
+
+  /// No description provided for @settingsCategoryResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores defaults for this category only. Other settings and library data are kept.'**
+  String get settingsCategoryResetDescription;
+
+  /// No description provided for @settingsCategoryResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Defaults for this settings category will be restored. Other categories and your library are kept.'**
+  String get settingsCategoryResetConfirmBody;
+
+  /// No description provided for @settingsResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get settingsResetButton;
+
+  /// No description provided for @settingsResetAllSettingsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsDescription;
+
+  /// No description provided for @settingsResetAllSettingsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsConfirmBody;
+
+  /// No description provided for @settingsFullResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetTitle;
+
+  /// No description provided for @settingsFullResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.'**
+  String get settingsFullResetDescription;
+
+  /// No description provided for @settingsFullResetConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all app data?'**
+  String get settingsFullResetConfirmTitle;
+
+  /// No description provided for @settingsFullResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.'**
+  String get settingsFullResetConfirmBody;
+
+  /// No description provided for @settingsFullResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetButton;
 }
 
 class _AppLocalizationsDelegate

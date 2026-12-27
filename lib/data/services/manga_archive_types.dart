@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 
+import '../../utils/media_label_formatter.dart';
+
 class MangaArchiveException implements Exception {
   const MangaArchiveException(this.message);
 
@@ -104,25 +106,8 @@ String mangaFileExtension(String location) {
   return name.substring(dot + 1).toLowerCase();
 }
 
-String mangaLocationLeafName(String location) {
-  final uri = Uri.tryParse(location);
-  if (uri != null && uri.scheme == 'content') {
-    if (uri.pathSegments.isNotEmpty) {
-      final raw = uri.pathSegments.last;
-      String decoded;
-      try {
-        decoded = Uri.decodeComponent(raw);
-      } catch (_) {
-        decoded = raw;
-      }
-      final parts = decoded.split('/');
-      if (parts.isNotEmpty && parts.last.isNotEmpty) return parts.last;
-    }
-  }
-  final normalized = location.replaceAll('\\', '/');
-  final parts = normalized.split('/');
-  return parts.isEmpty ? normalized : parts.last;
-}
+String mangaLocationLeafName(String location) =>
+    MediaLabelFormatter.displayName(location);
 
 /// Stable 64-bit FNV-1a hash used for cache keys and file names. Unlike
 /// [String.hashCode], the value is stable across process restarts.

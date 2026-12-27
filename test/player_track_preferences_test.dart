@@ -2,20 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/domain/anime.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as fakes;
 
 class _Backend extends fakes.Backend {
-  final events = StreamController<Tracks>.broadcast(sync: true);
-  final audio = <AudioTrack>[];
-  final subtitlesSelected = <SubtitleTrack>[];
-  Tracks available = const Tracks();
+  final events = StreamController<PlaybackTracks>.broadcast(sync: true);
+  final audio = <PlaybackAudioTrack>[];
+  final subtitlesSelected = <PlaybackSubtitleTrack>[];
+  PlaybackTracks available = const PlaybackTracks();
   @override
-  Stream<Tracks> get tracksStream => events.stream;
+  Stream<PlaybackTracks> get tracksStream => events.stream;
   @override
   Future<void> open(String path) async {
     await super.open(path);
@@ -23,9 +23,9 @@ class _Backend extends fakes.Backend {
   }
 
   @override
-  Future<void> setAudioTrack(AudioTrack track) async => audio.add(track);
+  Future<void> setAudioTrack(PlaybackAudioTrack track) async => audio.add(track);
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async =>
+  Future<void> setSubtitleTrack(PlaybackSubtitleTrack track) async =>
       subtitlesSelected.add(track);
   @override
   Future<void> dispose() async {
@@ -54,10 +54,10 @@ void main() {
         ..title = 'Second'
         ..episodePaths = [first];
       final backend = _Backend();
-      const dub = AudioTrack('2', 'Studio', 'rus');
-      backend.available = Tracks(
-        audio: [AudioTrack.auto(), dub],
-        subtitle: [SubtitleTrack.no()],
+      const dub = PlaybackAudioTrack('2', 'Studio', 'rus');
+      backend.available = PlaybackTracks(
+        audio: [const PlaybackAudioTrack.auto(), dub],
+        subtitle: [const PlaybackSubtitleTrack.no()],
       );
       var notifier = PlayerNotifier(
         repo,
@@ -67,14 +67,14 @@ void main() {
       );
       await notifier.loadVideo(1, first);
       notifier.setAudioTrack(dub);
-      notifier.setSubtitleTrack(SubtitleTrack.no());
+      notifier.setSubtitleTrack(const PlaybackSubtitleTrack.no());
       await Future<void>.delayed(Duration.zero);
       backend.audio.clear();
       backend.subtitlesSelected.clear();
-      const reorderedDub = AudioTrack('7', 'Studio', 'rus');
-      backend.available = Tracks(
-        audio: [AudioTrack.auto(), reorderedDub],
-        subtitle: [SubtitleTrack.no()],
+      const reorderedDub = PlaybackAudioTrack('7', 'Studio', 'rus');
+      backend.available = PlaybackTracks(
+        audio: [const PlaybackAudioTrack.auto(), reorderedDub],
+        subtitle: [const PlaybackSubtitleTrack.no()],
       );
       await notifier.loadVideo(1, next);
       expect(backend.audio, [reorderedDub]);
@@ -100,6 +100,55 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(restarted.audio, [reorderedDub]);
       expect(restarted.subtitlesSelected.single.id, 'no');
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
+  test(
+    'restores explicit auto audio choice across restart without bleeding across episodes',
+    () async {
+      SharedPreferences.setMockInitialValues({'pref_discord': false});
+      final prefs = await SharedPreferences.getInstance();
+      final dir = await Directory.systemTemp.createTemp('hialyth-track-auto-');
+      addTearDown(() => dir.delete(recursive: true));
+      final first = (await File('${dir.path}/01.mkv').create()).path;
+      final repo = fakes.Repository()
+        ..records[1] = (Anime()
+          ..id = 1
+          ..title = 'First'
+          ..episodePaths = [first]);
+      final backend = _Backend();
+      const dub = PlaybackAudioTrack('2', 'Studio', 'rus');
+      backend.available = PlaybackTracks(
+        audio: [const PlaybackAudioTrack.auto(), dub],
+      );
+
+      var notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: backend,
+        discordService: fakes.Presence(),
+      );
+      await notifier.loadVideo(1, first);
+      notifier.setAudioTrack(const PlaybackAudioTrack.auto());
+      await Future<void>.delayed(Duration.zero);
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      final restarted = _Backend();
+      restarted.available = PlaybackTracks(
+        audio: [dub, const PlaybackAudioTrack.auto()],
+      );
+      notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: restarted,
+        discordService: fakes.Presence(),
+      );
+      await notifier.loadVideo(1, first);
+      await Future<void>.delayed(Duration.zero);
+      expect(restarted.audio.single.id, 'auto');
       notifier.dispose();
       await Future<void>.delayed(Duration.zero);
     },

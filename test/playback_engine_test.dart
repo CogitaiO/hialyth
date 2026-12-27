@@ -10,6 +10,7 @@ import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/player_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/player/playback_engine.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,7 @@ import 'player_loading_test.dart' as fakes;
 
 const _one = 'content://audit/one.mp4';
 const _two = 'content://audit/two.mp4';
+const _three = 'content://audit/z_three.mp4';
 const _duration = Duration(seconds: 45);
 const _resume = Duration(seconds: 17);
 const _late = Duration(milliseconds: 300);
@@ -28,6 +30,38 @@ class _PlayerEvents extends PlatformPlayer {
   void publishDuration(Duration duration) {
     state = state.copyWith(duration: duration);
     durationController.add(duration);
+  }
+
+  void publishPosition(Duration position) {
+    state = state.copyWith(position: position);
+    positionController.add(position);
+  }
+
+  void publishPlaying(bool playing) {
+    state = state.copyWith(playing: playing);
+    playingController.add(playing);
+  }
+
+  void publishCompleted(bool completed) {
+    state = state.copyWith(completed: completed);
+    completedController.add(completed);
+  }
+
+  void publishTracks(Tracks tracks) {
+    state = state.copyWith(tracks: tracks);
+    tracksController.add(tracks);
+  }
+
+  void publishTrack(Track track) {
+    state = state.copyWith(track: track);
+    trackController.add(track);
+  }
+
+  void publishLog(PlayerLog event) => logController.add(event);
+
+  void publishSubtitle(List<String> lines) {
+    state = state.copyWith(subtitle: lines);
+    subtitleController.add(lines);
   }
 }
 
@@ -56,6 +90,15 @@ class _NativePlayback extends Fake implements NativePlayer {
     if (!obsolete) _fileDuration = duration;
     _events.publishDuration(duration);
   }
+
+  void publishPosition(Duration position) => _events.publishPosition(position);
+  void publishPlaying(bool playing) => _events.publishPlaying(playing);
+  void publishCompleted(bool completed) =>
+      _events.publishCompleted(completed);
+  void publishTracks(Tracks tracks) => _events.publishTracks(tracks);
+  void publishTrack(Track track) => _events.publishTrack(track);
+  void publishLog(PlayerLog event) => _events.publishLog(event);
+  void publishSubtitle(List<String> lines) => _events.publishSubtitle(lines);
 
   @override
   Future<String> getProperty(
@@ -99,7 +142,10 @@ class _NativePlayback extends Fake implements NativePlayer {
   }
 
   @override
-  Future<void> play({bool synchronized = true}) async => commands.add('play');
+  Future<void> play({bool synchronized = true}) async {
+    commands.add('play');
+    publishPlaying(true);
+  }
 
   @override
   Future<void> dispose({bool synchronized = true}) => _events.dispose();
@@ -107,7 +153,10 @@ class _NativePlayback extends Fake implements NativePlayer {
 
 class _PlaybackFixture {
   final native = _NativePlayback();
-  late final engine = PlaybackEngine(player: Player(platformPlayer: native));
+  late final engine = PlaybackEngine(
+    player: Player(platformPlayer: native),
+    videoOutputFactory: (_) => fakes.FakeVideoOutput(),
+  );
   final repository = fakes.Repository()
     ..records[1] = (Anime()
       ..id = 1
@@ -156,6 +205,80 @@ void main() {
     expect(received, _duration);
     await wait;
   });
+
+  testWidgets(
+    'PlaybackEngine maps engine tracks, selections, logs and subtitles to Hialyth types',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      final engine = fixture.engine;
+      addTearDown(engine.dispose);
+      PlaybackTracks? tracks;
+      PlaybackTrackSelection? selection;
+      PlaybackLogEvent? log;
+      List<String>? subtitles;
+      final subscriptions = <StreamSubscription<dynamic>>[
+        engine.tracksStream.listen((value) => tracks = value),
+        engine.trackStream.listen((value) => selection = value),
+        engine.logStream.listen((value) => log = value),
+        engine.subtitleStream.listen((value) => subtitles = value),
+      ];
+      addTearDown(() async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+      });
+
+      fixture.native.publishTracks(
+        const Tracks(
+          audio: [AudioTrack('2', 'Dub', 'rus', uri: true)],
+          subtitle: [SubtitleTrack('s1', 'Episode.ass', 'eng')],
+        ),
+      );
+      fixture.native.publishTrack(
+        const Track(
+          audio: AudioTrack('2', 'Dub', 'rus', uri: true),
+          subtitle: SubtitleTrack('s1', 'Episode.ass', 'eng'),
+        ),
+      );
+      fixture.native.publishLog(
+        const PlayerLog(prefix: 'mpv', level: 'warn', text: 'slow frame'),
+      );
+      fixture.native.publishSubtitle(const ['Hello', 'World']);
+      await tester.pump();
+
+      expect(
+        tracks,
+        const PlaybackTracks(
+          audio: [
+            PlaybackAudioTrack(
+              '2',
+              'Dub',
+              'rus',
+              source: PlaybackTrackSource.uri,
+            ),
+          ],
+          subtitle: [PlaybackSubtitleTrack('s1', 'Episode.ass', 'eng')],
+        ),
+      );
+      expect(
+        selection,
+        const PlaybackTrackSelection(
+          audio: PlaybackAudioTrack(
+            '2',
+            'Dub',
+            'rus',
+            source: PlaybackTrackSource.uri,
+          ),
+          subtitle: PlaybackSubtitleTrack('s1', 'Episode.ass', 'eng'),
+        ),
+      );
+      expect(log?.prefix, 'mpv');
+      expect(log?.level, PlaybackLogLevel.warning);
+      expect(log?.text, 'slow frame');
+      expect(subtitles, ['Hello', 'World']);
+      expect(engine.currentSubtitleLines, ['Hello', 'World']);
+    },
+  );
 
   testWidgets('an unknown duration arrives after 300 ms, then Seek and Play', (
     tester,
@@ -324,6 +447,114 @@ void main() {
       expect(find.byType(PlayerScreen), findsNothing);
       expect(find.text('Open episode'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'PlaybackEngine ignores delayed completed event from previous episode after B opens',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.episodePaths = [_one, _two, _three];
+      final notifier = await fixture.createNotifier();
+
+      final first = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await first;
+
+      final second = notifier.loadVideo(1, _two);
+      await tester.pump();
+      fixture.native.publishDuration(const Duration(seconds: 60));
+      await tester.pump();
+      await second;
+      expect(notifier.state.videoPath, _two);
+      expect(notifier.state.isLoading, isFalse);
+
+      // Simulate delayed completion emitted by the prior file arriving after B opened.
+      fixture.native.publishCompleted(true);
+      await tester.pump();
+
+      expect(notifier.state.isVideoCompleted, isFalse);
+      notifier.dispose();
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'PlaybackEngine accepts a delayed completion only near the end of the current episode',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.episodePaths = [_one, _two, _three];
+      final notifier = await fixture.createNotifier();
+      final load = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await load;
+
+      fixture.native.publishPosition(const Duration(seconds: 44));
+      await tester.pump();
+      fixture.native.publishCompleted(true);
+      await tester.pump();
+
+      expect(notifier.state.isVideoCompleted, isTrue);
+      notifier.cancelAutoPlay();
+      notifier.dispose();
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'PlayerScreen flushes unsaved playback position when app moves to background',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      _mockChannel('window_manager', false);
+
+      final fixture = _PlaybackFixture();
+      final notifier = await fixture.createNotifier();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerProvider.overrideWith(() => notifier),
+            sharedPrefsProvider.overrideWithValue(
+              await SharedPreferences.getInstance(),
+            ),
+            animeDetailsProvider(1).overrideWith(
+              (ref) => Stream.value(fixture.repository.records[1]),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlayerScreen(animeId: 1, videoPath: _one),
+          ),
+        ),
+      );
+      await tester.pump();
+      fixture.native.publishDuration(const Duration(seconds: 120));
+      await tester.pump();
+      expect(notifier.state.isLoading, isFalse);
+
+      // Advance 10s past the 17s resume mark (< 15s periodic save interval).
+      fixture.native.publishPosition(const Duration(seconds: 27));
+      await tester.pump();
+      expect(fixture.repository.savedPositions, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(
+        fixture.repository.savedPositions,
+        contains((1, _one, 27)),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     },
   );
 }

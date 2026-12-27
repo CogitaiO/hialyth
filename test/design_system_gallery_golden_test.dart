@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/debug/design_system_gallery.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 
@@ -59,6 +60,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: const DesignSystemGallery(),
         ),
       );
@@ -68,6 +71,19 @@ void main() {
         find.byType(Scaffold),
         matchesGoldenFile('goldens/design_system_gallery_$label.png'),
       );
+      // The description samples are below the initial golden viewport.
+      final toggle = find.text('Read more');
+      await tester.scrollUntilVisible(
+        toggle,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Short synopsis.'), findsOneWidget);
+      expect(toggle, findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
     });
   }
 }

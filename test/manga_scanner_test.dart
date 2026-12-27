@@ -161,6 +161,36 @@ void main() {
     },
   );
 
+  test(
+    'rescan skips automatic cover generation until manual selection is reset',
+    () async {
+      final root = Directory('${temp.path}/Manual')..createSync();
+      _write('${root.path}/cover.png', [7]);
+      _write('${root.path}/001.png', [1]);
+      final first = (await scanner.scan(root.path)).mangas.single;
+      final generated = File(first.coverCachePath!)..deleteSync();
+      final manual = File('${cacheDirectory.path}/chosen.cover')
+        ..writeAsBytesSync([8]);
+      first
+        ..coverCachePath = manual.path
+        ..coverSourceKey = 'manual:right';
+      final second = (await scanner.scan(
+        root.path,
+        cachedLibrary: [first],
+      )).mangas.single;
+      expect(generated.existsSync(), isFalse);
+      // The repository owns the override; the scan supplies no replacement.
+      expect(second.coverCachePath, isNull);
+      expect(second.coverSourceKey, isNull);
+      expect(manual.readAsBytesSync(), [8]);
+      first
+        ..coverCachePath = null
+        ..coverSourceKey = null;
+      await scanner.scan(root.path, cachedLibrary: [first]);
+      expect(generated.readAsBytesSync(), [7]);
+    },
+  );
+
   test('root with images only becomes one manga with a cached cover', () async {
     final root = Directory('${temp.path}/One Shot')..createSync();
     _write('${root.path}/cover.jpg', [7]);

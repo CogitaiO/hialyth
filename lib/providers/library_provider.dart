@@ -5,6 +5,7 @@ import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/debouncer.dart';
+import '../data/services/preferences_store.dart';
 import 'repositories_provider.dart';
 import 'standalone_notifier.dart';
 import '../domain/anime.dart';
@@ -25,6 +26,23 @@ class SearchQueryNotifier extends Notifier<String> {
   void setQuery(String value) {
     state = value;
   }
+}
+
+/// Whether the Anime library search field is expanded under the toolbar.
+final librarySearchOpenProvider =
+    NotifierProvider<LibrarySearchOpenNotifier, bool>(
+      LibrarySearchOpenNotifier.new,
+    );
+
+class LibrarySearchOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setOpen(bool open) {
+    state = open;
+  }
+
+  void close() => state = false;
 }
 
 /// True while the compact Library drawer is open. The drawer carries its own
@@ -180,6 +198,31 @@ final filteredAnimeProvider = Provider<List<Anime>>((ref) {
   ];
 });
 
+class LibraryStatusCounts {
+  const LibraryStatusCounts({required this.total, required this.byStatus});
+
+  final int total;
+  final Map<AnimeStatus, int> byStatus;
+
+  int countFor(AnimeStatus status) => byStatus[status] ?? 0;
+}
+
+/// Single source for sidebar, drawer, and filter-strip counts so they always
+/// match the filtered library lists.
+final libraryStatusCountsProvider = Provider<LibraryStatusCounts>((ref) {
+  final allAnime = ref.watch(libraryProvider).value ?? const <Anime>[];
+  final byStatus = <AnimeStatus, int>{
+    for (final status in AnimeStatus.values) status: 0,
+  };
+  for (final anime in allAnime) {
+    byStatus[anime.status] = byStatus[anime.status]! + 1;
+  }
+  return LibraryStatusCounts(
+    total: allAnime.length,
+    byStatus: Map.unmodifiable(byStatus),
+  );
+});
+
 final continueWatchingProvider = Provider<List<Anime>>((ref) {
   final allAnime = ref.watch(libraryProvider).value ?? [];
   final epoch = DateTime(1970);
@@ -231,38 +274,38 @@ final libraryViewProvider =
     );
 
 class LibraryViewController extends StandaloneNotifier<LibraryView> {
-  LibraryViewController(SharedPreferences prefs) : _prefs = prefs {
-    initDetached(_viewFrom(prefs));
+  LibraryViewController(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs) {
+    initDetached(_viewFrom(_store));
   }
 
   LibraryViewController.fromProvider();
 
-  late SharedPreferences _prefs;
+  late PreferencesStore _store;
 
-  static LibraryView _viewFrom(SharedPreferences prefs) => LibraryView(
+  static LibraryView _viewFrom(PreferencesStore store) => LibraryView(
     sort:
         LibrarySort.values
-            .where((s) => s.name == prefs.getString('library_sort'))
+            .where((s) => s.name == store.readLibrarySort())
             .firstOrNull ??
         LibrarySort.title,
-    list: prefs.getBool('library_list') ?? false,
+    list: store.readLibraryList(),
   );
 
   @override
   LibraryView build() {
-    final prefs = ref.watch(sharedPrefsProvider);
-    _prefs = prefs;
-    return attach(_viewFrom(prefs));
+    _store = PreferencesStore(ref.watch(sharedPrefsProvider));
+    return attach(_viewFrom(_store));
   }
 
   void sortBy(LibrarySort value) {
     state = LibraryView(sort: value, list: state.list);
-    _prefs.setString('library_sort', value.name);
+    _store.writeLibrarySort(value.name);
   }
 
   void showList(bool value) {
     state = LibraryView(sort: state.sort, list: value);
-    _prefs.setBool('library_list', value);
+    _store.writeLibraryList(value);
   }
 }
 

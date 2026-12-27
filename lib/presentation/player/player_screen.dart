@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nekaido_pre/providers/settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/services.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:nekaido_pre/providers/player/playback_video.dart';
 
 import '../../../providers/player/player_provider.dart';
 import 'widgets/seek_ripple_overlay.dart';
@@ -18,9 +17,9 @@ import 'dart:io';
 
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_motion.dart';
-import '../../core/localization/l10n.dart';
 import 'widgets/player_status_overlay.dart';
 import 'widgets/player_subtitle_layer.dart';
+import 'widgets/next_episode_overlay.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
   final int animeId;
@@ -38,7 +37,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _playerUi = MethodChannel('hialyth/player_ui');
-  late final VideoController _videoController;
+  late final PlaybackVideoOutput _videoOutput;
   late final AppLifecycleListener _lifecycleListener;
   final FocusNode _playerFocusNode = FocusNode();
   int _seekAccumulator = 0;
@@ -54,30 +53,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
     talker.info('PlayerScreen: Initializing screen');
     final playerNotifier = ref.read(playerProvider.notifier);
-    final hwdecMode = ref.read(settingsProvider).hwdec;
-    final isHardwareDisabled = (hwdecMode == 'no');
+    final settings = ref.read(settingsProvider);
 
     talker.debug(
-      'PlayerScreen: Create VideoController (hwdec: $hwdecMode, enableHardwareAcceleration: ${!isHardwareDisabled})',
+      'PlayerScreen: Create video output (decoder profile: ${settings.hwdec})',
     );
 
-    _videoController = VideoController(
-      playerNotifier.player,
-      configuration: VideoControllerConfiguration(
-        hwdec: hwdecMode,
-        enableHardwareAcceleration: !isHardwareDisabled,
+    _videoOutput = playerNotifier.createVideoOutput(
+      PlaybackVideoConfig(
+        hardwareDecoderProfile: settings.hwdec,
+        hardwareAccelerationEnabled: settings.hardwareAccelerationEnabled,
       ),
-    );
-
-    (playerNotifier.player.platform as dynamic)?.setProperty(
-      'hwdec',
-      hwdecMode,
     );
 
     _lifecycleListener = AppLifecycleListener(
       onHide: () {
-        talker.info('App minimized. Continuing playback in background');
+        talker.info('App hidden. Continuing playback and flushing progress');
+        unawaited(playerNotifier.flushProgress());
       },
+      onPause: () => unawaited(playerNotifier.flushProgress()),
+      onDetach: () => unawaited(playerNotifier.flushProgress()),
     );
 
     Future.microtask(() {
@@ -94,11 +89,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
     talker.info('PlayerScreen: Closing screen (dispose)');
     _lifecycleListener.dispose();
-    try {
-      talker.info('PlayerScreen: VideoController destroyed successfully');
-    } catch (e, st) {
-      talker.handle(e, st, 'PlayerScreen: Error destroying VideoController');
-    }
+    unawaited(_videoOutput.dispose());
     super.dispose();
     _playerFocusNode.dispose();
   }
@@ -191,14 +182,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   return null;
                 }
 
-                final isDesktop =
-                    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-                if (isDesktop && await windowManager.isFullScreen()) {
-                  await windowManager.setFullScreen(false);
-                } else {
-                  if (!context.mounted) return null;
-                  Navigator.pop(context);
+                if (await notifier.exitFullScreenIfActive()) {
+                  return null;
                 }
+                if (!context.mounted) return null;
+                Navigator.pop(context);
                 return null;
               },
             ),
@@ -293,23 +281,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           Positioned.fill(
                             child: Container(
                               color: tokens.videoSurface,
-                              child: Center(
-                                child: Video(
-                                  controller: _videoController,
-                                  controls: NoVideoControls,
-                                  fit: BoxFit.contain,
-                                  subtitleViewConfiguration:
-                                      const SubtitleViewConfiguration(
-                                        visible: false,
-                                      ),
-                                ),
-                              ),
+                              child: Center(child: _videoOutput.buildView()),
                             ),
                           ),
                           Positioned.fill(
                             child: PlayerSubtitleLayer(
-                              subtitleStream: notifier.player.stream.subtitle,
-                              initialSubtitle: notifier.player.state.subtitle,
+                              subtitleStream: notifier.subtitleStream,
+                              initialSubtitle: notifier.currentSubtitleLines,
                               sidebarOpen: playerState.isSidebarOpen,
                               hasSkip: playerState.hasActiveSkip,
                               visible: !statusVisible,
@@ -352,7 +330,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             switchInCurve: Curves.easeOut,
                             switchOutCurve: Curves.easeIn,
                             child: playerState.isVideoCompleted
-                                ? _buildNextEpisodeScreen(ref, notifier)
+                                ? PlayerNextEpisodeOverlay(
+                                    onCancel: notifier.cancelAutoPlay,
+                                    onWatchNow: notifier.playNext,
+                                  )
                                 : const SizedBox.shrink(),
                           ),
                         ],
@@ -382,107 +363,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         }
       },
       child: player,
-    );
-  }
-
-  Widget _buildNextEpisodeScreen(WidgetRef ref, dynamic notifier) {
-    final tokens = context.appTheme;
-    return Container(
-      key: const ValueKey('NextEpisodeScreen'),
-      color: tokens.scrim(0.85),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.l10n.playerNextEpisodePrompt,
-                style: TextStyle(
-                  color: tokens.textPrimary,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s40),
-              SizedBox(
-                width: 120,
-                height: 120,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 1.0, end: 0.0),
-                  duration: const Duration(seconds: 5),
-                  curve: Curves.linear,
-                  builder: (context, value, child) {
-                    int secondsLeft = (value * 5).ceil();
-
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CircularProgressIndicator(
-                          value: value,
-                          color: Colors.white,
-                          backgroundColor: tokens.borderSubtle,
-                          strokeWidth: 8,
-                        ),
-                        Center(
-                          child: Text(
-                            "$secondsLeft",
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 48,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s50),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => notifier.cancelAutoPlay(),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(88, 48),
-                      foregroundColor: tokens.textPrimary,
-                      side: BorderSide(color: tokens.textMuted),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: AppSpacing.md,
-                      ),
-                    ),
-                    child: Text(
-                      context.l10n.playerCancel,
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => notifier.playNext(),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(88, 48),
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                        vertical: AppSpacing.md,
-                      ),
-                    ),
-                    child: Text(
-                      context.l10n.playerWatchNow,
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -34,6 +34,9 @@ void main() {
     expect(PlayerTokens.skipRailGap, 4);
     expect(PlayerTokens.skipRailHeight, 3);
     expect(PlayerTokens.skipRailInset, 4);
+    expect(PlayerTokens.nextEpisodeCountdownSize, 120);
+    expect(PlayerTokens.nextEpisodeRingStroke, 8);
+    expect(PlayerTokens.nextEpisodeButtonMinSize, const Size(88, 48));
   });
 
   test('PlayerTokens keep readable ivory/ink and cue contrast', () {

@@ -7,25 +7,27 @@ import 'package:flutter/material.dart' as legacy;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/services/app_data_reset_service.dart';
+import '../../data/services/preferences_store.dart';
 import '../../widgets/escapable.dart';
+import '../../providers/app_data_reset_provider.dart';
+import '../../providers/manga_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
-import '../../providers/repositories_provider.dart';
 
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
+import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
-import '../../core/app_features.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
 import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
 import '../../theme/app_motion.dart';
+import '../../utils/media_label_formatter.dart';
 
 import 'package:talker_flutter/talker_flutter.dart';
 
@@ -43,8 +45,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accentColor = Theme.of(context).colorScheme.primary;
     final tokens = context.appTheme;
+    final accentColor = tokens.accent;
     final phone =
         MediaQuery.sizeOf(context).width < 600 ||
         Platform.isAndroid ||
@@ -54,23 +56,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: _SettingsBackdrop(
-          accent: accentColor,
           child: SafeArea(
             child: Column(
               children: [
                 if (phone)
                   Row(
                     children: [
-                      BackButton(color: tokens.textPrimary),
-                      Text(
-                        context.l10n.settingsTitle,
-                        style: Theme.of(context).textTheme.titleLarge,
+                      const AppBackButton(),
+                      Expanded(
+                        child: Text(
+                          context.l10n.settingsTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ],
                   ),
                 CustomTitleBar(
                   leading: IconButton(
-                    icon: Icon(AppIcons.back, color: tokens.textPrimary),
+                    tooltip: context.l10n.playerBack,
+                    icon: Icon(
+                      AppIcons.back,
+                      color: tokens.textPrimary,
+                      size: AppBackButton.iconSize,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                   title: Text(
@@ -110,34 +120,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: compact
                                 ? Column(
                                     children: [
-                                      SingleChildScrollView(
-                                        scrollDirection: Axis.horizontal,
-                                        child: Row(
-                                          children: [
-                                            for (
-                                              var i = 0;
-                                              i < destinations.length;
-                                              i++
-                                            )
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  right: 8,
-                                                ),
-                                                child: ChoiceChip(
-                                                  avatar: Icon(
-                                                    destinations[i].$2,
-                                                    size: 18,
-                                                  ),
-                                                  label: Text(
-                                                    destinations[i].$1,
-                                                  ),
-                                                  selected: _selectedIndex == i,
-                                                  onSelected: (_) => setState(
-                                                    () => _selectedIndex = i,
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
+                                      _SettingsTabStrip(
+                                        destinations: destinations,
+                                        selectedIndex: _selectedIndex,
+                                        onSelected: (index) => setState(
+                                          () => _selectedIndex = index,
                                         ),
                                       ),
                                       const SizedBox(height: 24),
@@ -218,16 +205,203 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-class _SettingsBackdrop extends StatelessWidget {
-  const _SettingsBackdrop({required this.accent, required this.child});
+class _SettingsTabStrip extends StatefulWidget {
+  const _SettingsTabStrip({
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
 
-  final Color accent;
+  final List<(String, IconData)> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  State<_SettingsTabStrip> createState() => _SettingsTabStripState();
+}
+
+class _SettingsTabStripState extends State<_SettingsTabStrip> {
+  static const double _fadeExtent = 28;
+  final ScrollController _controller = ScrollController();
+  final List<GlobalKey> _tabKeys = [];
+  bool _canScrollLeft = false;
+  bool _canScrollRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeys();
+    _controller.addListener(_updateOverflow);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _updateOverflow();
+      if (widget.selectedIndex > 0) _revealSelected();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_SettingsTabStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncKeys();
+    if (oldWidget.selectedIndex != widget.selectedIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealSelected();
+      });
+    }
+  }
+
+  void _syncKeys() {
+    while (_tabKeys.length < widget.destinations.length) {
+      _tabKeys.add(GlobalKey());
+    }
+    if (_tabKeys.length > widget.destinations.length) {
+      _tabKeys.removeRange(widget.destinations.length, _tabKeys.length);
+    }
+  }
+
+  void _updateOverflow() {
+    if (!mounted || !_controller.hasClients) return;
+    final position = _controller.position;
+    final left = position.pixels > 0.5;
+    final right = position.maxScrollExtent - position.pixels > 0.5;
+    if (left == _canScrollLeft && right == _canScrollRight) return;
+    setState(() {
+      _canScrollLeft = left;
+      _canScrollRight = right;
+    });
+  }
+
+  void _revealSelected() {
+    final index = widget.selectedIndex;
+    if (index < 0 || index >= _tabKeys.length) return;
+    final target = _tabKeys[index].currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.5,
+      duration: AppMotion.isReduced(context) ? Duration.zero : AppMotion.medium,
+      curve: AppMotion.enter,
+    ).whenComplete(() {
+      if (mounted) _updateOverflow();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_updateOverflow);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final fadeColor = tokens.pageSurface;
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _updateOverflow();
+        });
+        return Stack(
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (_) {
+                _updateOverflow();
+                return false;
+              },
+              child: SingleChildScrollView(
+                key: const ValueKey('settings-tabs-strip'),
+                controller: _controller,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < widget.destinations.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.xxs),
+                        child: KeyedSubtree(
+                          key: _tabKeys[i],
+                          child: ChoiceChip(
+                            key: ValueKey('settings-tab-$i'),
+                            avatar: largeText
+                                ? null
+                                : Icon(widget.destinations[i].$2, size: 16),
+                            avatarBoxConstraints: largeText
+                                ? null
+                                : const BoxConstraints.tightFor(
+                                    width: 16,
+                                    height: 16,
+                                  ),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                            ),
+                            label: Text(widget.destinations[i].$1),
+                            selected: widget.selectedIndex == i,
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) => widget.onSelected(i),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (_canScrollLeft)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                left: 0,
+                width: _fadeExtent,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('settings-tabs-fade-left'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [fadeColor, fadeColor.withValues(alpha: 0)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_canScrollRight)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: _fadeExtent,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('settings-tabs-fade-right'),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [fadeColor.withValues(alpha: 0), fadeColor],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SettingsBackdrop extends StatelessWidget {
+  const _SettingsBackdrop({required this.child});
+
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (!AppFeatures.designV2) return child;
-    final black = context.appTheme.pageSurface;
+    final tokens = context.appTheme;
+    final black = tokens.pageSurface;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -237,12 +411,7 @@ class _SettingsBackdrop extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
-                  black,
-                  black,
-                  AppSurfaces.artworkWash(accent, black, strength: .31),
-                  black,
-                ],
+                colors: [black, black, tokens.backdropWash, black],
                 stops: const [0, .27, .84, 1],
               ),
             ),
@@ -308,7 +477,7 @@ class _AppearanceSettings extends ConsumerWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    ...AppPalette.accentPresets.map((c) {
+                    ...tokens.accentPresets.map((c) {
                       final isSelected =
                           settings.accentColorValue == c.toARGB32();
                       return InkResponse(
@@ -348,7 +517,7 @@ class _AppearanceSettings extends ConsumerWidget {
                             ),
                             child: Icon(
                               AppIcons.selected,
-                              color: AppPalette.onAccent(c),
+                              color: tokens.onAccentFor(c),
                               size: 20,
                             ),
                           ),
@@ -366,8 +535,8 @@ class _AppearanceSettings extends ConsumerWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const SweepGradient(
-                            colors: AppPalette.accentSpectrum,
+                          gradient: SweepGradient(
+                            colors: tokens.accentSpectrum,
                           ),
                           border: Border.all(color: tokens.textMuted, width: 2),
                         ),
@@ -439,7 +608,7 @@ class _AppearanceSettings extends ConsumerWidget {
           ValueListenableBuilder<Color>(
             valueListenable: pickedColor,
             builder: (ctx, color, _) {
-              final onApply = AppPalette.onAccent(color);
+              final onApply = tokens.onAccentFor(color);
               return ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: color,
@@ -723,6 +892,7 @@ class _LibrarySettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(savedFoldersProvider);
+    final folderLabels = MediaLabelFormatter.folderLabels(folders);
     final scan = ref.watch(scanProvider);
     final tokens = context.appTheme;
     return ListView(
@@ -742,23 +912,30 @@ class _LibrarySettings extends ConsumerWidget {
                     ),
                   ),
                 )
-              else
-                ...folders.map(
-                  (folder) => ListTile(
+              else ...[
+                for (var index = 0; index < folders.length; index++)
+                  ListTile(
                     leading: Icon(AppIcons.folder, color: tokens.textMuted),
-                    title: Text(
-                      folder,
-                      style: TextStyle(color: tokens.textPrimary),
+                    title: Tooltip(
+                      message: MediaLabelFormatter.detailedLocation(
+                        folders[index],
+                      ),
+                      child: Text(
+                        folderLabels[index],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: tokens.textPrimary),
+                      ),
                     ),
                     trailing: IconButton(
                       icon: Icon(AppIcons.close, color: tokens.textSubtle),
                       onPressed: () => ref
                           .read(savedFoldersProvider.notifier)
-                          .removeFolder(folder),
+                          .removeFolder(folders[index]),
                       tooltip: context.l10n.settingsRemoveFolder,
                     ),
                   ),
-                ),
+              ],
               Divider(color: tokens.borderSubtle, height: 1),
               InkWell(
                 onTap: scan.running
@@ -807,7 +984,7 @@ class _LibrarySettings extends ConsumerWidget {
         _SettingsCard(
           child: ListTile(
             key: const ValueKey('settings-manga-indexing'),
-            leading: Icon(AppIcons.playlist, color: tokens.textMuted),
+            leading: Icon(AppIcons.chapters, color: tokens.textMuted),
             title: Text(context.l10n.settingsMangaIndexing),
             subtitle: Text(
               context.l10n.settingsMangaIndexingDescription,
@@ -830,36 +1007,243 @@ class _AdvancedSettings extends ConsumerWidget {
   final Color accentColor;
   const _AdvancedSettings({super.key, required this.accentColor});
 
+  Widget _actionTile(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String description,
+    required VoidCallback? onTap,
+    bool destructive = false,
+  }) {
+    final tokens = context.appTheme;
+    final error = Theme.of(context).colorScheme.error;
+    return ListTile(
+      key: key,
+      iconColor: destructive ? error : null,
+      textColor: destructive ? error : null,
+      leading: Icon(icon, color: destructive ? error : tokens.textMuted),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontWeight: destructive ? FontWeight.bold : FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(description, style: TextStyle(color: tokens.textSubtle)),
+      onTap: onTap,
+    );
+  }
+
+  Widget _divider(BuildContext context) =>
+      Divider(height: 1, color: context.appTheme.borderSubtle);
+
+  IconData _categoryIcon(PreferenceCategory category) => switch (category) {
+    PreferenceCategory.appearance => AppIcons.appearance,
+    PreferenceCategory.playback => AppIcons.playback,
+    PreferenceCategory.library => AppIcons.library,
+    PreferenceCategory.reader => AppIcons.chapters,
+    PreferenceCategory.integrations => AppIcons.settings,
+  };
+
+  Future<void> _confirmAndRun(
+    BuildContext context,
+    WidgetRef ref, {
+    required String keyPrefix,
+    required String title,
+    required String body,
+    required String confirmLabel,
+    required Future<void> Function(AppDataResetService service) action,
+    bool requireDelete = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ScopedActionDialog(
+        title: title,
+        body: body,
+        confirmLabel: confirmLabel,
+        keyPrefix: keyPrefix,
+        requireDelete: requireDelete,
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await action(ref.read(appDataResetServiceProvider));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.commonOperationFailed)),
+        );
+      }
+    } finally {
+      // A full reset may have cleared both stores before cache cleanup failed.
+      if (context.mounted) refreshProvidersAfterDataReset(ref);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
+    final l10n = context.l10n;
     return ListView(
       children: [
-        _SectionHeader(title: context.l10n.settingsDangerZone),
+        _SectionHeader(title: l10n.settingsDangerZone),
         _SettingsCard(
-          child: ListTile(
-            iconColor: Theme.of(context).colorScheme.error,
-            textColor: Theme.of(context).colorScheme.error,
-            leading: Icon(AppIcons.delete),
-            key: const ValueKey('clear-library-action'),
-            title: Text(
-              context.l10n.settingsClearDatabase,
-              style: TextStyle(fontWeight: FontWeight.bold),
+          child: Column(
+            children: [
+              _actionTile(
+                context,
+                key: const ValueKey('clear-cache-action'),
+                icon: AppIcons.image,
+                title: l10n.settingsClearCacheTitle,
+                description: l10n.settingsClearCacheDescription,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'clear-cache',
+                  title: l10n.settingsClearCacheConfirmTitle,
+                  body: l10n.settingsClearCacheConfirmBody,
+                  confirmLabel: l10n.settingsClearCacheButton,
+                  action: (service) => service.clearCache(),
+                ),
+              ),
+              _divider(context),
+              _actionTile(
+                context,
+                key: const ValueKey('clear-library-action'),
+                icon: AppIcons.videoLibrary,
+                title: l10n.settingsAnimeLibraryTitle,
+                description: l10n.settingsAnimeLibraryDescription,
+                destructive: true,
+                onTap: ref.watch(scanProvider).running
+                    ? null
+                    : () => _confirmAndRun(
+                        context,
+                        ref,
+                        keyPrefix: 'clear-library',
+                        title: l10n.settingsAnimeLibraryConfirmTitle,
+                        body: l10n.settingsAnimeLibraryConfirmBody,
+                        confirmLabel: l10n.dialogDelete,
+                        requireDelete: true,
+                        action: (service) async {
+                          if (ref.read(scanProvider).running) {
+                            throw StateError('A scan is in progress');
+                          }
+                          await service.removeAnimeLibrary();
+                        },
+                      ),
+              ),
+              _divider(context),
+              _actionTile(
+                context,
+                key: const ValueKey('clear-manga-library-action'),
+                icon: AppIcons.chapters,
+                title: l10n.settingsMangaLibraryTitle,
+                description: l10n.settingsMangaLibraryDescription,
+                destructive: true,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'clear-manga-library',
+                  title: l10n.settingsMangaLibraryConfirmTitle,
+                  body: l10n.settingsMangaLibraryConfirmBody,
+                  confirmLabel: l10n.dialogDelete,
+                  requireDelete: true,
+                  action: (service) async {
+                    if (ref.read(mangaScanProvider).running) {
+                      throw StateError('A scan is in progress');
+                    }
+                    await service.removeMangaLibrary();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SectionHeader(title: l10n.settingsResetSettingsSection),
+        _SettingsCard(
+          child: Column(
+            children: [
+              for (final (category, title) in [
+                (PreferenceCategory.appearance, l10n.settingsResetAppearance),
+                (PreferenceCategory.playback, l10n.settingsResetPlayback),
+                (PreferenceCategory.library, l10n.settingsResetLibrary),
+                (PreferenceCategory.reader, l10n.settingsResetReader),
+                (
+                  PreferenceCategory.integrations,
+                  l10n.settingsResetIntegrations,
+                ),
+              ]) ...[
+                _actionTile(
+                  context,
+                  key: ValueKey('reset-${category.name}-action'),
+                  icon: _categoryIcon(category),
+                  title: title,
+                  description: l10n.settingsCategoryResetDescription,
+                  onTap: () => _confirmAndRun(
+                    context,
+                    ref,
+                    keyPrefix: 'reset-${category.name}',
+                    title: title,
+                    body: l10n.settingsCategoryResetConfirmBody,
+                    confirmLabel: l10n.settingsResetButton,
+                    action: (service) => service.resetSettings(category),
+                  ),
+                ),
+                _divider(context),
+              ],
+              _actionTile(
+                context,
+                key: const ValueKey('reset-all-settings-action'),
+                icon: AppIcons.advancedSettings,
+                title: l10n.settingsResetAllSettings,
+                description: l10n.settingsResetAllSettingsDescription,
+                destructive: true,
+                onTap: () => _confirmAndRun(
+                  context,
+                  ref,
+                  keyPrefix: 'reset-all-settings',
+                  title: l10n.settingsResetAllSettings,
+                  body: l10n.settingsResetAllSettingsConfirmBody,
+                  confirmLabel: l10n.settingsResetButton,
+                  requireDelete: true,
+                  action: (service) => service.resetAllSettings(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SettingsCard(
+          child: _actionTile(
+            context,
+            key: const ValueKey('full-reset-action'),
+            icon: AppIcons.delete,
+            title: l10n.settingsFullResetTitle,
+            description: l10n.settingsFullResetDescription,
+            destructive: true,
+            onTap: () => _confirmAndRun(
+              context,
+              ref,
+              keyPrefix: 'full-reset',
+              title: l10n.settingsFullResetConfirmTitle,
+              body: l10n.settingsFullResetConfirmBody,
+              confirmLabel: l10n.settingsFullResetButton,
+              requireDelete: true,
+              action: (service) async {
+                if (ref.read(scanProvider).running ||
+                    ref.read(mangaScanProvider).running) {
+                  throw StateError('A scan is in progress');
+                }
+                await service.resetApplicationData();
+              },
             ),
-            subtitle: Text(
-              context.l10n.settingsClearDatabaseDescription,
-              style: TextStyle(color: tokens.textSubtle),
-            ),
-            onTap: ref.watch(scanProvider).running
-                ? null
-                : () => _confirmClear(context, ref),
           ),
         ),
         const SizedBox(height: 24),
         _SettingsCard(
           child: ListTile(
             leading: const Icon(AppIcons.notes),
-            title: Text(context.l10n.settingsViewLogs),
+            title: Text(l10n.settingsViewLogs),
             onTap: () => Navigator.push(
               context,
               AppMotion.pageRoute(
@@ -872,39 +1256,34 @@ class _AdvancedSettings extends ConsumerWidget {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
       ],
     );
   }
 }
 
-Future<void> _confirmClear(BuildContext context, WidgetRef ref) async {
-  try {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => const _ClearLibraryDialog(),
-    );
-    if (confirmed != true || !context.mounted) return;
-    if (ref.read(scanProvider).running) {
-      throw StateError('A scan is in progress');
-    }
-    await ref.read(animeRepoProvider).clearAll();
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.commonOperationFailed)),
-      );
-    }
-  }
-}
+class _ScopedActionDialog extends StatefulWidget {
+  const _ScopedActionDialog({
+    required this.title,
+    required this.body,
+    required this.confirmLabel,
+    required this.keyPrefix,
+    this.requireDelete = false,
+  });
 
-class _ClearLibraryDialog extends StatefulWidget {
-  const _ClearLibraryDialog();
+  final String title;
+  final String body;
+  final String confirmLabel;
+  final String keyPrefix;
+  final bool requireDelete;
+
   @override
-  State<_ClearLibraryDialog> createState() => _ClearLibraryDialogState();
+  State<_ScopedActionDialog> createState() => _ScopedActionDialogState();
 }
 
-class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
+class _ScopedActionDialogState extends State<_ScopedActionDialog> {
   final controller = TextEditingController();
+
   @override
   void dispose() {
     controller.dispose();
@@ -913,22 +1292,24 @@ class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.l10n.settingsClearDatabaseConfirmTitle),
+    title: Text(widget.title),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(context.l10n.settingsClearDatabaseConfirmBody),
-          const SizedBox(height: 16),
-          TextField(
-            key: const ValueKey('clear-library-confirm'),
-            controller: controller,
-            autofocus: true,
-            decoration: InputDecoration(
-              labelText: context.l10n.settingsClearConfirmation,
+          Text(widget.body),
+          if (widget.requireDelete) ...[
+            const SizedBox(height: 16),
+            TextField(
+              key: ValueKey('${widget.keyPrefix}-confirm'),
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: context.l10n.settingsClearConfirmation,
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
+          ],
         ],
       ),
     ),
@@ -938,15 +1319,15 @@ class _ClearLibraryDialogState extends State<_ClearLibraryDialog> {
         child: Text(context.l10n.dialogCancel),
       ),
       FilledButton(
-        key: const ValueKey('clear-library-submit'),
+        key: ValueKey('${widget.keyPrefix}-submit'),
         style: FilledButton.styleFrom(
           backgroundColor: Theme.of(context).colorScheme.error,
           foregroundColor: Theme.of(context).colorScheme.onError,
         ),
-        onPressed: controller.text == 'DELETE'
+        onPressed: !widget.requireDelete || controller.text == 'DELETE'
             ? () => Navigator.pop(context, true)
             : null,
-        child: Text(context.l10n.dialogDelete),
+        child: Text(widget.confirmLabel),
       ),
     ],
   );
@@ -966,12 +1347,8 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         title,
-        style: TextStyle(
-          color: tokens.textMuted,
-          fontSize: 13,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1.2,
-        ),
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: tokens.textMuted, fontWeight: FontWeight.w700),
       ),
     );
   }

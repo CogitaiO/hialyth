@@ -3,10 +3,7 @@ import 'dart:io';
 
 import '../../data/services/android_documents.dart';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit/media_kit.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/anime.dart';
@@ -14,11 +11,17 @@ import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
 import '../../data/services/playback_progress_service.dart';
+import '../../data/services/preferences_store.dart';
 import '../../providers/repositories_provider.dart';
+import 'desktop_window_controller.dart';
+import 'playback_backend.dart';
 import 'playback_engine.dart';
+import 'playback_types.dart';
+import 'playback_video.dart';
 import 'external_media_discovery.dart';
 import 'playback_progress_tracker.dart';
 import 'player_lifecycle.dart';
+import 'player_overlay_controller.dart';
 import 'player_state.dart';
 import 'anime_track_preferences.dart';
 import '../../core/logger.dart';
@@ -27,18 +30,57 @@ import '../settings_provider.dart';
 import '../standalone_notifier.dart';
 import '../../data/services/discord_service.dart';
 
+final playbackBackendProvider = Provider<PlaybackBackend>(
+  (ref) => PlaybackEngine(),
+);
+
+final desktopWindowControllerProvider = Provider<DesktopWindowController>(
+  (ref) => WindowManagerDesktopWindowController(),
+);
+
+final aniSkipServiceProvider = Provider<AniSkipService>(
+  (ref) => AniSkipService(),
+);
+
+final discordServiceProvider = Provider<DiscordService>(
+  (ref) => DiscordService(),
+);
+
+final externalMediaDiscoveryProvider = Provider<ExternalMediaDiscovery>(
+  (ref) => ExternalMediaDiscovery(),
+);
+
 final playerProvider =
     NotifierProvider.autoDispose<PlayerNotifier, AppPlayerState>(
       PlayerNotifier.fromProvider,
     );
 
+/// Owns one playback session: load cancellation and ordering, episode
+/// identity, track selection, progress writes ([PlaybackProgressTracker]) and
+/// engine lifecycle.
+///
+/// Responsibilities delegated to focused collaborators:
+/// - [PlayerOverlayController]: visibility, auto-hide timer, interaction lock,
+///   sidebar and scrub state (disposed with the session).
+/// - [DesktopWindowController]: desktop fullscreen/PiP window calls.
+/// - [PlayerLifecycle]: backend stream subscriptions and next-episode timer
+///   (disposed with the session).
 class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
+  /// Serializes dispose/finalize work across notifier instances that share a
+  /// repository (for example rapid close and reopen of the player screen).
+  static final Map<AnimeRepository, Future<void>> _pendingCleanups = {};
+
   late SharedPreferences _prefs;
+  late PreferencesStore _store;
+  late AppSettings _settings;
   late AnimeRepository _repository;
   late PlaybackProgressTracker _progress;
   late PlaybackBackend _engine;
   late PlayerLifecycle _lifecycle;
+  late PlayerOverlayController _overlay;
+  late DesktopWindowController _desktopWindow;
   late DiscordService _discordService;
+  late AniSkipService _aniSkipService;
   late ExternalMediaDiscovery _externalMedia;
   late bool _rpcEnabled;
   bool _initialized = false;
@@ -53,18 +95,46 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   bool _subtitleRestored = false;
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
+
+  /// False while a newly opened file is waiting for the engine to confirm
+  /// playback. Events queued by the previous episode are dropped until the
+  /// new session emits [playingStream] true.
+  bool _sessionConfirmed = true;
   bool _current(int generation) => mounted && generation == _loadGeneration;
 
   int _lastStateSeconds = -1; // Throttle UI updates to one per second.
   bool _isAutoSkipping = false;
-  int _activeUiInteractions = 0;
-  bool _wasFullScreen = false;
-  bool _wasMaximized = false;
-  Size _previousSize = const Size(1280, 720);
-  Offset _previousPosition = Offset.zero;
   double _lastVolume = 100.0;
 
-  Player get player => _engine.player;
+  Stream<Duration> get positionStream => _engine.positionStream;
+  Stream<List<String>> get subtitleStream => _engine.subtitleStream;
+  List<String> get currentSubtitleLines => _engine.currentSubtitleLines;
+
+  PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
+    try {
+      return _engine.createVideoOutput(config);
+    } on PlaybackException catch (error, stack) {
+      if (error.failure != PlaybackFailure.unsupported) {
+        talker.handle(error, stack, 'Failed to create video output');
+        rethrow;
+      }
+      talker.warning('Video output unsupported by playback backend');
+      return const UnsupportedPlaybackVideoOutput();
+    }
+  }
+
+  void _runOptionalEngineOperation(String name, void Function() operation) {
+    try {
+      operation();
+    } on PlaybackException catch (error, stack) {
+      if (error.failure == PlaybackFailure.unsupported) {
+        talker.warning('Playback operation unsupported: $name');
+        return;
+      }
+      talker.handle(error, stack, 'Playback operation failed: $name');
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
 
   @override
   bool get mounted => !_disposed && super.mounted;
@@ -76,6 +146,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     PlaybackBackend? engine,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
+    DesktopWindowController? desktopWindow,
+    AniSkipService? aniSkipService,
+    AppSettings? settings,
   }) : _providerCreated = false {
     _configure(
       repository,
@@ -84,19 +157,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       engine: engine,
       discordService: discordService,
       externalMedia: externalMedia,
+      desktopWindow: desktopWindow,
+      aniSkipService: aniSkipService,
+      settings: settings,
     );
-    initDetached(_initialState(prefs));
+    initDetached(_initialState());
     _startPlayer();
     _initialized = true;
   }
 
   PlayerNotifier.fromProvider() : _providerCreated = true;
 
-  AppPlayerState _initialState(SharedPreferences prefs) => AppPlayerState(
-    tracks: PlayerTracksState(
-      volume: prefs.getDouble('player_volume') ?? 100.0,
-    ),
-  );
+  AppPlayerState _initialState() =>
+      AppPlayerState(tracks: PlayerTracksState(volume: _settings.playerVolume));
 
   void _configure(
     AnimeRepository repository,
@@ -105,15 +178,30 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     PlaybackBackend? engine,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
+    DesktopWindowController? desktopWindow,
+    AniSkipService? aniSkipService,
+    AppSettings? settings,
   }) {
     _repository = repository;
     _prefs = prefs;
+    _store = PreferencesStore(prefs);
+    _settings = settings ?? AppSettings.fromPreferences(_store);
     _progress =
         progress ??
         PlaybackProgressTracker(PlaybackProgressService(repository));
     _engine = engine ?? PlaybackEngine();
     _discordService = discordService ?? DiscordService();
     _externalMedia = externalMedia ?? ExternalMediaDiscovery();
+    _desktopWindow = desktopWindow ?? WindowManagerDesktopWindowController();
+    _aniSkipService = aniSkipService ?? AniSkipService();
+    _overlay = PlayerOverlayController(
+      readState: () => state.ui,
+      writeState: (ui) {
+        if (!mounted) return;
+        state = state.copyWith(ui: ui);
+      },
+      isPlaying: () => state.isPlaying,
+    );
   }
 
   void _startPlayer() {
@@ -148,20 +236,35 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       if (!_initialized || _disposed) {
         if (_initialized) _resetForRebuild();
         _disposed = false;
-        _configure(repository, prefs);
-        initDetached(_initialState(prefs));
+        _configure(
+          repository,
+          prefs,
+          engine: ref.read(playbackBackendProvider),
+          desktopWindow: ref.read(desktopWindowControllerProvider),
+          aniSkipService: ref.read(aniSkipServiceProvider),
+          discordService: ref.read(discordServiceProvider),
+          externalMedia: ref.read(externalMediaDiscoveryProvider),
+          settings: ref.read(settingsProvider),
+        );
+        initDetached(_initialState());
         _startPlayer();
         _initialized = true;
       }
       ref.listen(
         settingsProvider.select(
-          (s) => (s.audioLanguage, s.subLanguage, s.discordRpcEnabled),
+          (s) => (
+            s.audioLanguage,
+            s.subLanguage,
+            s.discordRpcEnabled,
+            s.autoSkipEnabled,
+          ),
         ),
         (_, next) {
           applyPreferences(
             audioLanguage: next.$1,
             subtitleLanguage: next.$2,
             discordEnabled: next.$3,
+            autoSkipEnabled: next.$4,
           );
         },
       );
@@ -171,6 +274,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _resetForRebuild() {
+    _lifecycle.dispose();
+    _overlay.dispose();
     _loadGeneration++;
     _loadQueue = Future.value();
     _durationWaitCancelled = null;
@@ -181,28 +286,30 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _subtitleRestored = false;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _sessionConfirmed = true;
     _lastStateSeconds = -1;
     _isAutoSkipping = false;
-    _activeUiInteractions = 0;
-    _wasFullScreen = false;
-    _wasMaximized = false;
     _lastVolume = 100.0;
   }
 
   void _initPlayer() {
-    _rpcEnabled = _prefs.getBool('pref_discord') ?? true;
+    _rpcEnabled = _settings.discordRpcEnabled;
     _engine.initialize(
-      volume: _prefs.getDouble('player_volume') ?? 100.0,
-      audioLanguages:
-          _prefs.getString('pref_alang') ?? AppSettings.defaultAudioLanguage,
-      subtitleLanguages:
-          _prefs.getString('pref_slang') ?? AppSettings.defaultSubtitleLanguage,
+      volume: _settings.playerVolume,
+      audioLanguages: _settings.audioLanguage,
+      subtitleLanguages: _settings.subLanguage,
     );
     _lifecycle.start();
   }
 
   void _handlePosition(Duration pos) {
-    if (state.isLoading || state.errorCode != null) return;
+    if (!_sessionConfirmed ||
+        !_mediaOpened ||
+        state.isLoading ||
+        state.errorCode != null ||
+        !_current(state.playback.sessionId)) {
+      return;
+    }
     final currentSeconds = pos.inSeconds;
     SkipInterval? currentActiveSkip;
     final currentPosInDouble = pos.inMilliseconds / 1000.0;
@@ -212,7 +319,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           currentPosInDouble <= skip.endTime) {
         currentActiveSkip = skip;
 
-        if (_prefs.getBool('pref_autoskip') == true && !_isAutoSkipping) {
+        if (_settings.autoSkipEnabled && !_isAutoSkipping) {
           _isAutoSkipping = true;
           talker.info('Auto-skipping ${skip.type}...');
 
@@ -262,13 +369,23 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handlePlaying(bool playing) {
-    if (state.isLoading) return;
+    if (_disposed || !_current(state.playback.sessionId)) return;
+    if (state.isLoading) {
+      // The engine can confirm playback while loadVideo is finishing its
+      // state transition. Record the confirmation without exposing a
+      // half-loaded playback state.
+      if (playing) _sessionConfirmed = true;
+      return;
+    }
+    if (!playing && !_sessionConfirmed) return;
+    if (playing) _sessionConfirmed = true;
     state = state.copyWith(
       playback: state.playback.copyWith(isPlaying: playing),
     );
     if (playing) {
-      _startUiHider();
+      _overlay.notifyPlayingChanged(true);
     } else {
+      _overlay.notifyPlayingChanged(false);
       unawaited(
         _progress.saveNow(
           animeId: state.animeId,
@@ -283,7 +400,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     state = state.copyWith(tracks: state.tracks.copyWith(volume: vol));
   }
 
-  void _handleTracks(Tracks tracks) {
+  void _handleTracks(PlaybackTracks tracks) {
     if (!_acceptTrackEvents) return;
     state = state.copyWith(
       tracks: state.tracks.copyWith(
@@ -336,7 +453,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
-  void _handleTrack(Track track) {
+  void _handleTrack(PlaybackTrackSelection track) {
     if (!_acceptTrackEvents) return;
     state = state.copyWith(
       tracks: state.tracks.copyWith(
@@ -347,8 +464,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handleCompleted(bool completed) {
-    if (state.isLoading) return;
+    if (!_sessionConfirmed ||
+        state.isLoading ||
+        !_current(state.playback.sessionId)) {
+      return;
+    }
     if (!completed || !hasNextEpisode) return;
+    final durationSeconds = state.duration.inSeconds;
+    if (durationSeconds > 0 &&
+        state.position.inSeconds * 10 < durationSeconds * 9) {
+      // A completion signal for a freshly opened episode is stale when the
+      // current session has not reached the end yet.
+      return;
+    }
 
     state = state.copyWith(
       playback: state.playback.copyWith(isVideoCompleted: true),
@@ -361,16 +489,18 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     });
   }
 
-  void _handleLog(PlayerLog event) {
+  void _handleLog(PlaybackLogEvent event) {
     final msg = '[MPV ${event.prefix}] ${event.text}';
-    if (event.level == 'fatal' || event.level == 'error') {
-      talker.error(msg);
-    } else if (event.level == 'warn') {
-      talker.warning(msg);
-    } else if (event.level == 'info') {
-      talker.info(msg);
-    } else {
-      talker.debug(msg);
+    switch (event.level) {
+      case PlaybackLogLevel.fatal:
+      case PlaybackLogLevel.error:
+        talker.error(msg);
+      case PlaybackLogLevel.warning:
+        talker.warning(msg);
+      case PlaybackLogLevel.info:
+        talker.info(msg);
+      case PlaybackLogLevel.verbose:
+        talker.debug(msg);
     }
   }
 
@@ -389,8 +519,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _pendingVolume = null;
     if (value != null) {
       unawaited(
-        _prefs
-            .setDouble('player_volume', value)
+        _store
+            .writePlayerVolume(value)
             .then<void>(
               (_) {},
               onError: (Object error, StackTrace stack) {
@@ -444,6 +574,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _durationWaitCancelled = null;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _sessionConfirmed = false;
     _lifecycle.cancelNextEpisode();
   }
 
@@ -480,12 +611,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
+  Future<void> _awaitPendingCleanup() async {
+    final pending = _pendingCleanups[_repository];
+    if (pending != null) await pending;
+  }
+
   Future<void> _loadVideo(
     int generation,
     int animeId,
     String path,
     AppPlayerState previous,
   ) async {
+    if (!_current(generation)) return;
+    await _awaitPendingCleanup();
     if (!_current(generation)) return;
     try {
       await _engine.pause();
@@ -538,9 +676,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           externalSubsMap: subsMap,
         ),
       );
-      // Do not let mpv carry another title's explicit track IDs into this file.
-      _engine.setProperty('aid', 'auto');
-      _engine.setProperty('sid', 'auto');
+      _runOptionalEngineOperation(
+        'resetTrackSelection',
+        _engine.resetTrackSelection,
+      );
       _acceptTrackEvents = true;
       await _engine.open(path).timeout(const Duration(seconds: 10));
       if (!_current(generation)) return;
@@ -564,7 +703,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           duration: state.duration == Duration.zero ? duration : state.duration,
         ),
       );
-      _startUiHider();
+      _overlay.notifyPlayingChanged(true);
       _updatePresence(
         title: anime?.title ?? 'Anime',
         episode: 'Watching',
@@ -598,7 +737,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
     if (episode == null) return;
     try {
-      final skips = await AniSkipService().getSkipTimes(
+      final skips = await _aniSkipService.getSkipTimes(
         anime.shikimoriId!,
         episode,
       );
@@ -646,9 +785,21 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     required String audioLanguage,
     required String subtitleLanguage,
     required bool discordEnabled,
+    bool? autoSkipEnabled,
   }) {
-    _engine.setProperty('alang', audioLanguage);
-    _engine.setProperty('slang', subtitleLanguage);
+    _settings = _settings.copyWith(
+      audioLanguage: audioLanguage,
+      subLanguage: subtitleLanguage,
+      discordRpcEnabled: discordEnabled,
+      autoSkipEnabled: autoSkipEnabled,
+    );
+    _runOptionalEngineOperation(
+      'configureLanguages',
+      () => _engine.configureLanguages(
+        audioLanguage: audioLanguage,
+        subtitleLanguage: subtitleLanguage,
+      ),
+    );
     _rpcEnabled = discordEnabled;
     if (!discordEnabled) {
       _discordService.dispose();
@@ -672,12 +823,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       talker.handle(e, st, 'Failed to auto-detect external media');
     }
     if (!_current(generation)) return {};
-    final sep = Platform.isWindows ? ';' : ':';
-    _engine.setProperty('sub-auto', 'fuzzy');
-    _engine.setProperty('audio-file-auto', 'fuzzy');
-    _engine.setProperty('audio-file-paths', media?.audioDirs.join(sep) ?? '');
-    _engine.setProperty('sub-file-paths', media?.subDirs.join(sep) ?? '');
-    _engine.setProperty('sub-fonts-dir', media?.fontsDir ?? '');
+    _runOptionalEngineOperation(
+      'configureExternalMedia',
+      () => _engine.configureExternalMedia(
+        audioDirectories: media?.audioDirs ?? const [],
+        subtitleDirectories: media?.subDirs ?? const [],
+        fontsDirectory: media?.fontsDir,
+      ),
+    );
     return media?.subs ?? {};
   }
 
@@ -710,68 +863,63 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void seek(Duration position) {
-    if (state.ui.scrubPosition != null) {
-      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
-    }
+    _overlay.clearScrubPosition();
     _engine.seek(position);
     showUi();
   }
 
   void setScrubPosition(Duration? position) {
     if (!mounted) return;
-    if (position == null) {
-      if (state.ui.scrubPosition == null) return;
-      state = state.copyWith(ui: state.ui.copyWith(clearScrubPosition: true));
+    _overlay.setScrubPosition(position);
+  }
+
+  /// Persists the current in-memory position when Android backgrounds the
+  /// player, without pausing playback or waiting for the periodic save.
+  Future<void> flushProgress() async {
+    if (_disposed ||
+        !_mediaOpened ||
+        state.isLoading ||
+        state.errorCode != null) {
       return;
     }
-    state = state.copyWith(ui: state.ui.copyWith(scrubPosition: position));
+    try {
+      await _progress.saveNow(
+        animeId: state.animeId,
+        videoPath: state.videoPath,
+        position: state.position,
+      );
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to flush player progress');
+    }
   }
 
   void toggleUi() {
-    state = state.copyWith(
-      ui: state.ui.copyWith(isUiVisible: !state.isUiVisible),
+    _overlay.toggleVisibility();
+
+    _runOptionalEngineOperation(
+      'setSubtitlesPosition',
+      () => _engine.setSubtitlesPosition(controlsVisible: state.isUiVisible),
     );
-
-    _engine.setProperty('sub-pos', state.isUiVisible ? '88' : '100');
-
-    if (state.isUiVisible) _startUiHider();
   }
 
   void showUi() {
-    if (!state.isUiVisible) {
-      state = state.copyWith(ui: state.ui.copyWith(isUiVisible: true));
-    }
-    _startUiHider();
-  }
-
-  void _startUiHider() {
-    _lifecycle.cancelUiHide();
-    if (!state.isUiVisible || _activeUiInteractions > 0) return;
-
-    _lifecycle.scheduleUiHide(const Duration(seconds: 3), () {
-      if (mounted && state.isPlaying && !state.isSidebarOpen) {
-        state = state.copyWith(ui: state.ui.copyWith(isUiVisible: false));
-      }
-    });
+    _overlay.show();
   }
 
   /// Keeps controls visible while a continuous control such as the timeline
-  /// is actively being dragged.
+  /// or an open menu is active.
   void beginUiInteraction() {
     if (!mounted) return;
-    _activeUiInteractions++;
-    showUi();
+    _overlay.beginInteraction();
   }
 
   /// Resumes the normal hide delay after a continuous interaction ends.
   void endUiInteraction() {
     if (!mounted) return;
-    if (_activeUiInteractions == 0) return;
-    _activeUiInteractions--;
-    if (_activeUiInteractions == 0) _startUiHider();
+    _overlay.endInteraction();
   }
 
-  void setAudioTrack(AudioTrack track) {
+  void setAudioTrack(PlaybackAudioTrack track) {
     _audioRestored = true;
     unawaited(
       _selectTrack(
@@ -785,7 +933,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
   }
 
-  void setSubtitleTrack(SubtitleTrack track) {
+  void setSubtitleTrack(PlaybackSubtitleTrack track) {
     _subtitleRestored = true;
     unawaited(
       _selectTrack(
@@ -841,6 +989,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   void _cleanup() {
     cancelPendingLoad();
     _saveVolume();
+    _overlay.dispose();
     _lifecycle.dispose();
     _discordService.dispose();
     final finalState = latestState;
@@ -855,26 +1004,46 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       } else {
         talker.info('EXIT: Saving position $finalSeconds sec.');
       }
-
-      unawaited(
-        _progress.finalize(
-          animeId: finalId,
-          videoPath: finalPath,
-          position: Duration(seconds: finalSeconds),
-          duration: Duration(seconds: duration),
-        ),
-      );
     }
 
     if (finalState.isPiP) {
-      windowManager.setAlwaysOnTop(false);
-      windowManager.setMinimumSize(const Size(840, 560));
-      windowManager.setSize(_previousSize);
-      windowManager.setPosition(_previousPosition);
+      unawaited(_desktopWindow.restoreAfterPiP());
     }
 
-    final queue = _loadQueue;
-    unawaited(queue.whenComplete(() => _engine.dispose()));
+    final previousCleanup =
+        _pendingCleanups[_repository] ?? Future<void>.value();
+    late final Future<void> cleanup;
+    cleanup = previousCleanup
+        .then((_) async {
+          if (finalId != null && finalPath != null && finalSeconds > 5) {
+            try {
+              await _progress.finalize(
+                animeId: finalId,
+                videoPath: finalPath,
+                position: Duration(seconds: finalSeconds),
+                duration: Duration(seconds: duration),
+              );
+            } catch (error, stack) {
+              talker.handle(error, stack, 'Failed to finalize player progress');
+            }
+          }
+          try {
+            await _loadQueue;
+            await _engine.dispose();
+          } catch (error, stack) {
+            talker.handle(error, stack, 'Failed to dispose playback engine');
+          }
+        })
+        .catchError((Object error, StackTrace stack) {
+          talker.handle(error, stack, 'Player cleanup failed');
+        })
+        .whenComplete(() {
+          if (identical(_pendingCleanups[_repository], cleanup)) {
+            _pendingCleanups.remove(_repository);
+          }
+        });
+    _pendingCleanups[_repository] = cleanup;
+    unawaited(cleanup);
   }
 
   void setPlaybackSpeed(double speed) {
@@ -900,69 +1069,41 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   Future<void> toggleFullscreen() async {
     showUi();
-    // windowManager is desktop-only; calling it on mobile would crash.
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      final isFull = await windowManager.isFullScreen();
-      await windowManager.setFullScreen(!isFull);
-    }
+    if (!_desktopWindow.isDesktop) return;
+    await _desktopWindow.toggleFullscreen();
+  }
+
+  /// Exits native fullscreen if it is active; returns whether it was closed.
+  Future<bool> exitFullScreenIfActive() {
+    if (!_desktopWindow.isDesktop) return Future.value(false);
+    return _desktopWindow.exitFullScreenIfActive();
   }
 
   void toggleSideBar() {
-    state = state.copyWith(
-      ui: state.ui.copyWith(isSidebarOpen: !state.isSidebarOpen),
-    );
-    if (state.isSidebarOpen) {
-      showUi();
-    } else {
-      _startUiHider();
-    }
+    _overlay.toggleSidebar();
   }
 
   Future<void> togglePiP() async {
     showUi();
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (!_desktopWindow.isDesktop) return;
+    try {
       if (state.isPiP) {
-        // Exit PiP.
-        await windowManager.setAlwaysOnTop(false);
-        // Restore the default minimum window size.
-        await windowManager.setMinimumSize(const Size(840, 560));
-
-        if (_wasFullScreen) {
-          await windowManager.setFullScreen(true);
-        } else if (_wasMaximized) {
-          await windowManager.maximize();
-        } else {
-          await windowManager.setSize(_previousSize);
-          await windowManager.setPosition(_previousPosition);
-        }
+        await _desktopWindow.exitPiP();
+        if (!mounted) return;
         state = state.copyWith(ui: state.ui.copyWith(isPiP: false));
         talker.info('Exiting PiP mode');
       } else {
-        // Enter PiP.
-        _wasFullScreen = await windowManager.isFullScreen();
-        _wasMaximized = await windowManager.isMaximized();
-        _previousSize = await windowManager.getSize();
-        _previousPosition = await windowManager.getPosition();
-
-        if (_wasFullScreen) {
-          await windowManager.setFullScreen(false);
-        }
-
-        state = state.copyWith(
-          ui: state.ui.copyWith(isPiP: true),
-        ); // Update the UI before resizing to avoid RenderFlex errors.
-        await Future.delayed(
-          const Duration(milliseconds: 50),
-        ); // Let the UI rebuild.
-
-        await windowManager.setAlwaysOnTop(true);
-        // Allow resizing the PiP window down to 320x180.
-        await windowManager.setMinimumSize(const Size(320, 180));
-        await windowManager.setSize(const Size(400, 225));
-        await windowManager.setAlignment(Alignment.bottomRight);
-
+        await _desktopWindow.enterPiP(
+          onPiPChanged: () {
+            if (!mounted) return;
+            // Update the UI before resizing to avoid RenderFlex errors.
+            state = state.copyWith(ui: state.ui.copyWith(isPiP: true));
+          },
+        );
         talker.info('Entering PiP mode');
       }
+    } catch (error, stack) {
+      talker.handle(error, stack, 'Failed to toggle PiP mode');
     }
   }
 }

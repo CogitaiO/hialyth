@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
@@ -15,20 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as player_fakes;
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _Player extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
-class _Backend extends player_fakes.Backend {
-  @override
-  Player get player => _Player();
-}
+class _Backend extends player_fakes.Backend {}
 
 Future<Widget> _harness({
   required bool sidebarOpen,
@@ -45,11 +31,19 @@ Future<Widget> _harness({
     engine: _Backend(),
     discordService: player_fakes.Presence(),
   );
+  const playlist = [
+    '/episode-1.mkv',
+    '/episode-2.mkv',
+    '/episode-3.mkv',
+    '/episode-4.mkv',
+    '/episode-5.mkv',
+    '/episode-6.mkv',
+  ];
   notifier.state = notifier.state.copyWith(
     playback: notifier.state.playback.copyWith(
       animeId: 1,
       videoPath: '/episode-2.mkv',
-      playlist: const ['/episode-1.mkv', '/episode-2.mkv'],
+      playlist: playlist,
       position: const Duration(seconds: 42),
       duration: const Duration(minutes: 24),
       isLoading: false,
@@ -65,7 +59,7 @@ Future<Widget> _harness({
     ..id = 1
     ..title = 'Orbit of the Quiet Star'
     ..coverUrl = null
-    ..episodePaths = const ['/episode-1.mkv', '/episode-2.mkv'];
+    ..episodePaths = playlist;
   return ProviderScope(
     overrides: [
       playerProvider.overrideWith(() => notifier),
@@ -151,6 +145,7 @@ void main() {
     (Size(1280, 720), true, 'player_subtitles_sidebar_1280x720.png'),
     (Size(800, 360), false, 'player_subtitles_800x360.png'),
     (Size(800, 360), true, 'player_subtitles_sidebar_800x360.png'),
+    (Size(390, 844), true, 'player_subtitles_sidebar_390x844.png'),
   ]) {
     testWidgets('player golden ${state.$3}', (tester) async {
       tester.view.devicePixelRatio = 1;
