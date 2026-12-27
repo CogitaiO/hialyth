@@ -74,11 +74,11 @@ key.properties
 /SETTINGS_INVENTORY.md
 /PERFORMANCE_BASELINE.md
 /hialyth-internal/
-/test/fixtures/manga-archive-recognition.md
-/test/fixtures/modernization-m*.md
 
 # Local IDE and agent tooling
 /.agents/
 /.opencode/
 /.vscode/
 /opencode.json
+/test/fixtures/manga-archive-recognition.md
+/test/fixtures/modernization-m*.md
