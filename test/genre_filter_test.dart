@@ -181,6 +181,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('2'), findsOneWidget);
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.byType(IconButton)).tooltip,
+        '2 genre filters active',
+      );
+      semantics.dispose();
     },
   );
 }
