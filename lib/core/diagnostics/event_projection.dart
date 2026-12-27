@@ -299,6 +299,7 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
     case 'player.video.load.failed':
       allow('operation', const {'openVideo'});
       allow('stage', const {
+        'engine',
         'pause',
         'persistProgress',
         'probe',

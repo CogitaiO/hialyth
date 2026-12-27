@@ -73,6 +73,8 @@ class _ControlledBackend extends fakes.Backend {
     sync: true,
   );
   Completer<void>? openGate;
+  Completer<void>? seekGate;
+  Completer<void>? seekStarted;
   Object? openError;
   bool failSeek = false;
   bool failPlayOrPause = false;
@@ -125,6 +127,10 @@ class _ControlledBackend extends fakes.Backend {
 
   @override
   Future<void> seek(Duration value) async {
+    final started = seekStarted;
+    if (started != null && !started.isCompleted) started.complete();
+    final gate = seekGate;
+    if (gate != null) await gate.future;
     if (failSeek) throw StateError('seek failed');
     transport.add('seek ${value.inSeconds}');
   }
@@ -869,6 +875,93 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         expect(controller.state.videoPath, two);
         expect(controller.state.animeId, 2);
+      },
+    );
+
+    test('a failed replacement stays retryable and does not install a disposed backend', () async {
+      final firstBackend = _ControlledBackend();
+      final secondBackend = _ControlledBackend();
+      var factoryCalls = 0;
+      final controller = PlayerNotifier(
+        repo,
+        prefs,
+        engineFactory: () {
+          factoryCalls++;
+          if (factoryCalls == 1) return firstBackend;
+          if (factoryCalls == 2) throw StateError('factory failed');
+          return secondBackend;
+        },
+        discordService: fakes.Presence(),
+        openTimeout: const Duration(milliseconds: 30),
+      );
+      addTearDown(() {
+        if (controller.mounted) controller.dispose();
+      });
+      final firstGate = Completer<void>();
+      firstBackend.openGate = firstGate;
+      await controller.loadVideo(1, one);
+      expect(controller.state.errorCode, 'load');
+
+      await controller.loadVideo(2, two);
+      expect(controller.state.errorCode, 'load');
+      expect(controller.state.isLoading, isFalse);
+      expect(secondBackend.opened, isEmpty);
+      expect(factoryCalls, 2);
+
+      await controller.loadVideo(2, two);
+      expect(controller.state.errorCode, isNull);
+      expect(controller.state.videoPath, two);
+      expect(controller.state.isPlaying, isTrue);
+      expect(secondBackend.opened, [two]);
+      expect(factoryCalls, 3);
+      firstGate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.state.videoPath, two);
+      expect(controller.state.errorCode, isNull);
+    });
+
+    test('a late seek failure after switching does not roll back the new episode position', () async {
+      await notifier.loadVideo(1, one);
+      notifier.state = notifier.state.copyWith(
+        playback: notifier.state.playback.copyWith(
+          position: const Duration(seconds: 15),
+        ),
+      );
+      backend
+        ..failSeek = true
+        ..seekGate = Completer<void>()
+        ..seekStarted = Completer<void>();
+      final gate = backend.seekGate!;
+      final started = backend.seekStarted!;
+      final pendingSeek = notifier.seek(const Duration(seconds: 30));
+      await started.future;
+      backend
+        ..seekGate = null
+        ..seekStarted = null;
+      await notifier.loadVideo(2, two);
+      expect(notifier.state.videoPath, two);
+      expect(notifier.state.position, Duration.zero);
+
+      gate.complete();
+      await pendingSeek;
+      expect(notifier.state.videoPath, two);
+      expect(notifier.state.position, Duration.zero);
+      await AppLog.flush();
+      final failure = AppLog.recent.lastWhere(
+        (record) =>
+            record.event == 'player.command.failed' &&
+            record.data?['operation'] == 'seek',
+      );
+      expect(failure.data?['animeId'], 1);
+    });
+
+    test(
+      'an unsolicited playing event before a load does not confirm playback',
+      () async {
+        backend.playingController.add(true);
+        await Future<void>.delayed(Duration.zero);
+        expect(notifier.state.isPlaying, isFalse);
+        expect(notifier.state.isPlaybackConfirmed, isFalse);
       },
     );
 

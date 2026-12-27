@@ -219,14 +219,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     Object error,
     StackTrace stack, {
     String stage = 'command',
+    int? animeId,
   }) {
     final data = <String, Object>{
       ...OperationAttempt(operation).fields,
       'stage': stage,
       'reason': _failureName(error),
     };
-    final animeId = state.animeId;
-    if (animeId != null) data['animeId'] = animeId;
+    final id = animeId ?? state.animeId;
+    if (id != null) data['animeId'] = id;
     AppLog.warning(
       'Playback command failed.',
       event: 'player.command.failed',
@@ -591,7 +592,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     final detached = state.playback.videoPath == null;
     if (!_mediaOpened && !detached) return;
     if (playing) {
-      if (!detached && !_playbackRequested) return;
+      if (!_playbackRequested) return;
       if (_sessionConfirmed && state.isPlaying && !state.isLoading) return;
       _sessionConfirmed = true;
       _playbackRequested = true;
@@ -818,6 +819,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   Future<void> setVolume(double value) async {
+    final generation = _loadGeneration;
+    final animeId = state.animeId;
     final previous = state.volume;
     final request = ++_volumeRequest;
     state = state.copyWith(tracks: state.tracks.copyWith(volume: value));
@@ -829,7 +832,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       await _engine.setVolume(value);
     } catch (error, stack) {
       if (!mounted) return;
-      if (request == _volumeRequest) {
+      if (request == _volumeRequest && _current(generation)) {
         state = state.copyWith(tracks: state.tracks.copyWith(volume: previous));
         if (_pendingVolume == value) {
           _pendingVolume = null;
@@ -837,7 +840,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           _volumeSaveTimer = null;
         }
       }
-      _logCommandFailure('setVolume', error, stack);
+      _logCommandFailure('setVolume', error, stack, animeId: animeId);
     }
   }
 
@@ -1077,9 +1080,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   Future<void> _replaceEngineIfUncertain() async {
     if (!_engineUncertain) return;
-    _engineUncertain = false;
     final factory = _engineFactory;
-    if (factory == null) return;
+    if (factory == null) {
+      _engineUncertain = false;
+      return;
+    }
     final oldEngine = _engine;
     _lifecycle.dispose();
     try {
@@ -1099,7 +1104,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       );
     }
     if (!mounted) return;
-    _engine = factory();
+    final replacement = factory();
+    _engine = replacement;
+    _engineUncertain = false;
     _startPlayer();
   }
 
@@ -1112,12 +1119,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (!_current(generation)) return;
     await _awaitPendingCleanup();
     if (!_current(generation)) return;
-    await _replaceEngineIfUncertain();
-    if (!_current(generation)) return;
     unawaited(_persistPreviousProgress(previous));
     final attempt = OperationAttempt('openVideo');
-    var stage = 'pause';
+    var stage = 'engine';
     try {
+      await _replaceEngineIfUncertain();
+      if (!_current(generation)) return;
       stage = 'pause';
       try {
         await _awaitLoad(_engine.pause(), generation);
@@ -1436,18 +1443,22 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   Future<void> togglePlay() async {
     if (state.isLoading || state.errorCode != null) return;
+    final generation = _loadGeneration;
+    final animeId = state.animeId;
     showUi();
     _cancelCompletionCountdown();
+    final wasRequested = _playbackRequested;
     _playbackRequested = true;
     final isGoingToPlay = !state.isPlaying;
     try {
       await _engine.playOrPause();
     } catch (error, stack) {
       if (!mounted) return;
-      _logCommandFailure('playOrPause', error, stack);
+      if (_current(generation)) _playbackRequested = wasRequested;
+      _logCommandFailure('playOrPause', error, stack, animeId: animeId);
       return;
     }
-    if (!mounted) return;
+    if (!_current(generation)) return;
     unawaited(
       _progress.saveNow(
         animeId: state.animeId,
@@ -1481,6 +1492,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     required bool optimistic,
     int? relativeDelta,
   }) async {
+    final generation = _loadGeneration;
+    final animeId = state.animeId;
     final previous = state.position;
     final request = ++_seekRequest;
     if (optimistic) {
@@ -1491,7 +1504,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     try {
       await _engine.seek(target);
       if (!mounted) return;
-      if (relativeDelta != null) {
+      if (relativeDelta != null && _current(generation)) {
         AppLog.debug(
           'Relative seek applied.',
           event: 'player.seek.relative',
@@ -1504,12 +1517,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       }
     } catch (error, stack) {
       if (!mounted) return;
-      if (optimistic && request == _seekRequest) {
+      if (optimistic && request == _seekRequest && _current(generation)) {
         state = state.copyWith(
           playback: state.playback.copyWith(position: previous),
         );
       }
-      _logCommandFailure('seek', error, stack);
+      _logCommandFailure('seek', error, stack, animeId: animeId);
     }
   }
 
@@ -1739,8 +1752,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       unawaited(_restoreAfterPiP());
     }
 
+    final repository = _repository;
+    final engine = _engine;
+    final queue = _loadQueue;
+    final progressWork = _pendingProgressWork;
     final previousCleanup =
-        _pendingCleanups[_repository] ?? Future<void>.value();
+        _pendingCleanups[repository] ?? Future<void>.value();
     late final Future<void> cleanup;
     cleanup = previousCleanup
         .then((_) async {
@@ -1768,10 +1785,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
               );
             }
           }
-          await _pendingProgressWork;
+          await progressWork;
           try {
-            await _loadQueue;
-            await _engine.dispose();
+            await queue;
+            await engine.dispose();
           } catch (error, stack) {
             AppLog.error(
               'Failed to dispose playback engine.',
@@ -1798,11 +1815,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           );
         })
         .whenComplete(() {
-          if (identical(_pendingCleanups[_repository], cleanup)) {
-            _pendingCleanups.remove(_repository);
+          if (identical(_pendingCleanups[repository], cleanup)) {
+            _pendingCleanups.remove(repository);
           }
         });
-    _pendingCleanups[_repository] = cleanup;
+    _pendingCleanups[repository] = cleanup;
     unawaited(cleanup);
   }
 
@@ -1816,6 +1833,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   Future<void> setPlaybackSpeed(double speed) async {
+    final generation = _loadGeneration;
+    final animeId = state.animeId;
     final previous = state.playbackSpeed;
     final request = ++_speedRequest;
     state = state.copyWith(
@@ -1825,7 +1844,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     try {
       await _engine.setRate(speed);
       if (!mounted) return;
-      if (request == _speedRequest) {
+      if (request == _speedRequest && _current(generation)) {
         AppLog.info(
           'Playback speed changed.',
           event: 'player.speed.changed',
@@ -1835,12 +1854,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       }
     } catch (error, stack) {
       if (!mounted) return;
-      if (request == _speedRequest) {
+      if (request == _speedRequest && _current(generation)) {
         state = state.copyWith(
           playback: state.playback.copyWith(playbackSpeed: previous),
         );
       }
-      _logCommandFailure('setRate', error, stack);
+      _logCommandFailure('setRate', error, stack, animeId: animeId);
     }
   }
 
