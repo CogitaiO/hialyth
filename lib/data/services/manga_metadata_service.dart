@@ -8,6 +8,18 @@ import 'shikimori_service.dart';
 typedef MangaMetadataCandidate = MetadataCandidate;
 typedef MangaMetadata = MetadataDetails;
 
+/// Cleans a local folder-derived title for metadata search and exact matching:
+/// drops bracketed release/noise tags, normalizes separators, and collapses
+/// whitespace. Legitimate punctuation inside the series name is preserved.
+String cleanMangaTitle(String value) {
+  final cleaned = value
+      .replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)'), ' ')
+      .replaceAll(RegExp(r'[_]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return cleaned.isEmpty ? value.trim() : cleaned;
+}
+
 class MangaMetadataService {
   MangaMetadataService({
     MetadataSource? source,

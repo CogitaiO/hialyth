@@ -1418,6 +1418,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get metadataSourceSwitchConfirm => 'Switch';
 
   @override
+  String get bulkRefreshAnimeTitle => 'Refresh anime metadata';
+
+  @override
+  String get bulkRefreshMangaTitle => 'Refresh manga metadata';
+
+  @override
+  String get bulkRefreshSubtitle => 'Refresh titles with the active source';
+
+  @override
+  String bulkRefreshUsesSource(String source) {
+    return 'Uses $source. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.';
+  }
+
+  @override
+  String get bulkRefreshModeMissingMetadata => 'Missing metadata only';
+
+  @override
+  String get bulkRefreshModeMissingMetadataDescription =>
+      'Titles without saved metadata';
+
+  @override
+  String get bulkRefreshModeMissingGenres => 'Missing genres only';
+
+  @override
+  String get bulkRefreshModeMissingGenresDescription =>
+      'Titles that have metadata but no genres';
+
+  @override
+  String get bulkRefreshModeAll => 'All titles from the active source';
+
+  @override
+  String bulkRefreshModeAllDescription(String source) {
+    return 'Re-fetch every title using $source';
+  }
+
+  @override
+  String get bulkRefreshStart => 'Start';
+
+  @override
+  String get bulkRefreshCancel => 'Cancel refresh';
+
+  @override
+  String bulkRefreshRunning(int processed, int total) {
+    return 'Refreshing $processed of $total';
+  }
+
+  @override
+  String get bulkRefreshCompleteTitle => 'Metadata refresh complete';
+
+  @override
+  String get bulkRefreshCancelledTitle => 'Metadata refresh cancelled';
+
+  @override
+  String bulkRefreshReportUpdated(int count) {
+    return 'Updated: $count';
+  }
+
+  @override
+  String bulkRefreshReportSkipped(int count) {
+    return 'Skipped: $count';
+  }
+
+  @override
+  String bulkRefreshReportAmbiguous(int count) {
+    return 'Left unchanged (ambiguous): $count';
+  }
+
+  @override
+  String bulkRefreshReportFailed(int count) {
+    return 'Failed: $count';
+  }
+
+  @override
+  String get bulkRefreshError => 'Unable to start metadata refresh';
+
+  @override
   String mangaDetailsMetadataSource(String source, String date) {
     return 'Source: $source · Updated $date';
   }

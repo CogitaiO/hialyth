@@ -11,6 +11,8 @@ import 'manga_provider.dart';
 import 'metadata_provider.dart';
 import 'settings_provider.dart';
 
+export '../data/services/manga_metadata_service.dart' show cleanMangaTitle;
+
 final mangaMetadataServiceProvider = Provider<MangaMetadataService>((ref) {
   final service = MangaMetadataService(
     registry: ref.watch(metadataRegistryProvider),
@@ -19,18 +21,6 @@ final mangaMetadataServiceProvider = Provider<MangaMetadataService>((ref) {
   ref.onDispose(service.dispose);
   return service;
 });
-
-/// Cleans a local folder-derived title for metadata search and exact matching:
-/// drops bracketed release/noise tags, normalizes separators, and collapses
-/// whitespace. Legitimate punctuation inside the series name is preserved.
-String cleanMangaTitle(String value) {
-  final cleaned = value
-      .replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)'), ' ')
-      .replaceAll(RegExp(r'[_]+'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
-  return cleaned.isEmpty ? value.trim() : cleaned;
-}
 
 /// Outcome of [MangaMetadataController.lookup].
 class MangaLookupResult {

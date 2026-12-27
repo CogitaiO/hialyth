@@ -2491,6 +2491,126 @@ abstract class AppLocalizations {
   /// **'Switch'**
   String get metadataSourceSwitchConfirm;
 
+  /// No description provided for @bulkRefreshAnimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh anime metadata'**
+  String get bulkRefreshAnimeTitle;
+
+  /// No description provided for @bulkRefreshMangaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh manga metadata'**
+  String get bulkRefreshMangaTitle;
+
+  /// No description provided for @bulkRefreshSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh titles with the active source'**
+  String get bulkRefreshSubtitle;
+
+  /// No description provided for @bulkRefreshUsesSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses {source}. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.'**
+  String bulkRefreshUsesSource(String source);
+
+  /// No description provided for @bulkRefreshModeMissingMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing metadata only'**
+  String get bulkRefreshModeMissingMetadata;
+
+  /// No description provided for @bulkRefreshModeMissingMetadataDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles without saved metadata'**
+  String get bulkRefreshModeMissingMetadataDescription;
+
+  /// No description provided for @bulkRefreshModeMissingGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing genres only'**
+  String get bulkRefreshModeMissingGenres;
+
+  /// No description provided for @bulkRefreshModeMissingGenresDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles that have metadata but no genres'**
+  String get bulkRefreshModeMissingGenresDescription;
+
+  /// No description provided for @bulkRefreshModeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All titles from the active source'**
+  String get bulkRefreshModeAll;
+
+  /// No description provided for @bulkRefreshModeAllDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-fetch every title using {source}'**
+  String bulkRefreshModeAllDescription(String source);
+
+  /// No description provided for @bulkRefreshStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get bulkRefreshStart;
+
+  /// No description provided for @bulkRefreshCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel refresh'**
+  String get bulkRefreshCancel;
+
+  /// No description provided for @bulkRefreshRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing {processed} of {total}'**
+  String bulkRefreshRunning(int processed, int total);
+
+  /// No description provided for @bulkRefreshCompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh complete'**
+  String get bulkRefreshCompleteTitle;
+
+  /// No description provided for @bulkRefreshCancelledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh cancelled'**
+  String get bulkRefreshCancelledTitle;
+
+  /// No description provided for @bulkRefreshReportUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {count}'**
+  String bulkRefreshReportUpdated(int count);
+
+  /// No description provided for @bulkRefreshReportSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {count}'**
+  String bulkRefreshReportSkipped(int count);
+
+  /// No description provided for @bulkRefreshReportAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'Left unchanged (ambiguous): {count}'**
+  String bulkRefreshReportAmbiguous(int count);
+
+  /// No description provided for @bulkRefreshReportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {count}'**
+  String bulkRefreshReportFailed(int count);
+
+  /// No description provided for @bulkRefreshError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to start metadata refresh'**
+  String get bulkRefreshError;
+
   /// No description provided for @mangaDetailsMetadataSource.
   ///
   /// In en, this message translates to:

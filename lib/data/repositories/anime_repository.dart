@@ -29,6 +29,8 @@ class AnimeRepository implements PlaybackProgressStore {
   Future<Anime?> getAnimeByTitle(String title) =>
       db.animes.filter().titleEqualTo(title).findFirst();
   Future<Anime?> getAnimeById(int id) => db.animes.get(id);
+  Future<List<Anime>> getAllAnimes() =>
+      db.animes.filter().isHiddenEqualTo(false).sortByTitle().findAll();
 
   /// Always re-read inside the transaction. Presentation snapshots are never
   /// written back over progress, notes or other concurrently updated fields.
