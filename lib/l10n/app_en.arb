@@ -31,6 +31,15 @@
   "detailsTitleNotFound": "Title not found",
   "detailsEpisodeNumber": "Episode {episode}",
   "detailsEpisodesLabel": "Episodes",
+  "detailsGenres": "Genres",
+  "detailsMetadata": "Metadata",
+  "detailsProgressLabel": "Progress",
+  "detailsMetadataSource": "Source: {source}",
+  "@detailsMetadataSource": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
   "detailsError": "Error: {error}",
   "detailsCollection": "Collection",
   "detailsAddToCollection": "Add to collection",
@@ -362,6 +371,13 @@
     }
   },
   "mangaNotStarted": "Not started",
+  "mangaDetailsPosition": "Ch. {chapter} · p. {page}",
+  "@mangaDetailsPosition": {
+    "placeholders": {
+      "chapter": { "type": "int" },
+      "page": { "type": "int" }
+    }
+  },
   "mangaChooseChapter": "Choose chapter",
   "mangaChapterSheetTitle": "Chapters",
   "mangaChapterNumber": "Chapter {number}",
@@ -490,10 +506,8 @@
   "mangaDetailsDescription": "Description",
   "mangaDetailsAlternativeTitles": "Alternative titles",
   "mangaDetailsAuthor": "Author",
-  "mangaDetailsGenres": "Genres",
   "mangaDetailsStatus": "Status",
   "mangaDetailsYear": "Year",
-  "mangaDetailsMetadata": "Metadata",
   "metadataSearchTitle": "Search {source}",
   "@metadataSearchTitle": {
     "placeholders": {
