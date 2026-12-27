@@ -244,7 +244,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkRecommendationBody.
   ///
   /// In en, this message translates to:
-  /// **'Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
+  /// **'Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
   String get networkRecommendationBody;
 
   /// No description provided for @networkRecommendationGotIt.
@@ -276,6 +276,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Episodes'**
   String get detailsEpisodesLabel;
+
+  /// No description provided for @detailsGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres'**
+  String get detailsGenres;
+
+  /// No description provided for @detailsMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
+  String get detailsMetadata;
+
+  /// No description provided for @detailsProgressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get detailsProgressLabel;
+
+  /// No description provided for @detailsMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: {source}'**
+  String detailsMetadataSource(String source);
 
   /// No description provided for @detailsError.
   ///
@@ -372,6 +396,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Data updated successfully!'**
   String get detailsMetadataUpdated;
+
+  /// No description provided for @detailsMetadataNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to find data on {source}'**
+  String detailsMetadataNoData(String source);
+
+  /// No description provided for @detailsSearchMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Search metadata'**
+  String get detailsSearchMetadata;
 
   /// No description provided for @detailsShikimoriNoData.
   ///
@@ -985,6 +1021,36 @@ abstract class AppLocalizations {
   /// **'Theme & Colors'**
   String get settingsThemeColors;
 
+  /// No description provided for @settingsThemePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme preset'**
+  String get settingsThemePreset;
+
+  /// No description provided for @settingsThemePresetClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic dark'**
+  String get settingsThemePresetClassic;
+
+  /// No description provided for @settingsThemePresetNamidaDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Namida dark'**
+  String get settingsThemePresetNamidaDark;
+
+  /// No description provided for @settingsThemePresetLinenDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen dark'**
+  String get settingsThemePresetLinenDark;
+
+  /// No description provided for @settingsThemePresetLinenLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen light'**
+  String get settingsThemePresetLinenLight;
+
   /// No description provided for @settingsReduceTransparencyDescription.
   ///
   /// In en, this message translates to:
@@ -1537,6 +1603,42 @@ abstract class AppLocalizations {
   /// **'Reset filters'**
   String get libraryResetFilters;
 
+  /// No description provided for @libraryFilterGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get libraryFilterGenres;
+
+  /// No description provided for @libraryFilterGenresActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 genre filter active} other{{count} genre filters active}}'**
+  String libraryFilterGenresActive(int count);
+
+  /// No description provided for @genreFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get genreFilterTitle;
+
+  /// No description provided for @genreFilterNoGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'No genres'**
+  String get genreFilterNoGenres;
+
+  /// No description provided for @genreFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get genreFilterClear;
+
+  /// No description provided for @genreFilterMixedSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres in this library come from more than one source ({sources}). Labels are shown exactly as saved and may differ.'**
+  String genreFilterMixedSources(String sources);
+
   /// No description provided for @libraryNavigation.
   ///
   /// In en, this message translates to:
@@ -1902,6 +2004,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not started'**
   String get mangaNotStarted;
+
+  /// No description provided for @mangaDetailsPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Ch. {chapter} · p. {page}'**
+  String mangaDetailsPosition(int chapter, int page);
 
   /// No description provided for @mangaChooseChapter.
   ///
@@ -2323,12 +2431,6 @@ abstract class AppLocalizations {
   /// **'Author'**
   String get mangaDetailsAuthor;
 
-  /// No description provided for @mangaDetailsGenres.
-  ///
-  /// In en, this message translates to:
-  /// **'Genres'**
-  String get mangaDetailsGenres;
-
   /// No description provided for @mangaDetailsStatus.
   ///
   /// In en, this message translates to:
@@ -2341,11 +2443,233 @@ abstract class AppLocalizations {
   /// **'Year'**
   String get mangaDetailsYear;
 
-  /// No description provided for @mangaDetailsMetadata.
+  /// No description provided for @metadataSearchTitle.
   ///
   /// In en, this message translates to:
-  /// **'Metadata'**
-  String get mangaDetailsMetadata;
+  /// **'Search {source}'**
+  String metadataSearchTitle(String source);
+
+  /// No description provided for @metadataSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get metadataSourceLabel;
+
+  /// No description provided for @metadataAnimeSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime title'**
+  String get metadataAnimeSearchHint;
+
+  /// No description provided for @mangaMetadataSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga title'**
+  String get mangaMetadataSearchHint;
+
+  /// No description provided for @metadataSourceOverrideHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not your default source. Genres and matches may differ.'**
+  String get metadataSourceOverrideHint;
+
+  /// No description provided for @metadataNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found on {source}'**
+  String metadataNoResults(String source);
+
+  /// No description provided for @metadataSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get metadataSearchAction;
+
+  /// No description provided for @metadataUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata updated'**
+  String get metadataUpdated;
+
+  /// No description provided for @metadataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to fetch metadata'**
+  String get metadataFailed;
+
+  /// No description provided for @metadataSearchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a match from {source} results'**
+  String metadataSearchOptionHint(String source);
+
+  /// No description provided for @metadataDetailsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No metadata yet. Lookup uses {source} and works offline once cached.'**
+  String metadataDetailsNone(String source);
+
+  /// No description provided for @settingsMetadataSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata sources'**
+  String get settingsMetadataSources;
+
+  /// No description provided for @settingsAnimeMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime source'**
+  String get settingsAnimeMetadataSource;
+
+  /// No description provided for @settingsMangaMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga source'**
+  String get settingsMangaMetadataSource;
+
+  /// No description provided for @settingsMetadataSourcesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.'**
+  String get settingsMetadataSourcesNote;
+
+  /// No description provided for @metadataSourceSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch {kind} metadata source?'**
+  String metadataSourceSwitchTitle(String kind);
+
+  /// No description provided for @metadataSourceSwitchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 title keeps its current metadata source.} other{{count} titles keep their current metadata sources.}} New lookups use {source}. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).'**
+  String metadataSourceSwitchBody(int count, String source);
+
+  /// No description provided for @metadataSourceSwitchConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get metadataSourceSwitchConfirm;
+
+  /// No description provided for @bulkRefreshAnimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh anime metadata'**
+  String get bulkRefreshAnimeTitle;
+
+  /// No description provided for @bulkRefreshMangaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh manga metadata'**
+  String get bulkRefreshMangaTitle;
+
+  /// No description provided for @bulkRefreshSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh titles with the active source'**
+  String get bulkRefreshSubtitle;
+
+  /// No description provided for @bulkRefreshUsesSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses {source}. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.'**
+  String bulkRefreshUsesSource(String source);
+
+  /// No description provided for @bulkRefreshModeMissingMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing metadata only'**
+  String get bulkRefreshModeMissingMetadata;
+
+  /// No description provided for @bulkRefreshModeMissingMetadataDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles without saved metadata'**
+  String get bulkRefreshModeMissingMetadataDescription;
+
+  /// No description provided for @bulkRefreshModeMissingGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing genres only'**
+  String get bulkRefreshModeMissingGenres;
+
+  /// No description provided for @bulkRefreshModeMissingGenresDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles that have metadata but no genres'**
+  String get bulkRefreshModeMissingGenresDescription;
+
+  /// No description provided for @bulkRefreshModeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All titles from the active source'**
+  String get bulkRefreshModeAll;
+
+  /// No description provided for @bulkRefreshModeAllDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-fetch every title using {source}'**
+  String bulkRefreshModeAllDescription(String source);
+
+  /// No description provided for @bulkRefreshStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get bulkRefreshStart;
+
+  /// No description provided for @bulkRefreshCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel refresh'**
+  String get bulkRefreshCancel;
+
+  /// No description provided for @bulkRefreshRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing {processed} of {total}'**
+  String bulkRefreshRunning(int processed, int total);
+
+  /// No description provided for @bulkRefreshCompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh complete'**
+  String get bulkRefreshCompleteTitle;
+
+  /// No description provided for @bulkRefreshCancelledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh cancelled'**
+  String get bulkRefreshCancelledTitle;
+
+  /// No description provided for @bulkRefreshReportUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {count}'**
+  String bulkRefreshReportUpdated(int count);
+
+  /// No description provided for @bulkRefreshReportSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {count}'**
+  String bulkRefreshReportSkipped(int count);
+
+  /// No description provided for @bulkRefreshReportAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'Left unchanged (ambiguous): {count}'**
+  String bulkRefreshReportAmbiguous(int count);
+
+  /// No description provided for @bulkRefreshReportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {count}'**
+  String bulkRefreshReportFailed(int count);
+
+  /// No description provided for @bulkRefreshError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to start metadata refresh'**
+  String get bulkRefreshError;
 
   /// No description provided for @mangaDetailsMetadataSource.
   ///
@@ -2388,12 +2712,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search Shikimori'**
   String get mangaMetadataSearchTitle;
-
-  /// No description provided for @mangaMetadataSearchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Manga title'**
-  String get mangaMetadataSearchHint;
 
   /// No description provided for @mangaMetadataSearchAction.
   ///

@@ -7,6 +7,7 @@ import '../../../providers/settings_provider.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
+import '../../../widgets/app_sheet.dart';
 import '../../../theme/app_typography.dart';
 import '../../../theme/player_tokens.dart';
 import '../../../widgets/animated_play_pause_icon.dart';
@@ -50,9 +51,9 @@ class MobilePlayerOverlay extends ConsumerWidget {
     final notifier = ref.read(playerProvider.notifier);
     notifier.beginUiInteraction();
     try {
-      final action = await showModalBottomSheet<_PlayerSetting>(
+      final action = await showAppSheet<_PlayerSetting>(
         context: context,
-        useSafeArea: true,
+        isScrollControlled: false,
         showDragHandle: true,
         builder: (sheetContext) {
           final tokens = sheetContext.appTheme;
@@ -101,9 +102,9 @@ class MobilePlayerOverlay extends ConsumerWidget {
         case _PlayerSetting.audio:
           await _tracks(context, ref, 0);
         case _PlayerSetting.speed:
-          final speed = await showModalBottomSheet<double>(
+          final speed = await showAppSheet<double>(
             context: context,
-            useSafeArea: true,
+            isScrollControlled: false,
             showDragHandle: true,
             builder: (sheetContext) {
               final current = ref.read(playerProvider).playbackSpeed;

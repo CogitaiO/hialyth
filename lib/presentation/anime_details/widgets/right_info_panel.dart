@@ -11,9 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/anime.dart';
 import '../../../../providers/library_provider.dart';
+import '../../../../providers/metadata_provider.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../../utils/media_label_formatter.dart';
+import '../../../widgets/metadata_tags.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
@@ -104,6 +106,11 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
     final platform = Theme.of(context).platform;
+    final boundSource = anime.boundSource;
+    final metadataSourceName = anime.hasMetadata && boundSource != null
+        ? ref.watch(metadataRegistryProvider).byId(boundSource)?.displayName ??
+              boundSource
+        : null;
     final canOpenFolder = OSUtils.canOpenFolder(
       anime.folderPath,
       platform: platform,
@@ -132,10 +139,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                   _DetailFact(
                     icon: AppIcons.videoLibrary,
                     label: Text(context.l10n.detailsEpisodes(paths.length)),
-                  ),
-                  _DetailFact(
-                    icon: AppIcons.checkCircle,
-                    label: Text(anime.progressPercentage),
                   ),
                   if (canOpenFolder)
                     ActionChip(
@@ -184,6 +187,24 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                   ],
                 ),
               ),
+              if (anime.genres.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.lg),
+                MetadataTagSection(
+                  key: const ValueKey('anime-details-genres'),
+                  title: context.l10n.detailsGenres,
+                  tags: anime.genres,
+                ),
+              ],
+              if (metadataSourceName != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                Text(context.l10n.detailsMetadata, style: text.titleLarge),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  context.l10n.detailsMetadataSource(metadataSourceName),
+                  key: const ValueKey('anime-metadata-source'),
+                  style: text.bodySmall?.copyWith(color: tokens.textSecondary),
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               Text(
                 context.l10n.detailsEpisodesLabel,
@@ -389,6 +410,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               ),
               onTap: missing || widget.onOpen == null ? null : _play,
               trailing: PopupMenuButton<String>(
+                popUpAnimationStyle: AppMotion.popup(context),
                 color: tokens.menuSurface,
                 icon: const Icon(AppIcons.more),
                 tooltip: context.l10n.detailsMoreOptions,

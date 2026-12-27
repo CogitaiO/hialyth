@@ -4,6 +4,8 @@ import 'package:collection/collection.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../domain/anime.dart';
+import '../services/metadata_sanitizer.dart';
+import '../services/metadata_source.dart';
 import 'playback_progress_store.dart';
 
 class DuplicateAnimeTitle implements Exception {
@@ -27,6 +29,8 @@ class AnimeRepository implements PlaybackProgressStore {
   Future<Anime?> getAnimeByTitle(String title) =>
       db.animes.filter().titleEqualTo(title).findFirst();
   Future<Anime?> getAnimeById(int id) => db.animes.get(id);
+  Future<List<Anime>> getAllAnimes() =>
+      db.animes.filter().isHiddenEqualTo(false).sortByTitle().findAll();
 
   /// Always re-read inside the transaction. Presentation snapshots are never
   /// written back over progress, notes or other concurrently updated fields.
@@ -131,19 +135,79 @@ class AnimeRepository implements PlaybackProgressStore {
       anime.ambientColorValue = null;
     }
     if (description != null) anime.descripion = description;
-    if (shikimoriId != null) anime.shikimoriId = shikimoriId;
+    if (shikimoriId != null) {
+      _bind(anime, 'shikimori', '$shikimoriId', shikimoriId);
+    }
   });
+
+  /// Only a resolved detail response can replace a binding. A scanner result
+  /// arriving after a manual selection must not undo the user's choice.
+  Future<bool> applyMetadata(
+    Id id,
+    MetadataDetails details, {
+    bool onlyIfMissing = false,
+    bool replaceCover = false,
+  }) => db.writeTxn(() async {
+    final anime = await db.animes.get(id);
+    if (anime == null ||
+        anime.isHidden ||
+        (onlyIfMissing && anime.hasMetadata)) {
+      return false;
+    }
+    final source = details.source.trim();
+    final externalId = details.externalId.trim();
+    if (source.isEmpty || externalId.isEmpty || details.title.trim().isEmpty) {
+      return false;
+    }
+    _bind(anime, source, externalId, details.malId);
+    anime.genres = details.genres
+        .map((g) => g.trim())
+        .where((g) => g.isNotEmpty)
+        .toSet()
+        .toList();
+    final description = MetadataSanitizer.cleanDescription(details.description);
+    if (description.isNotEmpty) anime.descripion = description;
+    final cover = details.coverUrl?.trim();
+    if (cover != null &&
+        cover.isNotEmpty &&
+        cover != anime.coverUrl &&
+        (replaceCover || (anime.coverUrl?.isEmpty ?? true))) {
+      anime.coverUrl = cover;
+      anime.ambientColorValue = null;
+    }
+    await db.animes.put(anime);
+    return true;
+  });
+
+  void _bind(Anime anime, String source, String externalId, int? malId) {
+    final changed =
+        anime.boundSource != source || anime.boundExternalId != externalId;
+    if (changed) anime.genres = [];
+    if (anime.shikimoriId != malId || (changed && malId == null)) {
+      anime.skipData = [];
+    }
+    anime.metadataSource = source;
+    anime.metadataExternalId = externalId;
+    anime.shikimoriId = malId;
+  }
+
   Future<void> updateAmbientColor(Id id, String? expectedCover, int color) =>
       _update(id, (anime) {
         if (anime.coverUrl == expectedCover) anime.ambientColorValue = color;
       });
-  Future<void> cacheSkipData(Id id, EpisodeSkipData data) => _update(id, (
-    anime,
-  ) {
+  Future<bool> cacheSkipData(
+    Id id,
+    EpisodeSkipData data, {
+    required int expectedMalId,
+  }) => db.writeTxn(() async {
+    final anime = await db.animes.get(id);
+    if (anime == null || anime.shikimoriId != expectedMalId) return false;
     anime.skipData = [
       ...anime.skipData.where((entry) => entry.episodePath != data.episodePath),
       data,
     ];
+    await db.animes.put(anime);
+    return true;
   });
   Future<void> addToCollection(Id id, String name) => _update(id, (anime) {
     anime.customCollections = {

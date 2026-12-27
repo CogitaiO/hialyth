@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/l10n.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
+import '../../../widgets/dialog_cancel_button.dart';
 
 class CollectionDialog extends StatefulWidget {
   const CollectionDialog({
@@ -220,14 +221,9 @@ class _CollectionDialogState extends State<CollectionDialog> {
           ),
         ),
         actions: [
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(64, 48),
-              foregroundColor: accentInk,
-              disabledForegroundColor: tokens.textDisabled,
-            ),
+          DialogCancelButton(
+            foreground: accentInk,
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: Text(context.l10n.dialogCancel),
           ),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,

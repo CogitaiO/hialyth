@@ -8,6 +8,7 @@ import '../../../../providers/repositories_provider.dart';
 import '../../../../theme/app_icons.dart';
 import '../../../../theme/app_theme_extension.dart';
 import '../../../../widgets/artwork_theme_scope.dart';
+import '../../../widgets/dialog_cancel_button.dart';
 
 /// Opens the shared anime edit dialog using the card's or artwork's accent.
 Future<void> showEditAnimeDialog(
@@ -86,12 +87,12 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
     final primary = scheme.primary;
     final onPrimary = scheme.onPrimary;
     return AlertDialog(
-      backgroundColor: tokens.containerHigh,
+      scrollable: true,
       title: Row(
         children: [
           Icon(AppIcons.edit, color: primary),
           const SizedBox(width: AppSpacing.xs),
-          Text(l10n.dialogEdit, style: TextStyle(color: tokens.textPrimary)),
+          Expanded(child: Text(l10n.dialogEdit)),
         ],
       ),
       content: SizedBox(
@@ -125,15 +126,10 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(
-            l10n.dialogCancel,
-            style: TextStyle(color: tokens.textMuted),
-          ),
-        ),
+        DialogCancelButton(onPressed: () => Navigator.pop(context)),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
+            minimumSize: const Size(64, 48),
             backgroundColor: primary,
             foregroundColor: onPrimary,
           ),
