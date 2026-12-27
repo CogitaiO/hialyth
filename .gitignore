@@ -63,6 +63,7 @@ key.properties
 /AGENTS.md.backup
 /AGENTS.md.bak-*
 # Local documentation stays outside version control.
+*.md
 /docs/
 /ARCHITECTURE_AUDIT.md
 /CRITICAL.md
@@ -71,6 +72,8 @@ key.properties
 /VISION.md
 /NAMIDA_STYLE.md
 /ZEN_LINEN.md
+/SETTINGS_INVENTORY.md
+/PERFORMANCE_BASELINE.md
 /hialyth-internal/
 
 # Local IDE and agent tooling
