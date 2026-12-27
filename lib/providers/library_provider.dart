@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/debouncer.dart';
 import '../data/services/preferences_store.dart';
+import 'anime_metadata_provider.dart';
 import 'repositories_provider.dart';
 import 'standalone_notifier.dart';
 import '../domain/anime.dart';
@@ -253,7 +254,10 @@ final animeDetailsProvider = StreamProvider.autoDispose.family<Anime?, int>((
 
 final scannerProvider = Provider<FileDiscoveryService>((ref) {
   final repo = ref.watch(animeRepoProvider);
-  return FileDiscoveryService(repo);
+  return FileDiscoveryService(
+    repo,
+    metadataLookup: (title) => ref.read(animeMetadataFetcherProvider)(title),
+  );
 });
 
 final sharedPrefsProvider = Provider<SharedPreferences>((ref) {

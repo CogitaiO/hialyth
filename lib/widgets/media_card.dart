@@ -2,7 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../providers/anime_metadata_provider.dart';
+import '../../providers/metadata_provider.dart';
 import '../../providers/repositories_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../data/services/metadata_source.dart';
 import '../core/localization/l10n.dart';
 import '../domain/anime.dart';
 import '../presentation/anime_details/anime_details_screen.dart';
@@ -17,6 +20,7 @@ import 'artwork_theme_scope.dart';
 import 'confirmation_dialog.dart';
 import 'library_card.dart';
 import 'media_action_sheet.dart';
+import 'metadata_search_dialog.dart';
 
 /// Height of the title + one info line + padding block below an AnimeCard
 /// poster. Kept in sync with [AnimeCard] so the grid can size a strict 2:3
@@ -69,6 +73,12 @@ Future<void> showAnimeActionsSheet(
         icon: AppIcons.rescan,
         label: l10n.detailsUpdateFromNetwork,
         onSelected: () => _syncAnimeWithApi(context, ref, anime),
+      ),
+      MediaActionSheetItem(
+        key: const ValueKey('anime-action-metadata-search'),
+        icon: AppIcons.search,
+        label: l10n.detailsSearchMetadata,
+        onSelected: () => _searchAnimeMetadata(context, ref, anime),
       ),
       MediaActionSheetItem(
         key: const ValueKey('anime-action-edit'),
@@ -138,6 +148,44 @@ Future<void> _confirmDeleteAnime(
   }
 }
 
+Future<void> _searchAnimeMetadata(
+  BuildContext context,
+  WidgetRef ref,
+  Anime anime,
+) async {
+  final controller = ref.read(animeMetadataProvider);
+  final registry = ref.read(metadataRegistryProvider);
+  final defaultSourceId = registry
+      .resolve(ref.read(settingsProvider).animeMetadataSource)
+      .id;
+  final candidate = await showDialog<MetadataCandidate>(
+    context: context,
+    builder: (_) => inheritAppTheme(
+      context,
+      MetadataSearchDialog(
+        idPrefix: 'anime-metadata',
+        initialQuery: anime.title,
+        sources: controller.sources,
+        defaultSourceId: defaultSourceId,
+        onSearch: (sourceId, query) =>
+            controller.search(query, sourceId: sourceId),
+      ),
+    ),
+  );
+  if (candidate == null || !context.mounted) return;
+  final updated = await controller.selectCandidate(anime, candidate);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        updated == null
+            ? context.l10n.metadataFailed
+            : context.l10n.metadataUpdated,
+      ),
+    ),
+  );
+}
+
 Future<void> _syncAnimeWithApi(
   BuildContext context,
   WidgetRef ref,
@@ -148,6 +196,10 @@ Future<void> _syncAnimeWithApi(
   );
   final fetchMetadata = ref.read(animeMetadataFetcherProvider);
   final repository = ref.read(animeRepoProvider);
+  final sourceName = ref
+      .read(metadataRegistryProvider)
+      .resolve(ref.read(settingsProvider).animeMetadataSource)
+      .displayName;
   final meta = await fetchMetadata(anime.title);
 
   if (meta != null &&
@@ -164,7 +216,7 @@ Future<void> _syncAnimeWithApi(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.l10n.detailsShikimoriNoData),
+          content: Text(context.l10n.detailsMetadataNoData(sourceName)),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

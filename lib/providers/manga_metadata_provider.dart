@@ -5,11 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_cover_cache.dart';
 import '../data/services/manga_metadata_service.dart';
+import '../data/services/metadata_source.dart';
 import '../domain/manga.dart';
 import 'manga_provider.dart';
+import 'metadata_provider.dart';
+import 'settings_provider.dart';
 
 final mangaMetadataServiceProvider = Provider<MangaMetadataService>((ref) {
-  final service = MangaMetadataService();
+  final service = MangaMetadataService(
+    registry: ref.watch(metadataRegistryProvider),
+    client: ref.watch(metadataHttpClientProvider),
+  );
   ref.onDispose(service.dispose);
   return service;
 });
@@ -55,33 +61,49 @@ final mangaMetadataProvider = Provider<MangaMetadataController>((ref) {
     repository: ref.watch(mangaRepoProvider),
     service: ref.watch(mangaMetadataServiceProvider),
     coverCache: MangaCoverCache(ref.watch(mangaCoverDirectoryProvider)),
+    sourceId: ref.watch(
+      settingsProvider.select((settings) => settings.mangaMetadataSource),
+    ),
   );
 });
 
-/// Coordinates optional Shikimori enrichment with local caching. Failures never
+/// Coordinates optional metadata enrichment with local caching. Failures never
 /// clear already cached metadata, and local files/cover.* are never touched.
 class MangaMetadataController {
   MangaMetadataController({
     required this._repository,
     required this._service,
     required this._coverCache,
+    this.sourceId = 'shikimori',
   });
 
   final MangaRepository _repository;
   final MangaMetadataService _service;
   final MangaCoverCache _coverCache;
+  final String sourceId;
 
-  Future<List<MangaMetadataCandidate>> search(String query) async {
+  List<MetadataSource> get sources => _service.sources;
+
+  Future<List<MangaMetadataCandidate>> search(
+    String query, {
+    String? sourceId,
+  }) async {
     try {
-      return await _service.search(query);
+      return await _service.search(query, sourceId: sourceId ?? this.sourceId);
     } catch (_) {
       return const [];
     }
   }
 
-  Future<MangaMetadata?> fetchBestMatch(String title) async {
+  Future<MangaMetadata?> fetchBestMatch(
+    String title, {
+    String? sourceId,
+  }) async {
     try {
-      return await _service.fetchBestMatch(title);
+      return await _service.fetchBestMatch(
+        title,
+        sourceId: sourceId ?? this.sourceId,
+      );
     } catch (_) {
       return null;
     }
@@ -146,7 +168,10 @@ class MangaMetadataController {
   ) async {
     MangaMetadata? metadata;
     try {
-      metadata = await _service.fetchDetails(candidate.externalId);
+      metadata = await _service.fetchDetails(
+        candidate.externalId,
+        sourceId: candidate.source,
+      );
     } catch (_) {
       metadata = null;
     }

@@ -166,6 +166,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsMetadataUpdated => 'Data updated successfully!';
 
   @override
+  String detailsMetadataNoData(String source) {
+    return 'Unable to find data on $source';
+  }
+
+  @override
+  String get detailsSearchMetadata => 'Search metadata';
+
+  @override
   String get detailsShikimoriNoData => 'Unable to find data on Shikimori';
 
   @override
@@ -1312,6 +1320,74 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mangaDetailsMetadata => 'Metadata';
+
+  @override
+  String metadataSearchTitle(String source) {
+    return 'Search $source';
+  }
+
+  @override
+  String get metadataSourceLabel => 'Source';
+
+  @override
+  String get metadataSourceOverrideHint =>
+      'Not your default source. Genres and matches may differ.';
+
+  @override
+  String metadataNoResults(String source) {
+    return 'Nothing found on $source';
+  }
+
+  @override
+  String get metadataSearchAction => 'Search';
+
+  @override
+  String get metadataUpdated => 'Metadata updated';
+
+  @override
+  String get metadataFailed => 'Unable to fetch metadata';
+
+  @override
+  String metadataSearchOptionHint(String source) {
+    return 'Pick a match from $source results';
+  }
+
+  @override
+  String metadataDetailsNone(String source) {
+    return 'No metadata yet. Lookup uses $source and works offline once cached.';
+  }
+
+  @override
+  String get settingsMetadataSources => 'Metadata sources';
+
+  @override
+  String get settingsAnimeMetadataSource => 'Anime source';
+
+  @override
+  String get settingsMangaMetadataSource => 'Manga source';
+
+  @override
+  String get settingsMetadataSourcesNote =>
+      'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.';
+
+  @override
+  String metadataSourceSwitchTitle(String kind) {
+    return 'Switch $kind metadata source?';
+  }
+
+  @override
+  String metadataSourceSwitchBody(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count titles keep their current metadata sources.',
+      one: '1 title keeps its current metadata source.',
+    );
+    return '$_temp0 New lookups use $source. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).';
+  }
+
+  @override
+  String get metadataSourceSwitchConfirm => 'Switch';
 
   @override
   String mangaDetailsMetadataSource(String source, String date) {
