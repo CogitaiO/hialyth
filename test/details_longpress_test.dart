@@ -118,9 +118,10 @@ void main() {
       final sheet = find.byKey(const ValueKey('media-action-sheet'));
       expect(sheet, findsOneWidget);
       expect(tester.takeException(), isNull);
-      final scrollable = find
-          .descendant(of: sheet, matching: find.byType(Scrollable))
-          .first;
+      final scrollable = find.descendant(
+        of: find.descendant(of: sheet, matching: find.byType(ListView)),
+        matching: find.byType(Scrollable),
+      );
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('anime-action-remove')),
         80,

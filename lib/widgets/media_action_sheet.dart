@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme_extension.dart';
+import 'app_sheet.dart';
 import 'artwork_sheet.dart';
 
 /// One action shown in the shared cover+title bottom action sheet.
@@ -54,75 +55,63 @@ class _MediaActionSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final maxHeight = MediaQuery.sizeOf(context).height * .78;
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        key: const ValueKey('media-action-sheet'),
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SheetWithHeader(
+      key: const ValueKey('media-action-sheet'),
+      heightFactor: .78,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 56,
-                    child: AspectRatio(
-                      aspectRatio: 2 / 3,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        child: cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.xxs),
-                      child: Text(
-                        title,
-                        key: const ValueKey('media-action-sheet-title'),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(color: tokens.textPrimary),
-                      ),
-                    ),
-                  ),
-                ],
+            SizedBox(
+              width: 56,
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  child: cover,
+                ),
               ),
             ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                children: [
-                  for (var index = 0; index < actions.length; index++) ...[
-                    if (index > 0 &&
-                        actions[index].destructive &&
-                        !actions[index - 1].destructive)
-                      Divider(
-                        height: 1,
-                        color: tokens.borderSubtle,
-                        indent: AppSpacing.md,
-                        endIndent: AppSpacing.md,
-                      ),
-                    _MediaActionRow(item: actions[index]),
-                  ],
-                ],
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                child: Text(
+                  title,
+                  key: const ValueKey('media-action-sheet-title'),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: tokens.textPrimary),
+                ),
               ),
             ),
           ],
         ),
+      ),
+      list: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+        children: [
+          for (var index = 0; index < actions.length; index++) ...[
+            if (index > 0 &&
+                actions[index].destructive &&
+                !actions[index - 1].destructive)
+              Divider(
+                height: 1,
+                color: tokens.borderSubtle,
+                indent: AppSpacing.md,
+                endIndent: AppSpacing.md,
+              ),
+            _MediaActionRow(item: actions[index]),
+          ],
+        ],
       ),
     );
   }

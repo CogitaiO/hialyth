@@ -15,6 +15,7 @@ import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/app_sheet.dart';
 import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../widgets/expandable_description.dart';
@@ -140,12 +141,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.appTheme;
-    final action = await showModalBottomSheet<_MangaMetadataAction>(
+    final action = await showAppSheet<_MangaMetadataAction>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: tokens.containerHigh,
       builder: (sheetContext) => inheritAppTheme(
         context,
         SafeArea(

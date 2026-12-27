@@ -285,6 +285,7 @@ class _MoreMenu extends ConsumerWidget {
       platform: platform,
     );
     return PopupMenuButton<String>(
+      popUpAnimationStyle: AppMotion.popup(context),
       color: tokens.menuSurface,
       tooltip: context.l10n.detailsMoreOptions,
       offset: const Offset(0, 50),

@@ -75,6 +75,63 @@ void main() {
     expect(libraryGridColumns(1100), 5);
   });
 
+  testWidgets('gallery menu and action sheet respect reduced motion and Back', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: child!,
+          ),
+          home: const DesignSystemGallery(),
+        ),
+      ),
+    );
+    final menu = find.byKey(const ValueKey('gallery-card-menu'));
+    await tester.scrollUntilVisible(
+      menu,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PopupMenuButton<String>>(menu).popUpAnimationStyle,
+      AnimationStyle.noAnimation,
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unavailable'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preview actions'));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const ValueKey('media-action-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(
+      ModalRoute.of(tester.element(sheet))!.transitionDuration,
+      Duration.zero,
+    );
+    final remove = find.text('Remove from library');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    expect(remove.hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (size, textScale) in const [
     (Size(320, 640), 2.0),
     (Size(390, 800), 1.0),
