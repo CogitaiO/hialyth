@@ -18,9 +18,15 @@ Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
     final path = await pickLibraryFolder();
     if (path == null) return;
     final result = await scanNotifier.scan([path]);
-    if (!result.cancelled && result.errors.isEmpty) {
-      savedFolders.addFolder(path);
+    if (result.blockedByMaintenance) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.commonOperationFailed)),
+      );
+      return;
     }
+    final saved = !result.cancelled && result.errors.isEmpty
+        ? await savedFolders.addFolder(path)
+        : false;
     messenger?.showSnackBar(
       SnackBar(
         content: Text(
@@ -28,6 +34,8 @@ Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
               ? l10n.libraryScanError
               : result.cancelled
               ? l10n.libraryScanCancelled
+              : !saved
+              ? l10n.commonOperationFailed
               : result.warnings > 0
               ? l10n.libraryMetadataWarning
               : l10n.libraryFolderAdded,

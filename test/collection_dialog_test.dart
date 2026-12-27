@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
@@ -24,13 +25,14 @@ class _Repository extends Fake implements AnimeRepository {
   bool fail = false;
 
   @override
-  Future<void> addToCollection(int id, String name) async {
+  Future<OperationOutcome<bool>> addToCollection(int id, String name) async {
     saved.add(name);
     if (fail) throw StateError('Save failed');
     await pending?.future;
     if (saveDelay != null) {
       await Future<void>.delayed(saveDelay!);
     }
+    return const Applied(true);
   }
 }
 

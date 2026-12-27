@@ -58,7 +58,16 @@ class PlaybackProgressTracker {
     }
     if (shouldMarkWatched) {
       writes.add(_service.markWatched(animeId, videoPath));
-      talker.info('Episode marked as watched: $videoPath');
+      AppLog.info(
+        'Episode marked as watched.',
+        event: 'playback.episode.watched',
+        source: 'playback_progress_tracker',
+        data: {
+          'animeId': animeId,
+          'positionSeconds': currentSeconds,
+          'durationSeconds': duration.inSeconds,
+        },
+      );
     }
 
     if (writes.isNotEmpty) {

@@ -553,6 +553,18 @@ abstract class AppLocalizations {
   /// **'File missing'**
   String get detailsMissingFile;
 
+  /// No description provided for @detailsFileAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'File access denied'**
+  String get detailsFileAccessDenied;
+
+  /// No description provided for @detailsFileUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'File temporarily unavailable'**
+  String get detailsFileUnavailable;
+
   /// No description provided for @detailsMarkWatched.
   ///
   /// In en, this message translates to:
@@ -732,6 +744,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete note'**
   String get playerDeleteNote;
+
+  /// No description provided for @playerNoteSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not saved. Your text is still here.'**
+  String get playerNoteSaveFailed;
+
+  /// No description provided for @playerNoteDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not deleted. Try again.'**
+  String get playerNoteDeleteFailed;
 
   /// No description provided for @playerBack.
   ///
@@ -1687,6 +1711,42 @@ abstract class AppLocalizations {
   /// **'Check that the file is available and can be decoded, then try again.'**
   String get playerLoadFailedBody;
 
+  /// No description provided for @playerMissingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The file was not found in the selected folder. Check that it still exists, then try again.'**
+  String get playerMissingBody;
+
+  /// No description provided for @playerAccessDeniedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access was denied. Choose another file or check access to this folder.'**
+  String get playerAccessDeniedBody;
+
+  /// No description provided for @playerUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video temporarily unavailable'**
+  String get playerUnavailableTitle;
+
+  /// No description provided for @playerUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage did not respond. Your saved progress is kept. Try again.'**
+  String get playerUnavailableBody;
+
+  /// No description provided for @playerIncompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify this video'**
+  String get playerIncompleteTitle;
+
+  /// No description provided for @playerIncompleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage returned incomplete details. Try again.'**
+  String get playerIncompleteBody;
+
   /// No description provided for @startupFailed.
   ///
   /// In en, this message translates to:
@@ -1696,8 +1756,56 @@ abstract class AppLocalizations {
   /// No description provided for @startupFailedBody.
   ///
   /// In en, this message translates to:
-  /// **'The media engine or local library could not be opened. Check the log for details and try again.'**
+  /// **'Try again to resume from this step.'**
   String get startupFailedBody;
+
+  /// No description provided for @startupWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the application'**
+  String get startupWaiting;
+
+  /// No description provided for @startupWaitingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This step is still running. If it stays here, close and reopen the app.'**
+  String get startupWaitingBody;
+
+  /// No description provided for @startupMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the media engine'**
+  String get startupMedia;
+
+  /// No description provided for @startupSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading settings'**
+  String get startupSettings;
+
+  /// No description provided for @startupStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessing local storage'**
+  String get startupStorage;
+
+  /// No description provided for @startupAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the anime library'**
+  String get startupAnime;
+
+  /// No description provided for @startupManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the manga library'**
+  String get startupManga;
+
+  /// No description provided for @startupApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up the application'**
+  String get startupApplication;
 
   /// No description provided for @librarySort.
   ///
@@ -1776,6 +1884,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View application logs'**
   String get settingsViewLogs;
+
+  /// No description provided for @settingsDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsDiagnostics;
+
+  /// No description provided for @settingsRawLogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw logs can contain private details. Use a diagnostic report to share safely.'**
+  String get settingsRawLogWarning;
+
+  /// No description provided for @settingsCreateReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Create diagnostic report'**
+  String get settingsCreateReport;
+
+  /// No description provided for @settingsCreateReportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review a filtered ZIP before choosing where to share it.'**
+  String get settingsCreateReportHint;
+
+  /// No description provided for @diagnosticTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostic report'**
+  String get diagnosticTitle;
+
+  /// No description provided for @diagnosticPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.'**
+  String get diagnosticPrivacy;
+
+  /// No description provided for @diagnosticPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review files'**
+  String get diagnosticPreview;
+
+  /// No description provided for @diagnosticSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} events · {size} KB'**
+  String diagnosticSummary(int count, int size);
+
+  /// No description provided for @diagnosticPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Include previous session'**
+  String get diagnosticPrevious;
+
+  /// No description provided for @diagnosticUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous session unavailable. Only this session is included.'**
+  String get diagnosticUnavailable;
+
+  /// No description provided for @diagnosticScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 200 recent events per session. Nothing is sent automatically.'**
+  String get diagnosticScope;
+
+  /// No description provided for @diagnosticPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some report details are unavailable. Review the files before sharing.'**
+  String get diagnosticPartial;
+
+  /// No description provided for @diagnosticStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes recent events and available app and device details. Library counts and settings are omitted.'**
+  String get diagnosticStartup;
+
+  /// No description provided for @diagnosticShareTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing took too long. Check whether the Android chooser opened before trying again.'**
+  String get diagnosticShareTimeout;
+
+  /// No description provided for @diagnosticShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share ZIP'**
+  String get diagnosticShare;
+
+  /// No description provided for @diagnosticAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.'**
+  String get diagnosticAdvice;
+
+  /// No description provided for @diagnosticCreateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the report. Try again.'**
+  String get diagnosticCreateFailed;
+
+  /// No description provided for @diagnosticShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open sharing. Check your available storage and try again.'**
+  String get diagnosticShareFailed;
+
+  /// No description provided for @diagnosticEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events recorded.'**
+  String get diagnosticEmpty;
 
   /// No description provided for @commonOperationFailed.
   ///
@@ -2166,6 +2388,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.'**
   String get mangaProgressUnavailableBody;
+
+  /// No description provided for @mangaProgressCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved position could not be read'**
+  String get mangaProgressCorrupt;
+
+  /// No description provided for @mangaProgressCorruptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.'**
+  String get mangaProgressCorruptBody;
+
+  /// No description provided for @mangaRestorePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from ignored items, but the folder could not be rescanned. Try scanning again.'**
+  String get mangaRestorePartial;
+
+  /// No description provided for @mangaMergedPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'The titles were merged, but some duplicate details could not be cleaned up.'**
+  String get mangaMergedPartial;
 
   /// No description provided for @mangaChapterNoticeClose.
   ///
@@ -2898,6 +3144,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.'**
   String get settingsResetAllSettingsConfirmBody;
+
+  /// No description provided for @settingsResetPartialBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed: {done}. Remaining: {remaining}. Try again to finish only the remaining steps.'**
+  String settingsResetPartialBody(String done, String remaining);
+
+  /// No description provided for @settingsResetStepNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get settingsResetStepNone;
+
+  /// No description provided for @settingsResetStepAnimeLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime library'**
+  String get settingsResetStepAnimeLibrary;
+
+  /// No description provided for @settingsResetStepAnimePreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime preferences'**
+  String get settingsResetStepAnimePreferences;
+
+  /// No description provided for @settingsResetStepMangaLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga library'**
+  String get settingsResetStepMangaLibrary;
+
+  /// No description provided for @settingsResetStepMangaPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga preferences'**
+  String get settingsResetStepMangaPreferences;
+
+  /// No description provided for @settingsResetStepPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get settingsResetStepPreferences;
+
+  /// No description provided for @settingsResetStepSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsResetStepSettings;
+
+  /// No description provided for @settingsResetStepCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers'**
+  String get settingsResetStepCovers;
+
+  /// No description provided for @settingsResetStepArchiveCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive cache'**
+  String get settingsResetStepArchiveCache;
+
+  /// No description provided for @settingsResetStepImageCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Image cache'**
+  String get settingsResetStepImageCache;
 
   /// No description provided for @settingsFullResetTitle.
   ///

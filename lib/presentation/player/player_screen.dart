@@ -52,12 +52,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (Platform.isAndroid) {
       unawaited(_playerUi.invokeMethod<void>('enterImmersive'));
     }
-    talker.info('PlayerScreen: Initializing screen');
+    AppLog.info(
+      'Initializing player screen.',
+      event: 'player.screen.init',
+      source: 'player_screen',
+      data: {'animeId': widget.animeId},
+    );
     final playerNotifier = ref.read(playerProvider.notifier);
     final settings = ref.read(settingsProvider);
 
-    talker.debug(
-      'PlayerScreen: Create video output (decoder profile: ${settings.hwdec})',
+    AppLog.debug(
+      'Creating video output.',
+      event: 'player.screen.video.output.create',
+      source: 'player_screen',
+      data: {
+        'decoderProfile': settings.hwdec,
+        'hardwareAccelerationEnabled': settings.hardwareAccelerationEnabled,
+      },
     );
 
     _videoOutput = playerNotifier.createVideoOutput(
@@ -69,7 +80,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
     _lifecycleListener = AppLifecycleListener(
       onHide: () {
-        talker.info('App hidden. Continuing playback and flushing progress');
+        AppLog.info(
+          'App hidden; continuing playback and flushing progress.',
+          event: 'player.screen.app.hidden',
+          source: 'player_screen',
+        );
         unawaited(playerNotifier.flushProgress());
       },
       onPause: () => unawaited(playerNotifier.flushProgress()),
@@ -78,7 +93,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
     Future.microtask(() {
       if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
-      talker.info('PlayerScreen: Invoke loadVideo');
+      AppLog.info(
+        'Loading video into player.',
+        event: 'player.screen.load.video',
+        source: 'player_screen',
+        data: {'animeId': widget.animeId},
+      );
       playerNotifier.loadVideo(widget.animeId, widget.videoPath);
     });
   }
@@ -88,7 +108,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (Platform.isAndroid) {
       unawaited(_playerUi.invokeMethod<void>('exitImmersive'));
     }
-    talker.info('PlayerScreen: Closing screen (dispose)');
+    AppLog.info(
+      'Disposing player screen.',
+      event: 'player.screen.dispose',
+      source: 'player_screen',
+      data: {'animeId': widget.animeId},
+    );
     _lifecycleListener.dispose();
     unawaited(_videoOutput.dispose());
     super.dispose();

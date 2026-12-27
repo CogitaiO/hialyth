@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/persisted_value.dart';
 import '../data/services/preferences_store.dart';
 import '../theme/app_theme_preset.dart';
 import 'library_provider.dart';
@@ -15,29 +16,64 @@ final savedFoldersProvider =
 class SavedFoldersNotifier extends StandaloneNotifier<List<String>> {
   SavedFoldersNotifier(SharedPreferences prefs)
     : _store = PreferencesStore(prefs) {
-    initDetached(_store.readLibraryFolders());
+    final initial = _store.readLibraryFolders();
+    initDetached(initial);
+    _bind(initial);
   }
 
   SavedFoldersNotifier.fromProvider();
 
   late PreferencesStore _store;
+  late PersistedValue<List<String>> _folders;
+  int _generation = 0;
+
+  static bool _sameFolders(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  void _bind(List<String> initial) {
+    if (_generation > 0) _folders.dispose();
+    final generation = ++_generation;
+    _folders = PersistedValue<List<String>>(
+      initial: initial,
+      write: _store.writeLibraryFolders,
+      publish: (value) {
+        if (mounted && generation == _generation) state = value;
+      },
+      isAlive: () => mounted && generation == _generation,
+      equals: _sameFolders,
+      onFailure: (error, stack) => logPreferenceWriteFailure(
+        error,
+        stack,
+        source: 'saved_folders',
+        stage: 'library',
+      ),
+    );
+  }
 
   @override
   List<String> build() {
     _store = PreferencesStore(ref.watch(sharedPrefsProvider));
-    return attach(_store.readLibraryFolders());
+    final initial = _store.readLibraryFolders();
+    _bind(initial);
+    return attach(initial);
   }
 
-  void addFolder(String path) {
-    if (!state.contains(path)) {
-      state = [...state, path];
-      _store.writeLibraryFolders(state);
-    }
+  Future<bool> addFolder(String path) {
+    if (state.contains(path)) return Future.value(true);
+    return _folders.set([...state, path]);
   }
 
-  void removeFolder(String path) {
-    state = state.where((p) => p != path).toList();
-    _store.writeLibraryFolders(state);
+  Future<bool> removeFolder(String path) {
+    if (!state.contains(path)) return Future.value(true);
+    return _folders.set([
+      for (final folder in state)
+        if (folder != path) folder,
+    ]);
   }
 }
 
@@ -134,87 +170,203 @@ final settingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
 class AppSettingsNotifier extends StandaloneNotifier<AppSettings> {
   AppSettingsNotifier(SharedPreferences prefs)
     : _store = PreferencesStore(prefs) {
-    initDetached(_read(_store));
+    final initial = _read(_store);
+    initDetached(initial);
+    _bind(initial);
   }
 
   AppSettingsNotifier.fromProvider();
 
   late PreferencesStore _store;
+  int _generation = 0;
+  late PersistedValue<String> _audioLanguage;
+  late PersistedValue<String> _subLanguage;
+  late PersistedValue<String> _hwdec;
+  late PersistedValue<bool> _discordRpc;
+  late PersistedValue<bool> _autoSkip;
+  late PersistedValue<bool> _reduceTransparency;
+  late PersistedValue<bool> _reduceMotion;
+  late PersistedValue<int> _accentColor;
+  late PersistedValue<String> _themePreset;
+  late PersistedValue<String> _animeMetadataSource;
+  late PersistedValue<String> _mangaMetadataSource;
 
   static AppSettings _read(PreferencesStore store) =>
       AppSettings.fromPreferences(store);
 
+  PersistedValue<T> _field<T>({
+    required T initial,
+    required String stage,
+    required Future<bool> Function(T value) write,
+    required void Function(T value) publish,
+    int? generation,
+  }) {
+    final activeGeneration = generation ?? _generation;
+    return PersistedValue<T>(
+      initial: initial,
+      write: write,
+      publish: (value) {
+        if (mounted && activeGeneration == _generation) publish(value);
+      },
+      isAlive: () => mounted && activeGeneration == _generation,
+      onFailure: (error, stack) => logPreferenceWriteFailure(
+        error,
+        stack,
+        source: 'app_settings',
+        stage: stage,
+      ),
+    );
+  }
+
+  void _bind(AppSettings initial) {
+    if (_generation > 0) {
+      _audioLanguage.dispose();
+      _subLanguage.dispose();
+      _hwdec.dispose();
+      _discordRpc.dispose();
+      _autoSkip.dispose();
+      _reduceTransparency.dispose();
+      _reduceMotion.dispose();
+      _accentColor.dispose();
+      _themePreset.dispose();
+      _animeMetadataSource.dispose();
+      _mangaMetadataSource.dispose();
+    }
+    final generation = ++_generation;
+    _audioLanguage = _field(
+      initial: initial.audioLanguage,
+      stage: 'playback',
+      write: _store.writeAudioLanguage,
+      publish: (value) => state = state.copyWith(audioLanguage: value),
+      generation: generation,
+    );
+    _subLanguage = _field(
+      initial: initial.subLanguage,
+      stage: 'playback',
+      write: _store.writeSubtitleLanguage,
+      publish: (value) => state = state.copyWith(subLanguage: value),
+      generation: generation,
+    );
+    _hwdec = _field(
+      initial: initial.hwdec,
+      stage: 'playback',
+      write: _store.writeHardwareDecoder,
+      publish: (value) => state = state.copyWith(hwdec: value),
+      generation: generation,
+    );
+    _discordRpc = _field(
+      initial: initial.discordRpcEnabled,
+      stage: 'integrations',
+      write: _store.writeDiscordRpcEnabled,
+      publish: (value) => state = state.copyWith(discordRpcEnabled: value),
+      generation: generation,
+    );
+    _autoSkip = _field(
+      initial: initial.autoSkipEnabled,
+      stage: 'playback',
+      write: _store.writeAutoSkip,
+      publish: (value) => state = state.copyWith(autoSkipEnabled: value),
+      generation: generation,
+    );
+    _reduceTransparency = _field(
+      initial: initial.reduceTransparency,
+      stage: 'appearance',
+      write: _store.writeReduceTransparency,
+      publish: (value) => state = state.copyWith(reduceTransparency: value),
+      generation: generation,
+    );
+    _reduceMotion = _field(
+      initial: initial.reduceMotion,
+      stage: 'appearance',
+      write: _store.writeReduceMotion,
+      publish: (value) => state = state.copyWith(reduceMotion: value),
+      generation: generation,
+    );
+    _accentColor = _field(
+      initial: initial.accentColorValue,
+      stage: 'appearance',
+      write: _store.writeAccentColorValue,
+      publish: (value) => state = state.copyWith(accentColorValue: value),
+      generation: generation,
+    );
+    _themePreset = _field(
+      initial: initial.themePresetId,
+      stage: 'appearance',
+      write: _store.writeThemePresetId,
+      publish: (value) => state = state.copyWith(themePresetId: value),
+      generation: generation,
+    );
+    _animeMetadataSource = _field(
+      initial: initial.animeMetadataSource,
+      stage: 'integrations',
+      write: _store.writeAnimeMetadataSource,
+      publish: (value) => state = state.copyWith(animeMetadataSource: value),
+      generation: generation,
+    );
+    _mangaMetadataSource = _field(
+      initial: initial.mangaMetadataSource,
+      stage: 'integrations',
+      write: _store.writeMangaMetadataSource,
+      publish: (value) => state = state.copyWith(mangaMetadataSource: value),
+      generation: generation,
+    );
+  }
+
   @override
   AppSettings build() {
     _store = PreferencesStore(ref.watch(sharedPrefsProvider));
-    return attach(_read(_store));
+    final initial = _read(_store);
+    _bind(initial);
+    return attach(initial);
   }
 
-  void updateAudioLang(String langCode) {
+  Future<bool> updateAudioLang(String langCode) {
     final normalized = PreferencesStore.normalizeLanguageList(
       langCode,
       AppSettings.defaultAudioLanguage,
     );
-    state = state.copyWith(audioLanguage: normalized);
-    _store.writeAudioLanguage(normalized);
+    return _audioLanguage.set(normalized);
   }
 
-  void updateSubLang(String subLang) {
+  Future<bool> updateSubLang(String subLang) {
     final normalized = PreferencesStore.normalizeLanguageList(
       subLang,
       AppSettings.defaultSubtitleLanguage,
     );
-    state = state.copyWith(subLanguage: normalized);
-    _store.writeSubtitleLanguage(normalized);
+    return _subLanguage.set(normalized);
   }
 
-  void updateHwdec(String mode) {
+  Future<bool> updateHwdec(String mode) {
     final normalized = PreferencesStore.normalizeHardwareDecoder(mode);
-    state = state.copyWith(hwdec: normalized);
-    _store.writeHardwareDecoder(normalized);
+    return _hwdec.set(normalized);
   }
 
-  void toggleDiscordRpc(bool value) {
-    state = state.copyWith(discordRpcEnabled: value);
-    _store.writeDiscordRpcEnabled(value);
-  }
+  Future<bool> toggleDiscordRpc(bool value) => _discordRpc.set(value);
 
-  void toggleAutoSkip(bool value) {
-    state = state.copyWith(autoSkipEnabled: value);
-    _store.writeAutoSkip(value);
-  }
+  Future<bool> toggleAutoSkip(bool value) => _autoSkip.set(value);
 
-  void toggleReduceTransparency(bool value) {
-    state = state.copyWith(reduceTransparency: value);
-    _store.writeReduceTransparency(value);
-  }
+  Future<bool> toggleReduceTransparency(bool value) =>
+      _reduceTransparency.set(value);
 
-  void toggleReduceMotion(bool value) {
-    state = state.copyWith(reduceMotion: value);
-    _store.writeReduceMotion(value);
-  }
+  Future<bool> toggleReduceMotion(bool value) => _reduceMotion.set(value);
 
-  void updateAccentColor(Color color) {
+  Future<bool> updateAccentColor(Color color) {
     final value = PreferencesStore.normalizeAccentColorValue(color.toARGB32());
-    state = state.copyWith(accentColorValue: value);
-    _store.writeAccentColorValue(value);
+    return _accentColor.set(value);
   }
 
-  void updateThemePreset(String presetId) {
+  Future<bool> updateThemePreset(String presetId) {
     final normalized = PreferencesStore.normalizeThemePresetId(presetId);
-    state = state.copyWith(themePresetId: normalized);
-    _store.writeThemePresetId(normalized);
+    return _themePreset.set(normalized);
   }
 
-  void updateAnimeMetadataSource(String id) {
+  Future<bool> updateAnimeMetadataSource(String id) {
     final normalized = PreferencesStore.normalizeMetadataSourceId(id);
-    state = state.copyWith(animeMetadataSource: normalized);
-    _store.writeAnimeMetadataSource(normalized);
+    return _animeMetadataSource.set(normalized);
   }
 
-  void updateMangaMetadataSource(String id) {
+  Future<bool> updateMangaMetadataSource(String id) {
     final normalized = PreferencesStore.normalizeMetadataSourceId(id);
-    state = state.copyWith(mangaMetadataSource: normalized);
-    _store.writeMangaMetadataSource(normalized);
+    return _mangaMetadataSource.set(normalized);
   }
 }

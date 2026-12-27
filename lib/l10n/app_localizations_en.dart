@@ -284,6 +284,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsMissingFile => 'File missing';
 
   @override
+  String get detailsFileAccessDenied => 'File access denied';
+
+  @override
+  String get detailsFileUnavailable => 'File temporarily unavailable';
+
+  @override
   String get detailsMarkWatched => 'Mark as watched';
 
   @override
@@ -384,6 +390,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerDeleteNote => 'Delete note';
+
+  @override
+  String get playerNoteSaveFailed =>
+      'Note was not saved. Your text is still here.';
+
+  @override
+  String get playerNoteDeleteFailed => 'Note was not deleted. Try again.';
 
   @override
   String get playerBack => 'Back';
@@ -927,11 +940,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check that the file is available and can be decoded, then try again.';
 
   @override
+  String get playerMissingBody =>
+      'The file was not found in the selected folder. Check that it still exists, then try again.';
+
+  @override
+  String get playerAccessDeniedBody =>
+      'Storage access was denied. Choose another file or check access to this folder.';
+
+  @override
+  String get playerUnavailableTitle => 'Video temporarily unavailable';
+
+  @override
+  String get playerUnavailableBody =>
+      'Storage did not respond. Your saved progress is kept. Try again.';
+
+  @override
+  String get playerIncompleteTitle => 'Could not verify this video';
+
+  @override
+  String get playerIncompleteBody =>
+      'Storage returned incomplete details. Try again.';
+
+  @override
   String get startupFailed => 'Unable to start the application';
 
   @override
-  String get startupFailedBody =>
-      'The media engine or local library could not be opened. Check the log for details and try again.';
+  String get startupFailedBody => 'Try again to resume from this step.';
+
+  @override
+  String get startupWaiting => 'Starting the application';
+
+  @override
+  String get startupWaitingBody =>
+      'This step is still running. If it stays here, close and reopen the app.';
+
+  @override
+  String get startupMedia => 'Starting the media engine';
+
+  @override
+  String get startupSettings => 'Loading settings';
+
+  @override
+  String get startupStorage => 'Accessing local storage';
+
+  @override
+  String get startupAnime => 'Opening the anime library';
+
+  @override
+  String get startupManga => 'Opening the manga library';
+
+  @override
+  String get startupApplication => 'Setting up the application';
 
   @override
   String get librarySort => 'Sort library';
@@ -975,6 +1034,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsViewLogs => 'View application logs';
+
+  @override
+  String get settingsDiagnostics => 'Diagnostics';
+
+  @override
+  String get settingsRawLogWarning =>
+      'Raw logs can contain private details. Use a diagnostic report to share safely.';
+
+  @override
+  String get settingsCreateReport => 'Create diagnostic report';
+
+  @override
+  String get settingsCreateReportHint =>
+      'Review a filtered ZIP before choosing where to share it.';
+
+  @override
+  String get diagnosticTitle => 'Diagnostic report';
+
+  @override
+  String get diagnosticPrivacy =>
+      'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.';
+
+  @override
+  String get diagnosticPreview => 'Review files';
+
+  @override
+  String diagnosticSummary(int count, int size) {
+    return '$count events · $size KB';
+  }
+
+  @override
+  String get diagnosticPrevious => 'Include previous session';
+
+  @override
+  String get diagnosticUnavailable =>
+      'Previous session unavailable. Only this session is included.';
+
+  @override
+  String get diagnosticScope =>
+      'Up to 200 recent events per session. Nothing is sent automatically.';
+
+  @override
+  String get diagnosticPartial =>
+      'Some report details are unavailable. Review the files before sharing.';
+
+  @override
+  String get diagnosticStartup =>
+      'Includes recent events and available app and device details. Library counts and settings are omitted.';
+
+  @override
+  String get diagnosticShareTimeout =>
+      'Sharing took too long. Check whether the Android chooser opened before trying again.';
+
+  @override
+  String get diagnosticShare => 'Share ZIP';
+
+  @override
+  String get diagnosticAdvice =>
+      'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.';
+
+  @override
+  String get diagnosticCreateFailed =>
+      'Could not prepare the report. Try again.';
+
+  @override
+  String get diagnosticShareFailed =>
+      'Could not open sharing. Check your available storage and try again.';
+
+  @override
+  String get diagnosticEmpty => 'No events recorded.';
 
   @override
   String get commonOperationFailed =>
@@ -1217,6 +1346,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mangaProgressUnavailableBody =>
       'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.';
+
+  @override
+  String get mangaProgressCorrupt => 'Saved position could not be read';
+
+  @override
+  String get mangaProgressCorruptBody =>
+      'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.';
+
+  @override
+  String get mangaRestorePartial =>
+      'Removed from ignored items, but the folder could not be rescanned. Try scanning again.';
+
+  @override
+  String get mangaMergedPartial =>
+      'The titles were merged, but some duplicate details could not be cleaned up.';
 
   @override
   String get mangaChapterNoticeClose => 'Got it';
@@ -1662,6 +1806,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsResetAllSettingsConfirmBody =>
       'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.';
+
+  @override
+  String settingsResetPartialBody(String done, String remaining) {
+    return 'Completed: $done. Remaining: $remaining. Try again to finish only the remaining steps.';
+  }
+
+  @override
+  String get settingsResetStepNone => 'None';
+
+  @override
+  String get settingsResetStepAnimeLibrary => 'Anime library';
+
+  @override
+  String get settingsResetStepAnimePreferences => 'Anime preferences';
+
+  @override
+  String get settingsResetStepMangaLibrary => 'Manga library';
+
+  @override
+  String get settingsResetStepMangaPreferences => 'Manga preferences';
+
+  @override
+  String get settingsResetStepPreferences => 'Preferences';
+
+  @override
+  String get settingsResetStepSettings => 'Settings';
+
+  @override
+  String get settingsResetStepCovers => 'Cached covers';
+
+  @override
+  String get settingsResetStepArchiveCache => 'Archive cache';
+
+  @override
+  String get settingsResetStepImageCache => 'Image cache';
 
   @override
   String get settingsFullResetTitle => 'Reset app data';

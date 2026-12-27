@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import '../../core/operation.dart';
 import '../../domain/manga.dart';
 import '../repositories/manga_repository.dart';
 import 'manga_archive_reader.dart';
@@ -15,10 +16,12 @@ import 'manga_fingerprints.dart';
 import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
 
-class MangaScanException implements Exception {
-  const MangaScanException(this.message);
+class MangaScanException implements Exception, ClassifiedFailure {
+  const MangaScanException(this.message, {this.reason = FailureReason.unknown});
 
   final String message;
+  @override
+  final FailureReason reason;
 
   @override
   String toString() => message;
@@ -105,7 +108,7 @@ class MangaScanner {
     final source =
         _sourceAccessFactory?.call(normalizedRoot) ??
         (MangaDocuments.isDocumentUri(normalizedRoot)
-            ? AndroidMangaSourceAccess()
+            ? AndroidMangaSourceAccess(MangaDocuments(isCancelled: isCancelled))
             : const LocalMangaSourceAccess());
     if (_background &&
         _sourceAccessFactory == null &&
@@ -272,6 +275,12 @@ class MangaScanner {
       rethrow;
     } on MangaScanException {
       rethrow;
+    } on MangaDocumentsException catch (error, stack) {
+      _throwIfCancelled(isCancelled);
+      Error.throwWithStackTrace(
+        MangaScanException(error.message, reason: error.reason),
+        stack,
+      );
     } on MangaSourceException catch (error) {
       throw MangaScanException(error.message);
     } catch (error) {
@@ -557,8 +566,9 @@ class MangaScanner {
         );
         _throwIfCancelled(isCancelled);
         if (entries.isEmpty) {
-          warnings.add('No images found in archive "${archive.name}"');
-          continue;
+          // A readable ZIP can be a temporary replacement. Protect the
+          // indexed chapters through the same path as an unreadable archive.
+          throw const MangaArchiveException('No images found in archive');
         }
         if (entries.first.hasComicInfo) {
           MangaComicInfo? info;

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/operation.dart';
 import '../../data/services/manga_cover_cache.dart';
 import '../../data/services/manga_metadata_service.dart';
 import '../../data/services/metadata_sanitizer.dart';
@@ -60,10 +61,19 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   Future<void> _removeFromLibrary(BuildContext context, Manga manga) async {
-    if (!await _confirmRemoveTitle(context, manga)) return;
+    if (_busy || !await _confirmRemoveTitle(context, manga)) return;
     if (!mounted) return;
-    await ref.read(mangaScanProvider.notifier).removeMangaFromLibrary(manga);
-    if (mounted) Navigator.of(this.context).maybePop();
+    setState(() => _busy = true);
+    final outcome = await ref
+        .read(mangaScanProvider.notifier)
+        .removeMangaFromLibrary(manga);
+    if (!mounted || !context.mounted) return;
+    setState(() => _busy = false);
+    if (outcome is Applied<void>) {
+      Navigator.of(this.context).maybePop();
+    } else {
+      _showMessage(context.l10n.commonOperationFailed);
+    }
   }
 
   Future<void> _fetchMetadata(BuildContext context, Manga manga) async {
@@ -308,14 +318,33 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   Future<void> _mergeDuplicate(Manga manga, Manga duplicate) async {
-    await ref
+    if (_busy) return;
+    setState(() => _busy = true);
+    final outcome = await ref
         .read(mangaScanProvider.notifier)
         .mergeDuplicateTitles(manga, duplicate);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (outcome is Partial<void>) {
+      _showMessage(context.l10n.mangaMergedPartial);
+    } else if (outcome is OperationFailure) {
+      _showMessage(context.l10n.commonOperationFailed);
+    }
   }
 
   Future<void> _hideDuplicate(Manga duplicate) async {
-    await ref.read(mangaScanProvider.notifier).hideDuplicateTitle(duplicate);
-    if (mounted) Navigator.of(context).maybePop();
+    if (_busy) return;
+    setState(() => _busy = true);
+    final outcome = await ref
+        .read(mangaScanProvider.notifier)
+        .hideDuplicateTitle(duplicate);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (outcome is Applied<void>) {
+      Navigator.of(context).maybePop();
+    } else {
+      _showMessage(context.l10n.commonOperationFailed);
+    }
   }
 
   @override

@@ -23,7 +23,16 @@ class AniSkipService {
 
       // Log non-200 responses for diagnostics.
       if (response.statusCode != 200) {
-        talker.warning('AniSkip: Server error ${response.statusCode}. Response: ${response.body}');
+        AppLog.warning(
+          'AniSkip returned an unexpected HTTP status.',
+          event: 'aniskip.http.unexpected.status',
+          source: 'aniskip_service',
+          data: {
+            'statusCode': response.statusCode,
+            'malId': malId,
+            'episode': episodeNumber,
+          },
+        );
         return[];
       }
 
@@ -40,10 +49,26 @@ class AniSkipService {
         ));
       }
       
-      talker.info('AniSkip: Success! Found ${intervals.length} skip intervals for episode $episodeNumber');
+      AppLog.info(
+        'Fetched AniSkip intervals.',
+        event: 'aniskip.intervals.fetched',
+        source: 'aniskip_service',
+        data: {
+          'malId': malId,
+          'episode': episodeNumber,
+          'intervalCount': intervals.length,
+        },
+      );
       return intervals;
-    } catch (e) {
-      talker.error('AniSkip: Critical network error ($e)');
+    } catch (error, stack) {
+      AppLog.error(
+        'Failed to fetch AniSkip intervals.',
+        event: 'aniskip.fetch.failed',
+        source: 'aniskip_service',
+        data: {'malId': malId, 'episode': episodeNumber},
+        error: error,
+        stackTrace: stack,
+      );
       return[];
     }
   }

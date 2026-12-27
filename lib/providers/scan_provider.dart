@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'library_provider.dart';
+import '../core/logger.dart';
+import '../core/operation.dart';
 import '../data/services/file_discovery_service.dart';
+import 'maintenance_gate.dart';
 import 'standalone_notifier.dart';
 
 /// What the user should see for the current manual scan.
@@ -26,6 +29,7 @@ class ScanState {
     this.errors = const [],
     this.warnings = 0,
     this.cancelled = false,
+    this.blockedByMaintenance = false,
   });
 
   final bool running;
@@ -38,11 +42,13 @@ class ScanState {
   final List<String> errors;
   final int warnings;
   final bool cancelled;
+  final bool blockedByMaintenance;
 
   ScanOutcome get outcome {
     if (running) {
       return stopping ? ScanOutcome.stopping : ScanOutcome.running;
     }
+    if (blockedByMaintenance) return ScanOutcome.failed;
     if (errors.isNotEmpty) return ScanOutcome.failed;
     if (cancelled) return ScanOutcome.cancelled;
     if (warnings > 0) return ScanOutcome.warning;
@@ -58,6 +64,7 @@ class ScanState {
     List<String>? errors,
     int? warnings,
     bool? cancelled,
+    bool? blockedByMaintenance,
   }) {
     return ScanState(
       running: running ?? this.running,
@@ -67,6 +74,7 @@ class ScanState {
       errors: errors ?? this.errors,
       warnings: warnings ?? this.warnings,
       cancelled: cancelled ?? this.cancelled,
+      blockedByMaintenance: blockedByMaintenance ?? this.blockedByMaintenance,
     );
   }
 }
@@ -85,10 +93,12 @@ class ScanController extends StandaloneNotifier<ScanState> {
   late FileDiscoveryService _scanner;
   bool _cancel = false;
   Completer<void>? _cancellation;
+  bool Function()? _maintenanceBlocked;
 
   @override
   ScanState build() {
     _scanner = ref.watch(scannerProvider);
+    _maintenanceBlocked = () => ref.read(maintenanceGateProvider);
     ref.onDispose(_abort);
     return attach(const ScanState());
   }
@@ -119,6 +129,9 @@ class ScanController extends StandaloneNotifier<ScanState> {
 
   Future<ScanState> scan(List<String> folders) async {
     if (state.running) return state;
+    if (_maintenanceBlocked?.call() ?? false) {
+      return const ScanState(blockedByMaintenance: true);
+    }
     _cancel = false;
     final cancellation = Completer<void>();
     _cancellation = cancellation;
@@ -146,10 +159,26 @@ class ScanController extends StandaloneNotifier<ScanState> {
         );
         warnings += result.warnings.length;
         if (result.cancelled) cancelled = true;
-      } catch (_) {
+      } catch (error, stack) {
         // A cancelled folder may surface an interrupted read; that is not a
         // local failure the user should be asked to retry.
-        if (!_cancel && !cancelled) errors.add(folder);
+        if (!_cancel && !cancelled) {
+          final failure = OperationFailure(
+            OperationAttempt('scan'),
+            'discovery',
+            error,
+            stack,
+          );
+          AppLog.error(
+            'Anime scan failed',
+            event: 'anime.scan.failed',
+            source: 'scan_provider',
+            data: failure.fields,
+            error: error,
+            stackTrace: stack,
+          );
+          errors.add(folder);
+        }
       }
       completed++;
       if (!mounted) return const ScanState(cancelled: true);

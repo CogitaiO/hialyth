@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/operation.dart';
 import '../../domain/manga.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
@@ -11,7 +12,7 @@ import '../../widgets/current_row_highlight.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/destructive_action.dart';
 
-typedef MangaChapterAction = Future<void> Function(
+typedef MangaChapterAction = Future<OperationOutcome<void>> Function(
   Manga manga,
   MangaChapter chapter,
 );
@@ -69,6 +70,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
   final GlobalKey _currentChapterKey = GlobalKey();
   ScrollController? _controller;
   bool _revealed = false;
+  bool _processingAction = false;
 
   @override
   void didChangeDependencies() {
@@ -376,13 +378,38 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                       icon: const Icon(AppIcons.more),
                       padding: EdgeInsets.zero,
                       onSelected: (action) async {
+                        if (_processingAction) return;
+                        Future<void> finish(
+                          Future<OperationOutcome<void>> Function() run,
+                        ) async {
+                          _processingAction = true;
+                          OperationOutcome<void> outcome;
+                          try {
+                            outcome = await run();
+                          } catch (error, stack) {
+                            outcome = OperationFailure(
+                              OperationAttempt('mutation'),
+                              'mutation',
+                              error,
+                              stack,
+                            );
+                          } finally {
+                            _processingAction = false;
+                          }
+                          if (!sheetContext.mounted) return;
+                          if (outcome.isSuccess) {
+                            Navigator.of(sheetContext).pop();
+                            return;
+                          }
+                          ScaffoldMessenger.maybeOf(sheetContext)?.showSnackBar(
+                            SnackBar(content: Text(l10n.commonOperationFailed)),
+                          );
+                        }
+
                         if (action == 'merge') {
                           final callback = widget.onMergeDuplicate;
                           if (callback == null) return;
-                          await callback(manga, chapter);
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
+                          await finish(() => callback(manga, chapter));
                           return;
                         }
                         if (action == 'hide') {
@@ -395,10 +422,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                             hideDuplicate: true,
                           );
                           if (!confirmed) return;
-                          await callback(manga, chapter);
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
+                          await finish(() => callback(manga, chapter));
                           return;
                         }
                         if (action == 'remove') {
@@ -411,10 +435,7 @@ class _MangaChapterSheetBodyState extends State<_MangaChapterSheetBody> {
                             hideDuplicate: false,
                           );
                           if (!confirmed) return;
-                          await callback(manga, chapter);
-                          if (sheetContext.mounted) {
-                            Navigator.of(sheetContext).pop();
-                          }
+                          await finish(() => callback(manga, chapter));
                         }
                       },
                       itemBuilder: (context) => [

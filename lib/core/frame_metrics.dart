@@ -24,8 +24,17 @@ void startFrameMetrics() {
     build.sort();
     raster.sort();
     final index = ((build.length - 1) * .95).round();
-    talker.info(
-        'Flutter frame timing: samples=${build.length}, UI p95=${(build[index] / 1000).toStringAsFixed(2)}ms, raster p95=${(raster[index] / 1000).toStringAsFixed(2)}ms, over 60Hz budget=$overBudget');
+    AppLog.info(
+      'Flutter frame timings sampled.',
+      event: 'frame.metrics.sampled',
+      source: 'frame_metrics',
+      data: {
+        'samples': build.length,
+        'uiP95Ms': build[index] / 1000,
+        'rasterP95Ms': raster[index] / 1000,
+        'overBudgetFrames': overBudget,
+      },
+    );
     build.clear();
     raster.clear();
     overBudget = 0;

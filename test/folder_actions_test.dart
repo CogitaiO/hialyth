@@ -39,12 +39,10 @@ Future<void> _pumpDetails(
       overrides: [
         animeRepoProvider.overrideWithValue(_UnusedRepository()),
         sharedPrefsProvider.overrideWithValue(prefs),
-        animeDetailsProvider(
-          anime.id,
-        ).overrideWith((ref) => Stream.value(anime)),
-        animeColorProvider(
-          animeColorTarget(anime),
-        ).overrideWith((ref) async => null),
+        animeDetailsProvider(anime.id)
+            .overrideWith((ref) => Stream.value(anime)),
+        animeColorProvider(animeColorTarget(anime))
+            .overrideWith((ref) async => null),
       ],
       child: MaterialApp(
         theme: AppTheme.dark().copyWith(platform: platform),
@@ -276,6 +274,35 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(launched, [dir.path, dir.path, dir.path]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'failed status change stays on details and reports a local error',
+    (tester) async {
+      final anime = Anime()
+        ..id = 5
+        ..title = 'Orbit Status'
+        ..status = AnimeStatus.planned
+        ..episodePaths = const ['/anime/01.mkv'];
+      await _pumpDetails(
+        tester,
+        size: const Size(390, 800),
+        platform: TargetPlatform.android,
+        anime: anime,
+      );
+
+      await tester.tap(find.text('Planned').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Completed').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+      expect(
+        find.text('The operation could not be completed. Try again.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

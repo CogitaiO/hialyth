@@ -11,18 +11,24 @@ import 'package:discord_rpc/discord_rpc.dart';
 import 'dart:io';
 
 import 'core/logger.dart';
+import 'core/operation.dart';
+import 'core/startup.dart';
+import 'presentation/settings/diagnostic_report_screen.dart';
+import 'core/logging/log_bindings.dart';
 import 'core/frame_metrics.dart';
 import 'domain/anime.dart';
 import 'domain/manga.dart';
 import 'data/repositories/anime_repository.dart';
 import 'data/repositories/manga_repository.dart';
 import 'data/services/preferences_store.dart';
+import 'data/services/startup_migrations.dart';
 import 'providers/repositories_provider.dart';
 import 'providers/manga_provider.dart';
 import 'presentation/library/media_library_shell.dart';
 import 'providers/library_provider.dart';
 import 'providers/settings_provider.dart';
 import 'theme/app_theme.dart';
+import 'theme/app_theme_extension.dart';
 import 'theme/app_motion.dart';
 import 'l10n/app_localizations.dart';
 import 'presentation/debug/design_system_gallery.dart';
@@ -30,102 +36,142 @@ import 'demo/showcase_fixtures.dart';
 import 'demo/showcase_storage.dart';
 
 bool _showcasePreferencesPrefixSet = false;
+LogBindings? _logBindings;
+Future<void>? _launch;
+Startup? _startup;
 
 Future<void> main() => runHialyth();
 
-Future<void> runHialyth({bool showcaseMode = false}) async {
+Future<void> runHialyth({bool showcaseMode = false}) =>
+    _launch ??= _launchApplication(showcaseMode);
+
+Future<void> _launchApplication(bool showcaseMode) async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    MediaKit.ensureInitialized();
-    final isDesktop =
-        Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-    if (isDesktop) {
-      await windowManager.ensureInitialized();
-    }
-    await initLogger();
-    startFrameMetrics();
-    if (!showcaseMode && isDesktop) {
-      try {
-        DiscordRPC.initialize();
-      } catch (e) {
-        talker.debug('DiscordRPC initialization failed: $e');
-      }
-    }
-    if (isDesktop) {
-      const windowOptions = WindowOptions(
-        size: Size(1280, 720),
-        minimumSize: Size(840, 560),
-        center: true,
-        titleBarStyle: TitleBarStyle.hidden,
-      );
-
-      windowManager.waitUntilReadyToShow(windowOptions, () async {
-        await windowManager.show();
-        await windowManager.focus();
-      });
-    }
-
-    if (showcaseMode && !_showcasePreferencesPrefixSet) {
-      SharedPreferences.setPrefix(ShowcaseStorage.preferencesPrefix);
-      _showcasePreferencesPrefixSet = true;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await PreferencesStore(prefs).ensureMetadataSourceDefaults();
-    final databaseDirectory = showcaseMode
-        ? Directory(
-            ShowcaseStorage.databasePath(
-              (await getApplicationSupportDirectory()).path,
-            ),
-          )
-        : await getApplicationDocumentsDirectory();
-    if (showcaseMode) {
-      await databaseDirectory.create(recursive: true);
-    }
-    final isar = await Isar.open([
-      AnimeSchema,
-    ], directory: databaseDirectory.path);
-    final repository = AnimeRepository(isar);
-    await repository.normalizeProgressStatuses();
-    final mangaIsar = await Isar.open(
-      [MangaSchema],
-      name: 'manga',
-      directory: databaseDirectory.path,
-    );
-    final mangaRepository = MangaRepository(mangaIsar);
-    final mangaCoverDirectory = Directory(
-      '${databaseDirectory.path}${Platform.pathSeparator}manga_covers',
-    );
-    if (showcaseMode) {
-      await ShowcaseFixtures.seedOnFirstLaunch(repository, prefs);
-    }
-
-    FlutterError.onError = (details) {
-      talker.handle(details.exception, details.stack, 'Critical UI error');
-    };
-
-    PlatformDispatcher.instance.onError = (error, stack) {
-      talker.handle(error, stack, 'Unhandled asynchronous error');
-      return true;
-    };
-
+  _logBindings ??= LogBindings();
+  final startup = _startup ??= _createStartup(showcaseMode);
+  final outcome = await startup.run();
+  if (outcome is OperationFailure) {
+    _launch = null;
     runApp(
-      ProviderScope(
-        retry: (_, _) => null,
-        overrides: [
-          animeRepoProvider.overrideWithValue(repository),
-          mangaRepoProvider.overrideWithValue(mangaRepository),
-          mangaCoverDirectoryProvider.overrideWithValue(mangaCoverDirectory),
-          sharedPrefsProvider.overrideWithValue(prefs),
-        ],
-        child: MyApp(showcaseMode: showcaseMode),
+      StartupErrorApp(
+        stage: StartupStage.values.byName(outcome.stage),
+        onRetry: () {
+          if (_launch != null) return;
+          runApp(const StartupErrorApp());
+          runHialyth(showcaseMode: showcaseMode);
+        },
       ),
     );
-  } catch (e, st) {
-    talker.handle(e, st, 'Critical startup error');
-    runApp(
-      StartupErrorApp(onRetry: () => runHialyth(showcaseMode: showcaseMode)),
-    );
   }
+}
+
+Startup _createStartup(bool showcaseMode) {
+  late SharedPreferences prefs;
+  late Directory databaseDirectory;
+  late AnimeRepository repository;
+  late MangaRepository mangaRepository;
+  var retryDefaults = false;
+  return Startup({
+    StartupStage.logging: () => initLogger(),
+    StartupStage.media: () {
+      MediaKit.ensureInitialized();
+      startFrameMetrics();
+    },
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+      StartupStage.desktop: () async {
+        await windowManager.ensureInitialized();
+        if (!showcaseMode) {
+          try {
+            DiscordRPC.initialize();
+          } catch (e, st) {
+            AppLog.debug(
+              'DiscordRPC initialization failed',
+              event: 'discord.init.failed',
+              source: 'discord',
+              error: e,
+              stackTrace: st,
+            );
+          }
+        }
+        const windowOptions = WindowOptions(
+          size: Size(1280, 720),
+          minimumSize: Size(840, 560),
+          center: true,
+          titleBarStyle: TitleBarStyle.hidden,
+        );
+
+        windowManager.waitUntilReadyToShow(windowOptions, () async {
+          await windowManager.show();
+          await windowManager.focus();
+        });
+      },
+    StartupStage.preferences: () async {
+      if (showcaseMode && !_showcasePreferencesPrefixSet) {
+        SharedPreferences.setPrefix(ShowcaseStorage.preferencesPrefix);
+        _showcasePreferencesPrefixSet = true;
+      }
+      prefs = await SharedPreferences.getInstance();
+    },
+    StartupStage.defaults: () async {
+      // Re-read after rejection: an optimistic cached value is not proof
+      // that the previous write reached storage.
+      if (retryDefaults) await prefs.reload();
+      retryDefaults = true;
+      await PreferencesStore(prefs).ensureMetadataSourceDefaults();
+    },
+    StartupStage.directory: () async {
+      databaseDirectory = showcaseMode
+          ? Directory(
+              ShowcaseStorage.databasePath(
+                (await getApplicationSupportDirectory()).path,
+              ),
+            )
+          : await getApplicationDocumentsDirectory();
+      if (showcaseMode) {
+        await databaseDirectory.create(recursive: true);
+      }
+    },
+    StartupStage.animeDatabase: () async {
+      final isar = await Isar.open([
+        AnimeSchema,
+      ], directory: databaseDirectory.path);
+      repository = AnimeRepository(isar);
+    },
+    StartupStage.normalization: () async {
+      await migrateLegacyProgressStatusesOnce(
+        repository: repository,
+        preferences: PreferencesStore(prefs),
+      );
+    },
+    StartupStage.mangaDatabase: () async {
+      final mangaIsar = await Isar.open(
+        [MangaSchema],
+        name: 'manga',
+        directory: databaseDirectory.path,
+      );
+      mangaRepository = MangaRepository(mangaIsar);
+    },
+    if (showcaseMode)
+      StartupStage.showcase: () =>
+          ShowcaseFixtures.seedOnFirstLaunch(repository, prefs),
+    StartupStage.application: () {
+      final mangaCoverDirectory = Directory(
+        '${databaseDirectory.path}${Platform.pathSeparator}manga_covers',
+      );
+      runApp(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            animeRepoProvider.overrideWithValue(repository),
+            mangaRepoProvider.overrideWithValue(mangaRepository),
+            mangaCoverDirectoryProvider.overrideWithValue(mangaCoverDirectory),
+            sharedPrefsProvider.overrideWithValue(prefs),
+          ],
+          child: MyApp(showcaseMode: showcaseMode),
+        ),
+      );
+    },
+  }, onWaiting: (stage) => runApp(StartupErrorApp(stage: stage)));
 }
 
 class MyApp extends ConsumerWidget {
@@ -169,8 +215,20 @@ class MyApp extends ConsumerWidget {
 }
 
 class StartupErrorApp extends StatelessWidget {
-  const StartupErrorApp({super.key, required this.onRetry});
-  final VoidCallback onRetry;
+  const StartupErrorApp({super.key, this.onRetry, this.stage});
+  final VoidCallback? onRetry;
+  final StartupStage? stage;
+
+  String _step(AppLocalizations strings) => switch (stage) {
+    StartupStage.media => strings.startupMedia,
+    StartupStage.preferences ||
+    StartupStage.defaults => strings.startupSettings,
+    StartupStage.directory || StartupStage.logging => strings.startupStorage,
+    StartupStage.animeDatabase ||
+    StartupStage.normalization => strings.startupAnime,
+    StartupStage.mangaDatabase => strings.startupManga,
+    _ => strings.startupApplication,
+  };
   @override
   Widget build(BuildContext context) => MaterialApp(
     theme: AppTheme.dark(),
@@ -181,24 +239,49 @@ class StartupErrorApp extends StatelessWidget {
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    AppLocalizations.of(context).startupFailed,
+                    onRetry == null
+                        ? AppLocalizations.of(context).startupWaiting
+                        : AppLocalizations.of(context).startupFailed,
+                    textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
+                  if (stage != null)
+                    Text(
+                      _step(AppLocalizations.of(context)),
+                      textAlign: TextAlign.center,
+                    ),
                   Text(
-                    AppLocalizations.of(context).startupFailedBody,
+                    onRetry == null
+                        ? AppLocalizations.of(context).startupWaitingBody
+                        : AppLocalizations.of(context).startupFailedBody,
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: onRetry,
-                    child: Text(AppLocalizations.of(context).commonRetry),
-                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (onRetry != null)
+                    FilledButton(
+                      onPressed: onRetry,
+                      child: Text(AppLocalizations.of(context).commonRetry),
+                    ),
+                  if (defaultTargetPlatform == TargetPlatform.android)
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ProviderScope(
+                            retry: (_, _) => null,
+                            child: const DiagnosticReportScreen(startup: true),
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        AppLocalizations.of(context).settingsCreateReport,
+                      ),
+                    ),
                 ],
               ),
             ),
