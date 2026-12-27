@@ -19,11 +19,11 @@ class _Backend extends fakes.Backend {
   @override
   Future<void> open(String path) async {
     await super.open(path);
-    events.add(available);
   }
 
   @override
-  Future<void> setAudioTrack(PlaybackAudioTrack track) async => audio.add(track);
+  Future<void> setAudioTrack(PlaybackAudioTrack track) async =>
+      audio.add(track);
   @override
   Future<void> setSubtitleTrack(PlaybackSubtitleTrack track) async =>
       subtitlesSelected.add(track);
@@ -66,6 +66,8 @@ void main() {
         discordService: fakes.Presence(),
       );
       await notifier.loadVideo(1, first);
+      backend.events.add(backend.available);
+      await Future<void>.delayed(Duration.zero);
       notifier.setAudioTrack(dub);
       notifier.setSubtitleTrack(const PlaybackSubtitleTrack.no());
       await Future<void>.delayed(Duration.zero);
@@ -77,11 +79,15 @@ void main() {
         subtitle: [const PlaybackSubtitleTrack.no()],
       );
       await notifier.loadVideo(1, next);
+      backend.events.add(backend.available);
+      await Future<void>.delayed(Duration.zero);
       expect(backend.audio, [reorderedDub]);
       expect(backend.subtitlesSelected.single.id, 'no');
       backend.audio.clear();
       backend.subtitlesSelected.clear();
       await notifier.loadVideo(2, first);
+      backend.events.add(backend.available);
+      await Future<void>.delayed(Duration.zero);
       expect(backend.audio, isEmpty);
       expect(backend.subtitlesSelected, isEmpty);
       notifier.dispose();
@@ -105,52 +111,50 @@ void main() {
     },
   );
 
-  test(
-    'restores explicit auto audio choice across restart without bleeding across episodes',
-    () async {
-      SharedPreferences.setMockInitialValues({'pref_discord': false});
-      final prefs = await SharedPreferences.getInstance();
-      final dir = await Directory.systemTemp.createTemp('hialyth-track-auto-');
-      addTearDown(() => dir.delete(recursive: true));
-      final first = (await File('${dir.path}/01.mkv').create()).path;
-      final repo = fakes.Repository()
-        ..records[1] = (Anime()
-          ..id = 1
-          ..title = 'First'
-          ..episodePaths = [first]);
-      final backend = _Backend();
-      const dub = PlaybackAudioTrack('2', 'Studio', 'rus');
-      backend.available = PlaybackTracks(
-        audio: [const PlaybackAudioTrack.auto(), dub],
-      );
+  test('restores explicit auto audio choice across restart without bleeding across episodes', () async {
+    SharedPreferences.setMockInitialValues({'pref_discord': false});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = await Directory.systemTemp.createTemp('hialyth-track-auto-');
+    addTearDown(() => dir.delete(recursive: true));
+    final first = (await File('${dir.path}/01.mkv').create()).path;
+    final repo = fakes.Repository()
+      ..records[1] = (Anime()
+        ..id = 1
+        ..title = 'First'
+        ..episodePaths = [first]);
+    final backend = _Backend();
+    const dub = PlaybackAudioTrack('2', 'Studio', 'rus');
+    backend.available = PlaybackTracks(
+      audio: [const PlaybackAudioTrack.auto(), dub],
+    );
 
-      var notifier = PlayerNotifier(
-        repo,
-        prefs,
-        engine: backend,
-        discordService: fakes.Presence(),
-      );
-      await notifier.loadVideo(1, first);
-      notifier.setAudioTrack(const PlaybackAudioTrack.auto());
-      await Future<void>.delayed(Duration.zero);
-      notifier.dispose();
-      await Future<void>.delayed(Duration.zero);
+    var notifier = PlayerNotifier(
+      repo,
+      prefs,
+      engine: backend,
+      discordService: fakes.Presence(),
+    );
+    await notifier.loadVideo(1, first);
+    notifier.setAudioTrack(const PlaybackAudioTrack.auto());
+    await Future<void>.delayed(Duration.zero);
+    notifier.dispose();
+    await Future<void>.delayed(Duration.zero);
 
-      final restarted = _Backend();
-      restarted.available = PlaybackTracks(
-        audio: [dub, const PlaybackAudioTrack.auto()],
-      );
-      notifier = PlayerNotifier(
-        repo,
-        prefs,
-        engine: restarted,
-        discordService: fakes.Presence(),
-      );
-      await notifier.loadVideo(1, first);
-      await Future<void>.delayed(Duration.zero);
-      expect(restarted.audio.single.id, 'auto');
-      notifier.dispose();
-      await Future<void>.delayed(Duration.zero);
-    },
-  );
+    final restarted = _Backend();
+    restarted.available = PlaybackTracks(
+      audio: [dub, const PlaybackAudioTrack.auto()],
+    );
+    notifier = PlayerNotifier(
+      repo,
+      prefs,
+      engine: restarted,
+      discordService: fakes.Presence(),
+    );
+    await notifier.loadVideo(1, first);
+    restarted.events.add(restarted.available);
+    await Future<void>.delayed(Duration.zero);
+    expect(restarted.audio.single.id, 'auto');
+    notifier.dispose();
+    await Future<void>.delayed(Duration.zero);
+  });
 }

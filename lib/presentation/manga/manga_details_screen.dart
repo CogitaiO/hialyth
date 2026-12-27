@@ -289,7 +289,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     String? message;
     try {
       loader = MangaPageLoader();
-      final bytes = await loader.load(page);
+      final bytes = await loader.prepareChapter([page], page);
       final coverCache = MangaCoverCache(coverDirectory);
       final key =
           'manual|${manga.sourceKey}|${chapter.stableKey}|$pageIndex|'

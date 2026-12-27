@@ -20,6 +20,11 @@ const _events = {
   'manga.scan.timings',
   'manga.ignore.rollback.failed',
   'manga.progress.rollback.failed',
+  'manga.page.failed',
+  'manga.progress.persist.failed',
+  'manga.progress.complete.failed',
+  'manga.reader.load.failed',
+  'manga.reader.chapter.failed',
   'settings.write.failed',
   'data.reset.failed',
   'playback.episode.watched',
@@ -45,6 +50,11 @@ const _events = {
   'player.track.preference.save.failed',
   'player.position.reset',
   'player.position.save',
+  'player.progress.save.failed',
+  'player.progress.save.recovered',
+  'player.command.failed',
+  'player.playback.failed',
+  'player.stream.failed',
   'player.progress.finalize.failed',
   'player.engine.dispose.failed',
   'player.cleanup.failed',
@@ -120,6 +130,18 @@ const _startupStages = {
   'application',
 };
 const _playbackReasons = {'unsupported', 'open', 'timeout', 'unknown'};
+const _playerFailureReasons = {
+  'missing',
+  'incomplete',
+  'unknown',
+  'accessDenied',
+  'unavailable',
+  'unsupported',
+  'timeout',
+  'invalidResponse',
+  'writeRejected',
+  'open',
+};
 
 void _operationFields(String event, Map data, Map<String, Object> output) {
   void allow(String key, Set<String> values) {
@@ -128,6 +150,32 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
   }
 
   switch (event) {
+    case 'manga.page.failed':
+      allow('operation', const {'readPage'});
+      allow('stage', const {'read', 'decode'});
+      allow('reason', const {
+        ..._reasons,
+        'empty',
+        'malformed',
+        'tooLarge',
+        'corruptEntry',
+      });
+    case 'manga.progress.persist.failed':
+      allow('operation', const {'persistProgress'});
+      allow('stage', const {'repository', 'preferences'});
+      allow('reason', _reasons);
+    case 'manga.progress.complete.failed':
+      allow('operation', const {'completeManga'});
+      allow('stage', const {'commit', 'preferences', 'reload'});
+      allow('reason', _reasons);
+    case 'manga.reader.load.failed':
+      allow('operation', const {'openReader'});
+      allow('stage', const {'load'});
+      allow('reason', _reasons);
+    case 'manga.reader.chapter.failed':
+      allow('operation', const {'openChapter', 'reloadChapters'});
+      allow('stage', const {'reload', 'prepare'});
+      allow('reason', _reasons);
     case 'metadata.lookup.issue':
       allow('provider', const {'anilist', 'jikan', 'shikimori', 'aniskip'});
       allow('stage', const {
@@ -188,7 +236,7 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
             : const {'scan'},
       );
       allow('stage', switch (event) {
-        'anime.scan.failed' => const {'discovery'},
+        'anime.scan.failed' => const {'discovery', 'commit'},
         'anime.mutation.failed' => const {
           'updateStatus',
           'markWatched',
@@ -234,15 +282,20 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
       allow('reason', _reasons);
     case 'player.operation.failed' || 'player.operation.unsupported':
       allow('operation', const {
+        'initialize',
+        'createVideoOutput',
         'resetTrackSelection',
         'configureLanguages',
         'configureExternalMedia',
         'setSubtitlesPosition',
       });
-      allow('reason', _playbackReasons);
+      allow('stage', const {'operation', 'property'});
+      allow('reason', _playerFailureReasons);
     case 'player.video.output.create.failed' ||
         'player.video.output.unsupported':
       allow('failure', _playbackReasons);
+      allow('stage', const {'output'});
+      allow('reason', _playerFailureReasons);
     case 'player.video.load.failed':
       allow('operation', const {'openVideo'});
       allow('stage', const {
@@ -257,6 +310,88 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
         'play',
       });
       allow('reason', const {..._reasons, 'open'});
+    case 'player.progress.save.failed':
+      allow('operation', const {'persistProgress'});
+      allow('stage', const {'position', 'watched'});
+      allow('reason', _reasons);
+    case 'player.progress.save.recovered':
+      allow('operation', const {'persistProgress'});
+      allow('stage', const {'position', 'watched'});
+    case 'player.command.failed':
+      allow('operation', const {
+        'initialize',
+        'pause',
+        'playOrPause',
+        'seek',
+        'setRate',
+        'setVolume',
+        'setAudioTrack',
+        'setSubtitleTrack',
+        'toggleFullscreen',
+        'exitFullscreen',
+        'togglePiP',
+        'restorePiP',
+        'dispose',
+        'videoOutput',
+        'immersive',
+      });
+      allow('stage', const {
+        'command',
+        'property',
+        'pause',
+        'playback',
+        'initialize',
+        'teardown',
+        'immersive',
+        'window',
+      });
+      allow('reason', _playerFailureReasons);
+    case 'player.playback.failed':
+      allow('operation', const {'playback'});
+      allow('stage', const {'confirmation', 'backend'});
+      allow('reason', const {'timeout', 'decode'});
+    case 'player.stream.failed':
+      allow('operation', const {'stream'});
+      allow('stage', const {
+        'position',
+        'duration',
+        'playing',
+        'volume',
+        'tracks',
+        'track',
+        'completed',
+        'log',
+      });
+      allow('reason', _playerFailureReasons);
+    case 'player.track.restore.failed':
+      allow('operation', const {'restoreTrack'});
+      allow('stage', const {'tracks'});
+      allow('reason', _playerFailureReasons);
+    case 'player.track.preference.save.failed':
+      allow('reason', _reasons);
+    case 'player.progress.flush.failed':
+      allow('operation', const {'persistProgress'});
+      allow('stage', const {'position'});
+      allow('reason', _reasons);
+    case 'player.external.media.discovery.failed':
+      allow('operation', const {'discoverMedia'});
+      allow('stage', const {'tracks'});
+      allow('reason', _reasons);
+    case 'player.pip.toggle.failed':
+      allow('operation', const {'togglePiP'});
+      allow('stage', const {'window'});
+      allow('reason', _reasons);
+    case 'player.engine.dispose.failed':
+      allow('operation', const {'dispose'});
+      allow('stage', const {'teardown'});
+      allow('reason', _playerFailureReasons);
+    case 'player.cleanup.failed':
+      allow('operation', const {'cleanup'});
+      allow('reason', _playerFailureReasons);
+    case 'player.progress.finalize.failed':
+      allow('operation', const {'persistProgress'});
+      allow('stage', const {'position'});
+      allow('reason', _reasons);
   }
 }
 

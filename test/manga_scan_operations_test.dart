@@ -77,6 +77,8 @@ class _RecordingMangaRepository extends MemoryMangaRepository {
   bool failNextRemoveRoot = false;
   bool failNextMergeTitles = false;
   final List<String> removedRoots = [];
+  Completer<void>? reconcileGate;
+  Completer<void>? reconcileStarted;
 
   @override
   Future<void> deleteManga(int id) async {
@@ -93,8 +95,12 @@ class _RecordingMangaRepository extends MemoryMangaRepository {
     List<Manga> scanned, {
     Set<String> failedLocations = const {},
     MangaChapterHasher? hashChapter,
-  }) {
+  }) async {
     reconcileCalls++;
+    if (reconcileStarted != null && !reconcileStarted!.isCompleted) {
+      reconcileStarted!.complete();
+    }
+    if (reconcileGate != null) await reconcileGate!.future;
     return super.reconcileScan(
       root,
       scanned,
@@ -153,6 +159,18 @@ class _FailingFolderPreferences extends MangaPreferences {
   Future<bool> writeFolders(List<String> folders) async {
     writeFolderCalls++;
     return false;
+  }
+}
+
+class _CountingPreferences extends MangaPreferences {
+  _CountingPreferences(super.prefs);
+
+  int writeFolderCalls = 0;
+
+  @override
+  Future<bool> writeFolders(List<String> folders) async {
+    writeFolderCalls++;
+    return super.writeFolders(folders);
   }
 }
 
@@ -229,6 +247,15 @@ Future<MangaPreferences> _preferencesWithFolders(List<String> folders) async {
     ],
   });
   return MangaPreferences(await SharedPreferences.getInstance());
+}
+
+Future<_CountingPreferences> _countingPreferences(List<String> folders) async {
+  SharedPreferences.setMockInitialValues({
+    'manga_folders': [
+      for (final folder in folders) MangaRepository.normalizeRoot(folder),
+    ],
+  });
+  return _CountingPreferences(await SharedPreferences.getInstance());
 }
 
 void main() {
@@ -689,6 +716,327 @@ void main() {
       expect(harness.folders.state, [normalized]);
       expect(harness.preferences.readFolders(), [normalized]);
       expect(controller.state.error, isNull);
+    },
+  );
+
+  test(
+    'failed new manga folder retry keeps add intent with zero saved roots',
+    () async {
+      const root = 'content://hialyth/manga-add-retry-zero';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final preferences = await _countingPreferences(const []);
+      final harness = await _ScanHarness.create(preferences: preferences);
+      addTearDown(harness.dispose);
+      final controller = harness.controller();
+      harness.source.failNextTree = true;
+
+      final saved = await controller.addFolder(root);
+
+      expect(saved, isFalse);
+      expect(controller.state.failedRoot, normalized);
+      expect(controller.state.attempted, 1);
+      expect(controller.state.committed, 0);
+      expect(controller.state.failed, 1);
+      expect(harness.folders.state, isEmpty);
+      expect(preferences.writeFolderCalls, 0);
+
+      await controller.retryFailed();
+
+      expect(harness.source.scanRoots, [normalized, normalized]);
+      expect(controller.state.error, isNull);
+      expect(controller.state.cancelled, isFalse);
+      expect(controller.state.attempted, 1);
+      expect(controller.state.committed, 1);
+      expect(controller.state.failed, 0);
+      expect(harness.folders.state, [normalized]);
+      expect(preferences.readFolders(), [normalized]);
+      expect(preferences.writeFolderCalls, 1);
+      expect(harness.repository.reconcileCalls, 1);
+    },
+  );
+
+  test('failed new manga folder retry with one other root saves only the failed root once', () async {
+    const root = 'content://hialyth/manga-add-retry-one';
+    const other = 'content://hialyth/manga-existing';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final normalizedOther = MangaRepository.normalizeRoot(other);
+    final preferences = await _countingPreferences([other]);
+    final harness = await _ScanHarness.create(preferences: preferences);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+    harness.source.failNextTree = true;
+
+    expect(await controller.addFolder(root), isFalse);
+    expect(harness.folders.state, [normalizedOther]);
+    expect(preferences.writeFolderCalls, 0);
+
+    await controller.retryFailed();
+
+    expect(harness.source.scanRoots, [normalized, normalized]);
+    expect(harness.folders.state, [normalizedOther, normalized]);
+    expect(preferences.readFolders(), [normalizedOther, normalized]);
+    expect(preferences.writeFolderCalls, 1);
+    expect(controller.state.error, isNull);
+    expect(harness.repository.reconcileCalls, 1);
+  });
+
+  test(
+    'retryFailed after failed reconcile keeps the root saved once',
+    () async {
+      const root = 'content://hialyth/manga-retry-saved';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final preferences = await _countingPreferences(const []);
+      final harness = await _ScanHarness.create(preferences: preferences);
+      addTearDown(harness.dispose);
+      harness.repository.resolveFailuresRemaining = 1;
+      final controller = harness.controller();
+
+      expect(await controller.addFolder(root), isFalse);
+      expect(harness.folders.state, [normalized]);
+      expect(preferences.writeFolderCalls, 1);
+      expect(controller.state.failedRoot, normalized);
+
+      await controller.retryFailed();
+
+      expect(controller.state.error, isNull);
+      expect(harness.folders.state, [normalized]);
+      expect(preferences.readFolders(), [normalized]);
+      expect(preferences.writeFolderCalls, 1);
+      expect(harness.repository.reconcileCalls, 2);
+      expect(harness.repository.resolveCalls, 2);
+    },
+  );
+
+  test(
+    'cancelling a multi-root manga rescan reports attempted and skipped',
+    () async {
+      const rootA = 'content://hialyth/manga-multi-a';
+      const rootB = 'content://hialyth/manga-multi-b';
+      final normalizedA = MangaRepository.normalizeRoot(rootA);
+      final normalizedB = MangaRepository.normalizeRoot(rootB);
+      final harness = await _ScanHarness.create(folders: [rootA, rootB]);
+      addTearDown(harness.dispose);
+      final controller = harness.controller();
+      final gate = harness.source.gateNextScan();
+
+      final scan = controller.rescanAll();
+      await gate.started.future;
+      expect(harness.source.scanRoots, [normalizedA]);
+      controller.cancel();
+      gate.release.complete();
+      await scan;
+
+      expect(harness.source.scanRoots, [normalizedA]);
+      expect(controller.state.cancelled, isTrue);
+      expect(controller.state.attempted, 1);
+      expect(controller.state.committed, 0);
+      expect(controller.state.skipped, 1);
+      expect(controller.state.failed, 0);
+      expect(controller.state.error, isNull);
+      expect(harness.repository.reconcileCalls, 0);
+      expect(harness.folders.state, [normalizedA, normalizedB]);
+    },
+  );
+
+  test(
+    'cancel before commit of a new manga folder leaves it unsaved',
+    () async {
+      const root = 'content://hialyth/manga-cancel-before-save';
+      final normalized = MangaRepository.normalizeRoot(root);
+      final preferences = await _countingPreferences(const []);
+      final harness = await _ScanHarness.create(preferences: preferences);
+      addTearDown(harness.dispose);
+      final controller = harness.controller();
+      final gate = harness.source.gateNextScan();
+
+      final scan = controller.addFolder(root);
+      await gate.started.future;
+      controller.cancel();
+      gate.release.complete();
+      final saved = await scan;
+
+      expect(saved, isFalse);
+      expect(harness.source.scanRoots, [normalized]);
+      expect(controller.state.cancelled, isTrue);
+      expect(controller.state.committed, 0);
+      expect(controller.state.attempted, 1);
+      expect(harness.folders.state, isEmpty);
+      expect(preferences.writeFolderCalls, 0);
+      expect(harness.repository.reconcileCalls, 0);
+    },
+  );
+
+  test('cancel during the manga commit finishes the commit intact', () async {
+    const root = 'content://hialyth/manga-cancel-commit';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final preferences = await _countingPreferences(const []);
+    final harness = await _ScanHarness.create(preferences: preferences);
+    addTearDown(harness.dispose);
+    harness.repository
+      ..reconcileGate = Completer<void>()
+      ..reconcileStarted = Completer<void>();
+    final controller = harness.controller();
+
+    final pending = controller.addFolder(root);
+    await harness.repository.reconcileStarted!.future;
+    expect(harness.folders.state, [normalized]);
+    controller.cancel();
+    harness.repository.reconcileGate!.complete();
+    final saved = await pending;
+
+    expect(saved, isTrue);
+    expect(controller.state.error, isNull);
+    expect(controller.state.cancelled, isFalse);
+    expect(controller.state.committed, 1);
+    expect(harness.folders.state, [normalized]);
+    expect(preferences.writeFolderCalls, 1);
+    expect(harness.repository.reconcileCalls, 1);
+  });
+
+  test('partial manga scan returns failure and separates warnings', () async {
+    final root = Directory.systemTemp.createTempSync('hialyth_manga_partial_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final series = Directory('${root.path}/Series')
+      ..createSync(recursive: true);
+    File('${series.path}/01.jpg').writeAsBytesSync([1]);
+    File('${root.path}/Broken.cbz').writeAsBytesSync([1, 2, 3]);
+    final covers = _createCovers();
+    final preferences = await _preferencesWithFolders(const []);
+    final repository = _RecordingMangaRepository();
+    final folders = MangaFoldersNotifier(preferences);
+    final controller = MangaScanController(
+      repository: repository,
+      scanner: MangaScanner(
+        coverCache: MangaCoverCache(covers),
+        background: false,
+      ),
+      folders: folders,
+      preferences: preferences,
+      coverDirectory: covers,
+    );
+    addTearDown(controller.dispose);
+
+    final saved = await controller.addFolder(root.path);
+
+    expect(saved, isFalse);
+    expect(controller.state.error, contains('Broken.cbz'));
+    expect(controller.state.warnings, isEmpty);
+    expect(
+      controller.state.failedRoot,
+      MangaRepository.normalizeRoot(root.path),
+    );
+    expect(controller.state.attempted, 1);
+    expect(controller.state.committed, 1);
+    expect(controller.state.failed, 1);
+    expect(folders.state, [MangaRepository.normalizeRoot(root.path)]);
+    expect(repository.reconcileCalls, 1);
+  });
+
+  test('removed manga folder can be re-added and survives restart', () async {
+    const root = 'content://hialyth/manga-readd';
+    final normalized = MangaRepository.normalizeRoot(root);
+    final preferences = await _countingPreferences([root]);
+    final harness = await _ScanHarness.create(preferences: preferences);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+    await controller.addFolder(root);
+    expect(harness.folders.state, [normalized]);
+
+    final removed = await controller.removeFolder(root);
+    expect(removed, isA<Applied<void>>());
+    expect(harness.folders.state, isEmpty);
+    expect(preferences.readFolders(), isEmpty);
+
+    expect(await controller.addFolder(root), isTrue);
+    expect(harness.folders.state, [normalized]);
+    expect(preferences.readFolders(), [normalized]);
+
+    final restartedFolders = MangaFoldersNotifier(preferences);
+    expect(restartedFolders.state, [normalized]);
+    expect(preferences.readFolders(), [normalized]);
+  });
+
+  test(
+    'removing a manga folder keeps shared anime roots and preferences',
+    () async {
+      const root = '/shared-library-root';
+      SharedPreferences.setMockInitialValues({
+        'library_folders': [root],
+        'manga_folders': [root],
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final preferences = MangaPreferences(prefs);
+      final folders = MangaFoldersNotifier(preferences);
+      final covers = _createCovers();
+      final repository = _RecordingMangaRepository();
+      final controller = MangaScanController(
+        repository: repository,
+        scanner: MangaScanner(
+          coverCache: MangaCoverCache(covers),
+          background: false,
+        ),
+        folders: folders,
+        preferences: preferences,
+        coverDirectory: covers,
+      );
+      addTearDown(controller.dispose);
+
+      final outcome = await controller.removeFolder(root);
+
+      expect(outcome, isA<Applied<void>>());
+      expect(preferences.readFolders(), isEmpty);
+      expect(prefs.getStringList('library_folders'), [root]);
+      expect(repository.removeRootCalls, 1);
+    },
+  );
+
+  test(
+    'queued mutation starts promptly after cancelling a real background scan',
+    () async {
+      final root = Directory.systemTemp.createTempSync('hialyth_bg_scan_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      for (var i = 0; i < 100; i++) {
+        final series = Directory('${root.path}/Series $i')
+          ..createSync(recursive: true);
+        File('${series.path}/cover.jpg').writeAsBytesSync([i]);
+        File('${series.path}/01.jpg').writeAsBytesSync([i]);
+      }
+      final covers = _createCovers();
+      final preferences = await _preferencesWithFolders([root.path]);
+      final folders = MangaFoldersNotifier(preferences);
+      final repository = _RecordingMangaRepository();
+      final controller = MangaScanController(
+        repository: repository,
+        scanner: MangaScanner(coverCache: MangaCoverCache(covers)),
+        folders: folders,
+        preferences: preferences,
+        coverDirectory: covers,
+      );
+      addTearDown(controller.dispose);
+
+      final scan = controller.rescanRoot(root.path);
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (covers.listSync().isEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      expect(covers.listSync(), isNotEmpty);
+
+      controller.cancel();
+      final stopwatch = Stopwatch()..start();
+      final removal = controller.removeFolder(root.path);
+      final outcome = await removal.timeout(const Duration(seconds: 3));
+      stopwatch.stop();
+      await scan.timeout(const Duration(seconds: 3));
+
+      expect(outcome, isA<Applied<void>>());
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(folders.state, isEmpty);
+      expect(repository.removeRootCalls, 1);
+      expect(repository.reconcileCalls, 0);
+      final cached = covers.listSync().length;
+      expect(cached, lessThan(100));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(covers.listSync().length, cached);
     },
   );
 }

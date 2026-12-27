@@ -25,7 +25,7 @@ Future<void> addMangaFolder(BuildContext context, WidgetRef ref) async {
     final ok = await scanNotifier.addFolder(path);
     final scan = scanNotifier.state;
     if (!ok && scan.cancelled) return;
-    final message = ok
+    final message = ok && scan.error == null
         ? scan.warnings.isNotEmpty
               ? l10n.mangaScanWarnings(scan.warnings.length)
               : l10n.mangaFolderAdded

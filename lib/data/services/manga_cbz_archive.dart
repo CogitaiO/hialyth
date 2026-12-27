@@ -24,16 +24,22 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
     } on UnsupportedError {
       // In-memory test sources may not support local files; fall back to bytes.
       return null;
-    } on MangaSourceException catch (error) {
-      throw MangaArchiveException(error.message);
+    } on MangaSourceException catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaArchiveException(error.message, cause: error),
+        stack,
+      );
     }
   }
 
   Future<Uint8List> _bytes(String archiveLocation, String cacheKey) async {
     try {
       return await source.readBytes(archiveLocation, cacheKey: cacheKey);
-    } on MangaSourceException catch (error) {
-      throw MangaArchiveException(error.message);
+    } on MangaSourceException catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaArchiveException(error.message, cause: error),
+        stack,
+      );
     }
   }
 
@@ -103,15 +109,14 @@ class CbzMangaArchiveReader implements MangaArchiveReader {
       return bytes;
     } on MangaArchiveException {
       rethrow;
-    } on MangaZipException catch (error) {
-      throw MangaArchiveException(
-        'Unable to read "$entryName" from CBZ archive '
-        '"${mangaLocationLeafName(archiveLocation)}": ${error.message}',
-      );
-    } catch (error) {
-      throw MangaArchiveException(
-        'Unable to read "$entryName" from CBZ archive '
-        '"${mangaLocationLeafName(archiveLocation)}": $error',
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaArchiveException(
+          'Unable to read "$entryName" from CBZ archive '
+          '"${mangaLocationLeafName(archiveLocation)}": $error',
+          cause: error,
+        ),
+        stack,
       );
     }
   }

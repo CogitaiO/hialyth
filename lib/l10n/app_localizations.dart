@@ -2347,6 +2347,78 @@ abstract class AppLocalizations {
   /// **'Page failed to load'**
   String get mangaReaderImageError;
 
+  /// No description provided for @mangaReaderPageTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This page is too large to open safely.'**
+  String get mangaReaderPageTooLarge;
+
+  /// No description provided for @mangaReaderEntryCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'The page in this archive is damaged. Repair or replace the archive, then retry.'**
+  String get mangaReaderEntryCorrupt;
+
+  /// No description provided for @mangaReaderPageEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This page contains no image data.'**
+  String get mangaReaderPageEmpty;
+
+  /// No description provided for @mangaReaderEmptyChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no pages.'**
+  String get mangaReaderEmptyChapter;
+
+  /// No description provided for @mangaReaderLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open manga'**
+  String get mangaReaderLoadFailed;
+
+  /// No description provided for @mangaReaderLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the chapters or reading position. Try again.'**
+  String get mangaReaderLoadFailedBody;
+
+  /// No description provided for @mangaReaderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga unavailable'**
+  String get mangaReaderUnavailable;
+
+  /// No description provided for @mangaReaderUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This manga is no longer in the library. Check the folder and rescan it.'**
+  String get mangaReaderUnavailableBody;
+
+  /// No description provided for @mangaProgressSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save your reading position. Try again before leaving.'**
+  String get mangaProgressSaveFailed;
+
+  /// No description provided for @mangaCompletionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t mark this manga as finished. Try again.'**
+  String get mangaCompletionFailed;
+
+  /// No description provided for @mangaCompletionMirrorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as finished. Couldn’t update your reading position in settings.'**
+  String get mangaCompletionMirrorFailed;
+
+  /// No description provided for @mangaCompletionReloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as finished. Couldn’t reload the manga.'**
+  String get mangaCompletionReloadFailed;
+
   /// No description provided for @mangaReaderLoading.
   ///
   /// In en, this message translates to:

@@ -23,8 +23,11 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
   Future<String> _localPath(String archiveLocation, String cacheKey) async {
     try {
       return await source.localPath(archiveLocation, cacheKey: cacheKey);
-    } on MangaSourceException catch (error) {
-      throw MangaArchiveException(error.message);
+    } on MangaSourceException catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaArchiveException(error.message, cause: error),
+        stack,
+      );
     }
   }
 
@@ -66,10 +69,14 @@ class CbrMangaArchiveReader implements MangaArchiveReader {
       return await Isolate.run(() => _readCbrEntryInIsolate((path, entryName)));
     } on MangaArchiveException {
       rethrow;
-    } catch (error) {
-      throw MangaArchiveException(
-        'Unable to read "$entryName" from CBR archive '
-        '"${mangaLocationLeafName(archiveLocation)}": $error',
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaArchiveException(
+          'Unable to read "$entryName" from CBR archive '
+          '"${mangaLocationLeafName(archiveLocation)}": $error',
+          cause: error,
+        ),
+        stack,
       );
     }
   }

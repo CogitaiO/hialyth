@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/localization/l10n.dart';
-import '../../data/services/manga_image_dimensions.dart';
+import '../../data/services/manga_image_limits.dart';
+import '../../data/services/manga_page_loader.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import 'reader_zoom_scope.dart';
@@ -15,12 +16,16 @@ class MangaImagePage extends StatefulWidget {
   const MangaImagePage({
     super.key,
     required this.loadBytes,
+    this.retryBytes,
+    this.onDecodeError,
     required this.semanticLabel,
     this.onAspectRatio,
     this.peekBytes,
   });
 
   final Future<Uint8List> Function() loadBytes;
+  final Future<Uint8List> Function()? retryBytes;
+  final ValueChanged<Uint8List>? onDecodeError;
   final String semanticLabel;
   final ValueChanged<double>? onAspectRatio;
 
@@ -54,13 +59,13 @@ class _MangaImagePageState extends State<MangaImagePage> {
     }
   }
 
-  Future<Uint8List> _load() async {
-    final bytes = await widget.loadBytes();
-    if (bytes.isEmpty) {
-      throw const FormatException('Empty image');
-    }
-    final dimensions = MangaImageDimensions.parse(bytes);
-    if (dimensions != null && mounted) {
+  Future<Uint8List> _load({bool retry = false}) async {
+    final read = retry
+        ? widget.retryBytes ?? widget.loadBytes
+        : widget.loadBytes;
+    final bytes = await read();
+    final dimensions = checkMangaImage(bytes);
+    if (mounted) {
       widget.onAspectRatio?.call(dimensions.aspectRatio);
     }
     return bytes;
@@ -70,12 +75,23 @@ class _MangaImagePageState extends State<MangaImagePage> {
     setState(() {
       _attempt++;
       _initialData = null;
-      _future = _load();
+      _future = _load(retry: true);
     });
   }
 
-  Widget _errorView(BuildContext context) {
+  Widget _errorView(BuildContext context, [Object? error]) {
     final l10n = context.l10n;
+    final message = switch (error == null
+        ? null
+        : mangaPageFailureReason(error)) {
+      'tooLarge' => l10n.mangaReaderPageTooLarge,
+      'corruptEntry' => l10n.mangaReaderEntryCorrupt,
+      'empty' => l10n.mangaReaderPageEmpty,
+      'accessDenied' => l10n.detailsFileAccessDenied,
+      'missing' => l10n.detailsMissingFile,
+      'timeout' || 'unavailable' => l10n.detailsFileUnavailable,
+      _ => l10n.mangaReaderImageError,
+    };
     final tokens = context.appTheme;
     return Center(
       child: SingleChildScrollView(
@@ -86,7 +102,7 @@ class _MangaImagePageState extends State<MangaImagePage> {
             Icon(AppIcons.imageBroken, color: tokens.textMuted, size: 32),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              l10n.mangaReaderImageError,
+              message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -124,12 +140,13 @@ class _MangaImagePageState extends State<MangaImagePage> {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List>(
+      key: ValueKey(_attempt),
       future: _future,
       initialData: _initialData,
       builder: (context, snapshot) {
         if (snapshot.hasError &&
             snapshot.connectionState == ConnectionState.done) {
-          return _errorView(context);
+          return _errorView(context, snapshot.error);
         }
         final bytes =
             snapshot.data ??
@@ -157,18 +174,21 @@ class _MangaImagePageState extends State<MangaImagePage> {
                   : 1024.0;
               final targetWidth = (viewportWidth * dpr * zoom).ceil().clamp(
                 1,
-                8192,
+                4096,
               );
               final targetHeight = (viewportHeight * dpr * zoom).ceil().clamp(
                 1,
-                8192,
+                4096,
               );
               return _MangaPageBitmap(
                 key: ValueKey(_attempt),
                 bytes: bytes,
                 targetWidth: targetWidth,
                 targetHeight: targetHeight,
-                errorBuilder: _errorView,
+                errorBuilder: (context) {
+                  widget.onDecodeError?.call(bytes);
+                  return _errorView(context);
+                },
               );
             },
           ),

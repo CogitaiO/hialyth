@@ -77,6 +77,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   late AnimeRepository _repository;
   late PlaybackProgressTracker _progress;
   late PlaybackBackend _engine;
+  PlaybackBackend Function()? _engineFactory;
   late PlayerLifecycle _lifecycle;
   late PlayerOverlayController _overlay;
   late DesktopWindowController _desktopWindow;
@@ -89,15 +90,27 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   final bool _providerCreated;
   int _loadGeneration = 0;
   Future<void> _loadQueue = Future.value();
+  Completer<void>? _loadAbort;
   Completer<void>? _durationWaitCancelled;
   Completer<void>? _documentProbeCancelled;
   OperationAttempt? _probeRetryOf;
   Timer? _volumeSaveTimer;
+  Timer? _confirmationTimer;
   double? _pendingVolume;
   bool _audioRestored = false;
   bool _subtitleRestored = false;
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
+  bool _mediaOpening = false;
+  bool _openPending = false;
+  bool _engineUncertain = false;
+  bool _playbackRequested = false;
+  int _volumeRequest = 0;
+  int _speedRequest = 0;
+  int _seekRequest = 0;
+  Future<void> _pendingProgressWork = Future.value();
+  Duration _confirmationTimeout = const Duration(seconds: 10);
+  Duration _openTimeout = const Duration(seconds: 10);
 
   /// False while a newly opened file is waiting for the engine to confirm
   /// playback. Events queued by the previous episode are dropped until the
@@ -116,23 +129,34 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
     try {
       return _engine.createVideoOutput(config);
-    } on PlaybackException catch (error, stack) {
-      if (error.failure != PlaybackFailure.unsupported) {
+    } catch (error, stack) {
+      final unsupported =
+          error is PlaybackException &&
+          error.failure == PlaybackFailure.unsupported;
+      final failure = unsupported
+          ? PlaybackFailure.unsupported
+          : error is PlaybackException
+          ? error.failure
+          : PlaybackFailure.unknown;
+      final reason = error is PlaybackException
+          ? error.failure.name
+          : failureReason(error).name;
+      if (!unsupported) {
         AppLog.error(
           'Failed to create video output.',
           event: 'player.video.output.create.failed',
           source: 'player_provider',
-          data: {'failure': error.failure.name},
+          data: {'failure': failure.name, 'stage': 'output', 'reason': reason},
           error: error,
           stackTrace: stack,
         );
-        rethrow;
+        Error.throwWithStackTrace(error, stack);
       }
       AppLog.warning(
         'Video output is unsupported by the playback backend.',
         event: 'player.video.output.unsupported',
         source: 'player_provider',
-        data: {'failure': error.failure.name},
+        data: {'failure': failure.name, 'stage': 'output', 'reason': reason},
         error: error,
         stackTrace: stack,
       );
@@ -141,33 +165,146 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _runOptionalEngineOperation(String name, void Function() operation) {
+    final attempt = OperationAttempt(name);
     try {
       operation();
-    } on PlaybackException catch (error, stack) {
-      if (error.failure == PlaybackFailure.unsupported) {
+    } catch (error, stack) {
+      final unsupported =
+          error is PlaybackException &&
+          error.failure == PlaybackFailure.unsupported;
+      final reason = error is PlaybackException
+          ? error.failure.name
+          : failureReason(error).name;
+      if (unsupported) {
         AppLog.warning(
           'Playback operation is unsupported by the playback backend.',
           event: 'player.operation.unsupported',
           source: 'player_provider',
-          data: {
-            ...OperationAttempt(name).fields,
-            'reason': error.failure.name,
-          },
+          data: {...attempt.fields, 'stage': 'operation', 'reason': reason},
           error: error,
           stackTrace: stack,
         );
         return;
       }
-      AppLog.error(
-        'Playback operation failed.',
+      AppLog.warning(
+        'Optional playback operation failed.',
         event: 'player.operation.failed',
         source: 'player_provider',
-        data: {...OperationAttempt(name).fields, 'reason': error.failure.name},
+        data: {...attempt.fields, 'stage': 'operation', 'reason': reason},
         error: error,
         stackTrace: stack,
       );
-      Error.throwWithStackTrace(error, stack);
     }
+  }
+
+  void _handleProgressUnsaved(bool unsaved) {
+    if (!mounted) return;
+    if (state.playback.progressSaveFailed == unsaved) return;
+    state = state.copyWith(
+      playback: state.playback.copyWith(progressSaveFailed: unsaved),
+    );
+  }
+
+  void _cancelConfirmationTimer() {
+    _confirmationTimer?.cancel();
+    _confirmationTimer = null;
+  }
+
+  String _failureName(Object error) => error is PlaybackException
+      ? error.failure.name
+      : failureReason(error).name;
+
+  void _logCommandFailure(
+    String operation,
+    Object error,
+    StackTrace stack, {
+    String stage = 'command',
+  }) {
+    final data = <String, Object>{
+      ...OperationAttempt(operation).fields,
+      'stage': stage,
+      'reason': _failureName(error),
+    };
+    final animeId = state.animeId;
+    if (animeId != null) data['animeId'] = animeId;
+    AppLog.warning(
+      'Playback command failed.',
+      event: 'player.command.failed',
+      source: 'player_provider',
+      data: data,
+      error: error,
+      stackTrace: stack,
+    );
+  }
+
+  void _logPlaybackFailure({
+    required String stage,
+    required String reason,
+    Object? error,
+    StackTrace? stack,
+  }) {
+    final data = <String, Object>{
+      ...OperationAttempt('playback').fields,
+      'stage': stage,
+      'reason': reason,
+    };
+    final animeId = state.animeId;
+    if (animeId != null) data['animeId'] = animeId;
+    AppLog.error(
+      'Playback failed.',
+      event: 'player.playback.failed',
+      source: 'player_provider',
+      data: data,
+      error: error,
+      stackTrace: stack,
+    );
+  }
+
+  void _handleStreamError(String stream, Object error, StackTrace stack) {
+    if (_disposed) return;
+    AppLog.warning(
+      'Playback stream failed.',
+      event: 'player.stream.failed',
+      source: 'player_provider',
+      data: {
+        'operation': 'stream',
+        'stage': stream,
+        'reason': _failureName(error),
+      },
+      error: error,
+      stackTrace: stack,
+    );
+  }
+
+  Future<T> _awaitLoad<T>(Future<T> operation, int generation) {
+    final abort = _loadAbort;
+    if (abort == null) return operation;
+    final completer = Completer<T>();
+    var settled = false;
+    void fail(Object error, StackTrace stack) {
+      if (settled) return;
+      settled = true;
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    }
+
+    operation.then<void>(
+      (value) {
+        if (settled) return;
+        if (!_current(generation)) return;
+        settled = true;
+        if (!completer.isCompleted) completer.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (settled) return;
+        if (!_current(generation)) return;
+        settled = true;
+        if (!completer.isCompleted) completer.completeError(error, stack);
+      },
+    );
+    abort.future.then((_) {
+      fail(const _LoadCancelled(), StackTrace.current);
+    });
+    return completer.future;
   }
 
   @override
@@ -178,17 +315,23 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     SharedPreferences prefs, {
     PlaybackProgressTracker? progress,
     PlaybackBackend? engine,
+    PlaybackBackend Function()? engineFactory,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
     DesktopWindowController? desktopWindow,
     AniSkipService? aniSkipService,
     AppSettings? settings,
+    Duration confirmationTimeout = const Duration(seconds: 10),
+    Duration openTimeout = const Duration(seconds: 10),
   }) : _providerCreated = false {
+    _confirmationTimeout = confirmationTimeout;
+    _openTimeout = openTimeout;
     _configure(
       repository,
       prefs,
       progress: progress,
       engine: engine,
+      engineFactory: engineFactory,
       discordService: discordService,
       externalMedia: externalMedia,
       desktopWindow: desktopWindow,
@@ -210,6 +353,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     SharedPreferences prefs, {
     PlaybackProgressTracker? progress,
     PlaybackBackend? engine,
+    PlaybackBackend Function()? engineFactory,
     DiscordService? discordService,
     ExternalMediaDiscovery? externalMedia,
     DesktopWindowController? desktopWindow,
@@ -222,8 +366,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _settings = settings ?? AppSettings.fromPreferences(_store);
     _progress =
         progress ??
-        PlaybackProgressTracker(PlaybackProgressService(repository));
-    _engine = engine ?? PlaybackEngine();
+        PlaybackProgressTracker(
+          PlaybackProgressService(repository),
+          onUnsavedChanged: _handleProgressUnsaved,
+        );
+    _engineFactory = engineFactory;
+    _engine = engine ?? engineFactory?.call() ?? PlaybackEngine();
     _discordService = discordService ?? DiscordService();
     _externalMedia = externalMedia ?? ExternalMediaDiscovery();
     _desktopWindow = desktopWindow ?? WindowManagerDesktopWindowController();
@@ -257,6 +405,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         onTrack: _handleTrack,
         onCompleted: _handleCompleted,
         onLog: _handleLog,
+        onStreamError: _handleStreamError,
       ),
     );
     _initPlayer();
@@ -273,7 +422,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         _configure(
           repository,
           prefs,
-          engine: ref.read(playbackBackendFactoryProvider)(),
+          engineFactory: ref.read(playbackBackendFactoryProvider),
           desktopWindow: ref.read(desktopWindowControllerProvider),
           aniSkipService: ref.read(aniSkipServiceProvider),
           discordService: ref.read(discordServiceProvider),
@@ -311,6 +460,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _lifecycle.dispose();
     _overlay.dispose();
     _loadGeneration++;
+    _cancelConfirmationTimer();
+    if (_loadAbort?.isCompleted == false) _loadAbort!.complete();
+    _loadAbort = null;
     _loadQueue = Future.value();
     _durationWaitCancelled = null;
     _documentProbeCancelled = null;
@@ -322,6 +474,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _subtitleRestored = false;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _mediaOpening = false;
+    _openPending = false;
+    _engineUncertain = false;
+    _playbackRequested = false;
+    _volumeRequest = 0;
+    _speedRequest = 0;
+    _seekRequest = 0;
+    _pendingProgressWork = Future.value();
     _sessionConfirmed = true;
     _lastStateSeconds = -1;
     _isAutoSkipping = false;
@@ -330,11 +490,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   void _initPlayer() {
     _rpcEnabled = _settings.discordRpcEnabled;
-    _engine.initialize(
-      volume: _settings.playerVolume,
-      audioLanguages: _settings.audioLanguage,
-      subtitleLanguages: _settings.subLanguage,
-    );
+    try {
+      _engine.initialize(
+        volume: _settings.playerVolume,
+        audioLanguages: _settings.audioLanguage,
+        subtitleLanguages: _settings.subLanguage,
+      );
+    } catch (error, stack) {
+      _logCommandFailure('initialize', error, stack, stage: 'initialize');
+    }
     _lifecycle.start();
   }
 
@@ -368,8 +532,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             },
           );
 
-          _engine.seek(
-            Duration(milliseconds: (skip.endTime * 1000).toInt() + 500),
+          unawaited(
+            _performSeek(
+              Duration(milliseconds: (skip.endTime * 1000).toInt() + 500),
+              optimistic: false,
+            ),
           );
 
           Future.delayed(const Duration(seconds: 2), () {
@@ -412,27 +579,51 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
   void _handleDuration(Duration dur) {
     if (!_mediaOpened || !_current(state.playback.sessionId)) return;
+    // Once a local file's duration is known, late duration events from a
+    // previous media session must not replace it.
+    if (!state.isLoading && state.duration > Duration.zero) return;
     state = state.copyWith(playback: state.playback.copyWith(duration: dur));
   }
 
   void _handlePlaying(bool playing) {
-    if (_disposed || !_current(state.playback.sessionId)) return;
-    if (state.isLoading) {
-      // The engine can confirm playback while loadVideo is finishing its
-      // state transition. Record the confirmation without exposing a
-      // half-loaded playback state.
-      if (playing) _sessionConfirmed = true;
+    if (_disposed) return;
+    if (!_current(state.playback.sessionId)) return;
+    final detached = state.playback.videoPath == null;
+    if (!_mediaOpened && !detached) return;
+    if (playing) {
+      if (!detached && !_playbackRequested) return;
+      if (_sessionConfirmed && state.isPlaying && !state.isLoading) return;
+      _sessionConfirmed = true;
+      _playbackRequested = true;
+      _cancelConfirmationTimer();
+      if (state.isLoading) {
+        // The engine can confirm playback while loadVideo is finishing its
+        // state transition. The load continuation applies the final state.
+        return;
+      }
+      final wasPlaying = state.isPlaying;
+      state = state.copyWith(
+        playback: state.playback.copyWith(
+          isPlaying: true,
+          isPlaybackConfirmed: true,
+        ),
+      );
+      if (!wasPlaying) {
+        _overlay.notifyPlayingChanged(true);
+        _updatePresence(
+          title: state.windowTitle ?? 'Anime',
+          episode: 'Watching',
+          currentPositionSeconds: state.position.inSeconds,
+          durationSeconds: state.duration.inSeconds,
+        );
+      }
       return;
     }
-    if (!playing && !_sessionConfirmed) return;
-    if (playing) _sessionConfirmed = true;
-    state = state.copyWith(
-      playback: state.playback.copyWith(isPlaying: playing),
-    );
-    if (playing) {
-      _overlay.notifyPlayingChanged(true);
-    } else {
-      _overlay.notifyPlayingChanged(false);
+    if (!_sessionConfirmed || state.isLoading) return;
+    if (!state.isPlaying) return;
+    state = state.copyWith(playback: state.playback.copyWith(isPlaying: false));
+    _overlay.notifyPlayingChanged(false);
+    if (state.animeId != null && state.videoPath != null) {
       unawaited(
         _progress.saveNow(
           animeId: state.animeId,
@@ -447,15 +638,20 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     state = state.copyWith(tracks: state.tracks.copyWith(volume: vol));
   }
 
-  void _handleTracks(PlaybackTracks tracks) {
-    if (!_acceptTrackEvents) return;
+  void _applyTracks(PlaybackTracks tracks) {
     state = state.copyWith(
       tracks: state.tracks.copyWith(
         audioTracks: tracks.audio,
         subtitleTracks: tracks.subtitle,
       ),
     );
-    if (_mediaOpened) _restoreTrackPreferences();
+  }
+
+  void _handleTracks(PlaybackTracks tracks) {
+    if (!_acceptTrackEvents || !_mediaOpened || _mediaOpening) return;
+    if (!_current(state.playback.sessionId)) return;
+    _applyTracks(tracks);
+    _restoreTrackPreferences();
   }
 
   void _restoreTrackPreferences() {
@@ -472,6 +668,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         unawaited(
           _applySavedTrack(
             () => _engine.setAudioTrack(state.audioTracks[index]),
+            onFailure: () {
+              if (state.animeId == animeId) _audioRestored = false;
+            },
           ),
         );
       }
@@ -486,28 +685,39 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         unawaited(
           _applySavedTrack(
             () => _engine.setSubtitleTrack(state.subtitleTracks[index]),
+            onFailure: () {
+              if (state.animeId == animeId) _subtitleRestored = false;
+            },
           ),
         );
       }
     }
   }
 
-  Future<void> _applySavedTrack(Future<void> Function() apply) async {
+  Future<void> _applySavedTrack(
+    Future<void> Function() apply, {
+    void Function()? onFailure,
+  }) async {
     try {
       await apply();
     } catch (error, stack) {
-      AppLog.error(
+      onFailure?.call();
+      AppLog.warning(
         'Failed to restore saved track preference.',
         event: 'player.track.restore.failed',
         source: 'player_provider',
+        data: {
+          'operation': 'restoreTrack',
+          'stage': 'tracks',
+          'reason': _failureName(error),
+        },
         error: error,
         stackTrace: stack,
       );
     }
   }
 
-  void _handleTrack(PlaybackTrackSelection track) {
-    if (!_acceptTrackEvents) return;
+  void _applyTrackSelection(PlaybackTrackSelection track) {
     state = state.copyWith(
       tracks: state.tracks.copyWith(
         currentAudio: track.audio,
@@ -516,13 +726,28 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
   }
 
+  void _handleTrack(PlaybackTrackSelection track) {
+    if (!_acceptTrackEvents || !_mediaOpened || _mediaOpening) return;
+    if (!_current(state.playback.sessionId)) return;
+    _applyTrackSelection(track);
+  }
+
   void _handleCompleted(bool completed) {
     if (!_sessionConfirmed ||
         state.isLoading ||
         !_current(state.playback.sessionId)) {
       return;
     }
-    if (!completed || !hasNextEpisode) return;
+    if (!completed) {
+      _lifecycle.cancelNextEpisode();
+      if (state.isVideoCompleted) {
+        state = state.copyWith(
+          playback: state.playback.copyWith(isVideoCompleted: false),
+        );
+      }
+      return;
+    }
+    if (!hasNextEpisode) return;
     final durationSeconds = state.duration.inSeconds;
     if (durationSeconds > 0 &&
         state.position.inSeconds * 10 < durationSeconds * 9) {
@@ -531,12 +756,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       return;
     }
 
+    final generation = _loadGeneration;
     state = state.copyWith(
       playback: state.playback.copyWith(isVideoCompleted: true),
     );
 
     _lifecycle.scheduleNextEpisode(const Duration(seconds: 5), () {
-      if (mounted && state.isVideoCompleted) {
+      if (mounted && state.isVideoCompleted && _current(generation)) {
         playNext();
       }
     });
@@ -578,14 +804,41 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           data: data,
         );
     }
+    if (event.level == PlaybackLogLevel.fatal &&
+        _mediaOpened &&
+        _current(state.playback.sessionId) &&
+        state.errorCode == null) {
+      _failPlayback(
+        state.playback.sessionId,
+        errorCode: 'playback',
+        stage: 'backend',
+        reason: 'decode',
+      );
+    }
   }
 
-  void setVolume(double value) {
-    _engine.setVolume(value);
+  Future<void> setVolume(double value) async {
+    final previous = state.volume;
+    final request = ++_volumeRequest;
+    state = state.copyWith(tracks: state.tracks.copyWith(volume: value));
     _pendingVolume = value;
     _volumeSaveTimer?.cancel();
     _volumeSaveTimer = Timer(const Duration(milliseconds: 500), _saveVolume);
     showUi();
+    try {
+      await _engine.setVolume(value);
+    } catch (error, stack) {
+      if (!mounted) return;
+      if (request == _volumeRequest) {
+        state = state.copyWith(tracks: state.tracks.copyWith(volume: previous));
+        if (_pendingVolume == value) {
+          _pendingVolume = null;
+          _volumeSaveTimer?.cancel();
+          _volumeSaveTimer = null;
+        }
+      }
+      _logCommandFailure('setVolume', error, stack);
+    }
   }
 
   void _saveVolume() {
@@ -632,11 +885,17 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
-  void cancelAutoPlay() {
+  void _cancelCompletionCountdown() {
     _lifecycle.cancelNextEpisode();
-    state = state.copyWith(
-      playback: state.playback.copyWith(isVideoCompleted: false),
-    );
+    if (state.isVideoCompleted) {
+      state = state.copyWith(
+        playback: state.playback.copyWith(isVideoCompleted: false),
+      );
+    }
+  }
+
+  void cancelAutoPlay() {
+    _cancelCompletionCountdown();
   }
 
   bool get hasNextEpisode {
@@ -656,14 +915,21 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   /// Invalidates the active request even while its player route is popping.
   void cancelPendingLoad() {
     ++_loadGeneration;
+    _cancelConfirmationTimer();
+    if (_loadAbort?.isCompleted == false) _loadAbort!.complete();
+    _loadAbort = null;
     _durationWaitCancelled?.complete();
     _durationWaitCancelled = null;
     if (_documentProbeCancelled?.isCompleted == false) {
       _documentProbeCancelled!.complete();
     }
     _documentProbeCancelled = null;
+    if (_openPending) _engineUncertain = true;
+    _openPending = false;
     _acceptTrackEvents = false;
     _mediaOpened = false;
+    _mediaOpening = false;
+    _playbackRequested = false;
     _sessionConfirmed = false;
     _lifecycle.cancelNextEpisode();
   }
@@ -678,6 +944,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _subtitleRestored = false;
     final previous = state;
     final generation = _loadGeneration;
+    _loadAbort = Completer<void>();
     state = state.copyWith(
       playback: state.playback.copyWith(
         isLoading: true,
@@ -685,6 +952,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         duration: Duration.zero,
         clearError: true,
         isVideoCompleted: false,
+        isPlaybackConfirmed: false,
       ),
       ui: state.ui.copyWith(clearScrubPosition: true),
     );
@@ -695,10 +963,55 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     return operation;
   }
 
-  Future<Duration?> _waitForDuration() async {
+  Future<void> _persistPreviousProgress(AppPlayerState previous) {
+    if (previous.isLoading || previous.errorCode != null) {
+      return _chainPendingProgress(_progress.retryPending());
+    }
+    final animeId = previous.animeId;
+    final videoPath = previous.videoPath;
+    if (animeId == null || videoPath == null) {
+      return _pendingProgressWork;
+    }
+    return _chainPendingProgress(
+      _progress.finalize(
+        animeId: animeId,
+        videoPath: videoPath,
+        position: previous.position,
+        duration: previous.duration,
+      ),
+    );
+  }
+
+  Future<void> _chainPendingProgress(Future<void> work) {
+    final previous = _pendingProgressWork;
+    final chained = previous.then((_) => work).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      AppLog.warning(
+        'Background progress persistence failed.',
+        event: 'player.progress.save.failed',
+        source: 'player_provider',
+        data: {
+          'operation': 'persistProgress',
+          'stage': 'position',
+          'reason': _failureName(error),
+        },
+        error: error,
+        stackTrace: stack,
+      );
+    });
+    _pendingProgressWork = chained;
+    return chained;
+  }
+
+  Future<Duration?> _waitForDuration(int generation) async {
     final cancelled = _durationWaitCancelled = Completer<void>();
     try {
-      return await _engine.waitForDuration(cancelled: cancelled.future);
+      return await _awaitLoad(
+        _engine.waitForDuration(cancelled: cancelled.future),
+        generation,
+      );
     } finally {
       _durationWaitCancelled = null;
     }
@@ -707,6 +1020,87 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Future<void> _awaitPendingCleanup() async {
     final pending = _pendingCleanups[_repository];
     if (pending != null) await pending;
+  }
+
+  void _startConfirmationTimer(int generation) {
+    _cancelConfirmationTimer();
+    _confirmationTimer = Timer(_confirmationTimeout, () {
+      _confirmationTimer = null;
+      if (!_current(generation) || _sessionConfirmed || !_playbackRequested) {
+        return;
+      }
+      _failPlayback(
+        generation,
+        errorCode: 'timeout',
+        stage: 'confirmation',
+        reason: 'timeout',
+      );
+    });
+  }
+
+  void _failPlayback(
+    int generation, {
+    required String errorCode,
+    required String stage,
+    required String reason,
+    Object? error,
+    StackTrace? stack,
+  }) {
+    if (!_current(generation)) return;
+    _logPlaybackFailure(
+      stage: stage,
+      reason: reason,
+      error: error,
+      stack: stack,
+    );
+    cancelPendingLoad();
+    state = state.copyWith(
+      playback: state.playback.copyWith(
+        isLoading: false,
+        isPlaying: false,
+        errorCode: errorCode,
+        isPlaybackConfirmed: false,
+      ),
+    );
+    _overlay.notifyPlayingChanged(false);
+    unawaited(_pauseAfterFailure());
+  }
+
+  Future<void> _pauseAfterFailure() async {
+    try {
+      await _engine.pause();
+    } catch (error, stack) {
+      if (!mounted) return;
+      _logCommandFailure('pause', error, stack, stage: 'playback');
+    }
+  }
+
+  Future<void> _replaceEngineIfUncertain() async {
+    if (!_engineUncertain) return;
+    _engineUncertain = false;
+    final factory = _engineFactory;
+    if (factory == null) return;
+    final oldEngine = _engine;
+    _lifecycle.dispose();
+    try {
+      await oldEngine.dispose();
+    } catch (error, stack) {
+      AppLog.warning(
+        'Failed to dispose uncertain playback engine.',
+        event: 'player.engine.dispose.failed',
+        source: 'player_provider',
+        data: {
+          'operation': 'dispose',
+          'stage': 'teardown',
+          'reason': _failureName(error),
+        },
+        error: error,
+        stackTrace: stack,
+      );
+    }
+    if (!mounted) return;
+    _engine = factory();
+    _startPlayer();
   }
 
   Future<void> _loadVideo(
@@ -718,26 +1112,31 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (!_current(generation)) return;
     await _awaitPendingCleanup();
     if (!_current(generation)) return;
+    await _replaceEngineIfUncertain();
+    if (!_current(generation)) return;
+    unawaited(_persistPreviousProgress(previous));
     final attempt = OperationAttempt('openVideo');
     var stage = 'pause';
     try {
-      await _engine.pause();
-      if (!_current(generation)) return;
-      if (!previous.isLoading && previous.errorCode == null) {
-        stage = 'persistProgress';
-        await _progress.saveNow(
-          animeId: previous.animeId,
-          videoPath: previous.videoPath,
-          position: previous.position,
-        );
+      stage = 'pause';
+      try {
+        await _awaitLoad(_engine.pause(), generation);
+      } on _LoadCancelled {
+        return;
+      } catch (error, stack) {
+        if (!_current(generation)) return;
+        _logCommandFailure('pause', error, stack, stage: 'pause');
       }
       if (!_current(generation)) return;
       stage = 'probe';
       final probeCancelled = _documentProbeCancelled = Completer<void>();
-      final probe = await AndroidDocuments.probe(
-        path,
-        cancellation: probeCancelled.future,
-        retryOf: _probeRetryOf,
+      final probe = await _awaitLoad(
+        AndroidDocuments.probe(
+          path,
+          cancellation: probeCancelled.future,
+          retryOf: _probeRetryOf,
+        ),
+        generation,
       );
       if (!_current(generation)) return;
       if (probe is Cancelled<void>) return;
@@ -747,7 +1146,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       }
       _probeRetryOf = null;
       stage = 'library';
-      final anime = await _repository.getAnimeById(animeId);
+      final anime = await _awaitLoad(
+        _repository.getAnimeById(animeId),
+        generation,
+      );
       if (!_current(generation)) return;
       final savedSeconds = _progress.restore(anime, path);
       stage = 'tracks';
@@ -777,6 +1179,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           videoPath: path,
           windowTitle: anime?.title,
           isLoading: true,
+          progressSaveFailed: state.playback.progressSaveFailed,
           playlist: anime?.sortedEpisodes ?? [],
           skipIntervals: skips,
         ),
@@ -789,45 +1192,78 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         'resetTrackSelection',
         _engine.resetTrackSelection,
       );
+      _mediaOpening = true;
       _acceptTrackEvents = true;
       stage = 'open';
-      await _engine.open(path).timeout(const Duration(seconds: 10));
+      try {
+        _openPending = true;
+        final rawOpen = _engine.open(path);
+        unawaited(
+          rawOpen.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+        );
+        await _awaitLoad(rawOpen, generation).timeout(_openTimeout);
+        _openPending = false;
+      } on TimeoutException {
+        _openPending = false;
+        _engineUncertain = true;
+        rethrow;
+      } on _LoadCancelled {
+        _openPending = false;
+        _engineUncertain = true;
+        return;
+      } catch (error) {
+        _openPending = false;
+        rethrow;
+      }
       if (!_current(generation)) return;
+      _mediaOpening = false;
       _mediaOpened = true;
+      _acceptTrackEvents = true;
       _restoreTrackPreferences();
       stage = 'duration';
       final duration = savedSeconds > 0
-          ? await _waitForDuration()
-          : await _engine.currentDuration;
+          ? await _waitForDuration(generation)
+          : await _awaitLoad(_engine.currentDuration, generation);
       if (!_current(generation) || duration == null) return;
       if (savedSeconds > 0) {
         stage = 'seek';
-        await _engine.seek(Duration(seconds: savedSeconds));
+        await _awaitLoad(
+          _engine.seek(Duration(seconds: savedSeconds)),
+          generation,
+        );
       }
       if (!_current(generation)) return;
       stage = 'play';
-      await _engine.play();
+      _playbackRequested = true;
+      _startConfirmationTimer(generation);
+      await _awaitLoad(_engine.play(), generation);
       if (!_current(generation)) return;
+      final confirmed = _sessionConfirmed;
       state = state.copyWith(
         playback: state.playback.copyWith(
           isLoading: false,
-          isPlaying: true,
+          isPlaying: confirmed,
+          isPlaybackConfirmed: confirmed,
           position: Duration(seconds: savedSeconds),
           duration: state.duration == Duration.zero ? duration : state.duration,
         ),
       );
-      _overlay.notifyPlayingChanged(true);
-      _updatePresence(
-        title: anime?.title ?? 'Anime',
-        episode: 'Watching',
-        currentPositionSeconds: savedSeconds,
-        durationSeconds: state.duration.inSeconds,
-      );
+      if (confirmed) {
+        _cancelConfirmationTimer();
+        _overlay.notifyPlayingChanged(true);
+        _updatePresence(
+          title: anime?.title ?? 'Anime',
+          episode: 'Watching',
+          currentPositionSeconds: savedSeconds,
+          durationSeconds: state.duration.inSeconds,
+        );
+      }
       if (cached == null && anime?.shikimoriId != null) {
         unawaited(_fetchSkipTimes(generation, anime!, path));
       }
     } catch (error, stack) {
-      if (!_current(generation)) return;
+      if (error is _LoadCancelled || !_current(generation)) return;
+      _cancelConfirmationTimer();
       cancelPendingLoad();
       AppLog.error(
         'Video load failed.',
@@ -836,10 +1272,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         data: {
           ...attempt.fields,
           'stage': stage,
-          'reason': error is PlaybackException
-              ? error.failure.name
-              : failureReason(error).name,
-          'animeId': stage == 'persistProgress' ? previous.animeId : animeId,
+          'reason': _failureName(error),
+          'animeId': animeId,
           'generation': generation,
         },
         error: error,
@@ -861,10 +1295,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
                   _ => 'load',
                 }
               : 'load',
+          isPlaybackConfirmed: false,
           position: Duration.zero,
           duration: Duration.zero,
         ),
       );
+      _overlay.notifyPlayingChanged(false);
     }
   }
 
@@ -969,13 +1405,19 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   ) async {
     ExternalMedia? media;
     try {
-      media = await _externalMedia.discover(videoPath);
+      media = await _awaitLoad(_externalMedia.discover(videoPath), generation);
     } catch (error, stack) {
-      AppLog.error(
+      if (error is _LoadCancelled || !_current(generation)) return {};
+      AppLog.warning(
         'Failed to auto-detect external media.',
         event: 'player.external.media.discovery.failed',
         source: 'player_provider',
-        data: {'generation': generation},
+        data: {
+          'operation': 'discoverMedia',
+          'stage': 'tracks',
+          'reason': _failureName(error),
+          'generation': generation,
+        },
         error: error,
         stackTrace: stack,
       );
@@ -992,10 +1434,20 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     return media?.subs ?? {};
   }
 
-  void togglePlay() {
+  Future<void> togglePlay() async {
     if (state.isLoading || state.errorCode != null) return;
     showUi();
-    _engine.playOrPause();
+    _cancelCompletionCountdown();
+    _playbackRequested = true;
+    final isGoingToPlay = !state.isPlaying;
+    try {
+      await _engine.playOrPause();
+    } catch (error, stack) {
+      if (!mounted) return;
+      _logCommandFailure('playOrPause', error, stack);
+      return;
+    }
+    if (!mounted) return;
     unawaited(
       _progress.saveNow(
         animeId: state.animeId,
@@ -1003,14 +1455,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         position: state.position,
       ),
     );
-    final isGoingToPlay = !state.isPlaying;
-
     String epString = "Watching";
     if (state.videoPath != null) {
       final epIndex = state.playlist.indexOf(state.videoPath!) + 1;
       if (epIndex > 0) epString = 'Episode $epIndex';
     }
-
     _updatePresence(
       title: state.windowTitle ?? 'Anime',
       episode: isGoingToPlay ? epString : 'Paused',
@@ -1020,10 +1469,48 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     );
   }
 
-  void seek(Duration position) {
+  Future<void> seek(Duration position) {
     _overlay.clearScrubPosition();
-    _engine.seek(position);
     showUi();
+    _cancelCompletionCountdown();
+    return _performSeek(position, optimistic: true);
+  }
+
+  Future<void> _performSeek(
+    Duration target, {
+    required bool optimistic,
+    int? relativeDelta,
+  }) async {
+    final previous = state.position;
+    final request = ++_seekRequest;
+    if (optimistic) {
+      state = state.copyWith(
+        playback: state.playback.copyWith(position: target),
+      );
+    }
+    try {
+      await _engine.seek(target);
+      if (!mounted) return;
+      if (relativeDelta != null) {
+        AppLog.debug(
+          'Relative seek applied.',
+          event: 'player.seek.relative',
+          source: 'player_provider',
+          data: {
+            'deltaSeconds': relativeDelta,
+            'positionSeconds': target.inSeconds,
+          },
+        );
+      }
+    } catch (error, stack) {
+      if (!mounted) return;
+      if (optimistic && request == _seekRequest) {
+        state = state.copyWith(
+          playback: state.playback.copyWith(position: previous),
+        );
+      }
+      _logCommandFailure('seek', error, stack);
+    }
   }
 
   void setScrubPosition(Duration? position) {
@@ -1047,15 +1534,24 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         position: state.position,
       );
     } catch (error, stack) {
-      AppLog.error(
+      AppLog.warning(
         'Failed to flush player progress.',
         event: 'player.progress.flush.failed',
         source: 'player_provider',
-        data: {'animeId': state.animeId},
+        data: {
+          'operation': 'persistProgress',
+          'stage': 'position',
+          'reason': _failureName(error),
+          'animeId': state.animeId,
+        },
         error: error,
         stackTrace: stack,
       );
     }
+  }
+
+  Future<void> retryPendingProgress() async {
+    await _progress.retryPending();
   }
 
   void toggleUi() {
@@ -1094,6 +1590,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         track.language,
         state.audioTracks.indexOf(track),
         () => _engine.setAudioTrack(track),
+        onFailure: () {
+          if (state.animeId != null) _audioRestored = false;
+        },
       ),
     );
   }
@@ -1108,6 +1607,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         track.language,
         state.subtitleTracks.indexOf(track),
         () => _engine.setSubtitleTrack(track),
+        onFailure: () {
+          if (state.animeId != null) _subtitleRestored = false;
+        },
       ),
     );
   }
@@ -1118,12 +1620,37 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     String? title,
     String? language,
     int index,
-    Future<void> Function() apply,
-  ) async {
+    Future<void> Function() apply, {
+    void Function()? onFailure,
+  }) async {
     final animeId = state.animeId;
     if (animeId == null || state.isLoading || state.errorCode != null) return;
     try {
       await apply();
+    } catch (error, stack) {
+      if (!mounted) return;
+      onFailure?.call();
+      _logCommandFailure(
+        kind == 'audio' ? 'setAudioTrack' : 'setSubtitleTrack',
+        error,
+        stack,
+      );
+      AppLog.warning(
+        'Failed to select track.',
+        event: 'player.track.preference.save.failed',
+        source: 'player_provider',
+        data: {
+          'animeId': animeId,
+          'kind': kind,
+          'trackIndex': index,
+          'reason': _failureName(error),
+        },
+        error: error,
+        stackTrace: stack,
+      );
+      return;
+    }
+    try {
       final saved = await AnimeTrackPreferences(_prefs).save(
         animeId,
         kind,
@@ -1141,11 +1668,16 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         );
       }
     } catch (error, stack) {
-      AppLog.error(
-        'Failed to select or save track preference.',
+      AppLog.warning(
+        'Failed to save track preference.',
         event: 'player.track.preference.save.failed',
         source: 'player_provider',
-        data: {'animeId': animeId, 'kind': kind, 'trackIndex': index},
+        data: {
+          'animeId': animeId,
+          'kind': kind,
+          'trackIndex': index,
+          'reason': _failureName(error),
+        },
         error: error,
         stackTrace: stack,
       );
@@ -1204,7 +1736,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
 
     if (finalState.isPiP) {
-      unawaited(_desktopWindow.restoreAfterPiP());
+      unawaited(_restoreAfterPiP());
     }
 
     final previousCleanup =
@@ -1212,7 +1744,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     late final Future<void> cleanup;
     cleanup = previousCleanup
         .then((_) async {
-          if (finalId != null && finalPath != null && finalSeconds > 5) {
+          if (finalId != null && finalPath != null) {
             try {
               await _progress.finalize(
                 animeId: finalId,
@@ -1225,12 +1757,18 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
                 'Failed to finalize player progress.',
                 event: 'player.progress.finalize.failed',
                 source: 'player_provider',
-                data: {'animeId': finalId},
+                data: {
+                  'operation': 'persistProgress',
+                  'stage': 'position',
+                  'reason': _failureName(error),
+                  'animeId': finalId,
+                },
                 error: error,
                 stackTrace: stack,
               );
             }
           }
+          await _pendingProgressWork;
           try {
             await _loadQueue;
             await _engine.dispose();
@@ -1239,6 +1777,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
               'Failed to dispose playback engine.',
               event: 'player.engine.dispose.failed',
               source: 'player_provider',
+              data: {
+                'operation': 'dispose',
+                'stage': 'teardown',
+                'reason': _failureName(error),
+              },
               error: error,
               stackTrace: stack,
             );
@@ -1249,6 +1792,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             'Player cleanup failed.',
             event: 'player.cleanup.failed',
             source: 'player_provider',
+            data: {'operation': 'cleanup', 'reason': _failureName(error)},
             error: error,
             stackTrace: stack,
           );
@@ -1262,47 +1806,80 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     unawaited(cleanup);
   }
 
-  void setPlaybackSpeed(double speed) {
-    _engine.setRate(speed);
+  Future<void> _restoreAfterPiP() async {
+    try {
+      await _desktopWindow.restoreAfterPiP();
+    } catch (error, stack) {
+      if (!mounted) return;
+      _logCommandFailure('restorePiP', error, stack, stage: 'teardown');
+    }
+  }
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    final previous = state.playbackSpeed;
+    final request = ++_speedRequest;
     state = state.copyWith(
       playback: state.playback.copyWith(playbackSpeed: speed),
     );
-    AppLog.info(
-      'Playback speed changed.',
-      event: 'player.speed.changed',
-      source: 'player_provider',
-      data: {'speed': speed},
-    );
     showUi();
+    try {
+      await _engine.setRate(speed);
+      if (!mounted) return;
+      if (request == _speedRequest) {
+        AppLog.info(
+          'Playback speed changed.',
+          event: 'player.speed.changed',
+          source: 'player_provider',
+          data: {'speed': speed},
+        );
+      }
+    } catch (error, stack) {
+      if (!mounted) return;
+      if (request == _speedRequest) {
+        state = state.copyWith(
+          playback: state.playback.copyWith(playbackSpeed: previous),
+        );
+      }
+      _logCommandFailure('setRate', error, stack);
+    }
   }
 
-  void seekRelative(int seconds) {
+  Future<void> seekRelative(int seconds) {
     int newSeconds = state.position.inSeconds + seconds;
     if (newSeconds < 0) newSeconds = 0;
     if (state.duration.inSeconds > 0 && newSeconds > state.duration.inSeconds) {
       newSeconds = state.duration.inSeconds;
     }
-
-    _engine.seek(Duration(seconds: newSeconds));
     showUi();
-    AppLog.debug(
-      'Relative seek applied.',
-      event: 'player.seek.relative',
-      source: 'player_provider',
-      data: {'deltaSeconds': seconds, 'positionSeconds': newSeconds},
+    _cancelCompletionCountdown();
+    return _performSeek(
+      Duration(seconds: newSeconds),
+      optimistic: true,
+      relativeDelta: seconds,
     );
   }
 
   Future<void> toggleFullscreen() async {
     showUi();
     if (!_desktopWindow.isDesktop) return;
-    await _desktopWindow.toggleFullscreen();
+    try {
+      await _desktopWindow.toggleFullscreen();
+    } catch (error, stack) {
+      if (!mounted) return;
+      _logCommandFailure('toggleFullscreen', error, stack);
+    }
   }
 
   /// Exits native fullscreen if it is active; returns whether it was closed.
-  Future<bool> exitFullScreenIfActive() {
-    if (!_desktopWindow.isDesktop) return Future.value(false);
-    return _desktopWindow.exitFullScreenIfActive();
+  Future<bool> exitFullScreenIfActive() async {
+    if (!_desktopWindow.isDesktop) return false;
+    try {
+      return await _desktopWindow.exitFullScreenIfActive();
+    } catch (error, stack) {
+      if (!mounted) return false;
+      _logCommandFailure('exitFullscreen', error, stack);
+      return false;
+    }
   }
 
   void toggleSideBar() {
@@ -1312,6 +1889,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Future<void> togglePiP() async {
     showUi();
     if (!_desktopWindow.isDesktop) return;
+    final previous = state.isPiP;
     try {
       if (state.isPiP) {
         await _desktopWindow.exitPiP();
@@ -1337,13 +1915,25 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         );
       }
     } catch (error, stack) {
+      if (mounted) {
+        state = state.copyWith(ui: state.ui.copyWith(isPiP: previous));
+      }
       AppLog.error(
         'Failed to toggle picture-in-picture mode.',
         event: 'player.pip.toggle.failed',
         source: 'player_provider',
+        data: {
+          'operation': 'togglePiP',
+          'stage': 'window',
+          'reason': _failureName(error),
+        },
         error: error,
         stackTrace: stack,
       );
     }
   }
+}
+
+class _LoadCancelled implements Exception {
+  const _LoadCancelled();
 }

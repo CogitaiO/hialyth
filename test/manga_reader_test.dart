@@ -4,6 +4,9 @@ library;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/logger.dart';
+import 'package:nekaido_pre/data/services/manga_documents.dart';
+import 'package:nekaido_pre/data/services/manga_page_loader.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/manga/manga_chapter_sheet.dart';
@@ -17,6 +20,17 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/widgets/app_back_button.dart';
 
 import 'manga_test_support.dart';
+
+class _PageDocument extends MangaDocuments {
+  Uint8List bytes = testPngBytes.sublist(0, 24);
+  int reads = 0;
+
+  @override
+  Future<Uint8List> readBytes(String uri) async {
+    reads++;
+    return bytes;
+  }
+}
 
 List<ReaderPage> _pages({int count = 6}) => [
   for (var index = 0; index < count; index++)
@@ -268,6 +282,60 @@ void main() {
     expect(find.text('Page failed to load'), findsNothing);
     expect(find.byType(Image), findsOneWidget);
   });
+
+  testWidgets(
+    'decoder rejection evicts the page and Retry reads a repaired document',
+    (tester) async {
+      final documents = _PageDocument();
+      final loader = MangaPageLoader(documents: documents);
+      addTearDown(loader.dispose);
+      final page = MangaPage.image(source: 'content://library/secret.png');
+      await loader.prefetchPages([page]);
+      expect(loader.peek(page), isNotNull);
+      await tester.pumpWidget(
+        _app(
+          Scaffold(
+            body: MangaImagePage(
+              loadBytes: () => loader.load(page),
+              retryBytes: () => loader.retry(page),
+              onDecodeError: (bytes) => loader.reject(page, bytes),
+              peekBytes: () => loader.peek(page),
+              semanticLabel: 'Page',
+            ),
+          ),
+        ),
+      );
+      Future<void> pumpCodecUntil(bool Function() done) async {
+        for (var i = 0; i < 50 && !done(); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await pumpCodecUntil(() => find.text('Retry').evaluate().isNotEmpty);
+      expect(loader.peek(page), isNull);
+      await AppLog.flush();
+      final failure = AppLog.recent.lastWhere(
+        (record) => record.event == 'manga.page.failed',
+      );
+      expect(failure.data?['stage'], 'decode');
+      expect(failure.data?['reason'], 'malformed');
+      expect(failure.data?['operation'], 'readPage');
+      documents.bytes = buildPng(width: 2, height: 3);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      bool painted() => tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .any((image) => image.image?.width == 2);
+      await pumpCodecUntil(painted);
+      expect(painted(), isTrue);
+      expect(documents.reads, 2);
+      expect(loader.peek(page), documents.bytes);
+      expect(find.text('Retry'), findsNothing);
+    },
+  );
 
   testWidgets('Back button and Escape return to the previous screen', (
     tester,

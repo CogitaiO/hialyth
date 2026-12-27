@@ -113,7 +113,7 @@ class ScanStatusBanner extends ConsumerWidget {
       ScanOutcome.failed => TextButton(
         key: const ValueKey('scan-retry'),
         style: actionStyle,
-        onPressed: () => ref.read(scanProvider.notifier).scan(scan.errors),
+        onPressed: () => ref.read(scanProvider.notifier).retryFailed(),
         child: Text(context.l10n.commonRetry),
       ),
       ScanOutcome.cancelled ||

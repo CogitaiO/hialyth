@@ -13,6 +13,7 @@ class PlayerLifecycleHandlers {
     required this.onTrack,
     required this.onCompleted,
     required this.onLog,
+    this.onStreamError,
   });
 
   final void Function(Duration position) onPosition;
@@ -23,6 +24,8 @@ class PlayerLifecycleHandlers {
   final void Function(PlaybackTrackSelection track) onTrack;
   final void Function(bool completed) onCompleted;
   final void Function(PlaybackLogEvent event) onLog;
+  final void Function(String stream, Object error, StackTrace stack)?
+  onStreamError;
 }
 
 /// Owns the player's stream subscriptions, timers and load lock.
@@ -65,14 +68,29 @@ class PlayerLifecycle {
     if (_started || _disposed) return;
     _started = true;
 
-    _subscriptions.add(_positionStream.listen(handlers.onPosition));
-    _subscriptions.add(_durationStream.listen(handlers.onDuration));
-    _subscriptions.add(_playingStream.listen(handlers.onPlaying));
-    _subscriptions.add(_volumeStream.listen(handlers.onVolume));
-    _subscriptions.add(_tracksStream.listen(handlers.onTracks));
-    _subscriptions.add(_trackStream.listen(handlers.onTrack));
-    _subscriptions.add(_completedStream.listen(handlers.onCompleted));
-    _subscriptions.add(_logStream.listen(handlers.onLog));
+    void subscribe<T>(
+      String name,
+      Stream<T> stream,
+      void Function(T value) onData,
+    ) {
+      _subscriptions.add(
+        stream.listen(
+          onData,
+          onError: (Object error, StackTrace stack) {
+            handlers.onStreamError?.call(name, error, stack);
+          },
+        ),
+      );
+    }
+
+    subscribe('position', _positionStream, handlers.onPosition);
+    subscribe('duration', _durationStream, handlers.onDuration);
+    subscribe('playing', _playingStream, handlers.onPlaying);
+    subscribe('volume', _volumeStream, handlers.onVolume);
+    subscribe('tracks', _tracksStream, handlers.onTracks);
+    subscribe('track', _trackStream, handlers.onTrack);
+    subscribe('completed', _completedStream, handlers.onCompleted);
+    subscribe('log', _logStream, handlers.onLog);
   }
 
   /// Returns false when another load is already in progress.

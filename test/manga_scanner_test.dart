@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -562,6 +563,41 @@ void main() {
     );
     expect(cacheDirectory.listSync(), isNotEmpty);
   });
+
+  test(
+    'background cancellation stops at a chapter boundary and terminates',
+    () async {
+      final root = Directory('${temp.path}/background-many')..createSync();
+      for (var i = 0; i < 80; i++) {
+        _write('${root.path}/Series $i/cover.jpg', [i]);
+        _write('${root.path}/Series $i/01.jpg', [i]);
+      }
+      final cache = MangaCoverCache(cacheDirectory);
+      final backgroundScanner = MangaScanner(coverCache: cache);
+      final cancellation = Completer<void>();
+      final pending = backgroundScanner.scan(
+        root.path,
+        cancellation: cancellation.future,
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (cacheDirectory.listSync().isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      expect(cacheDirectory.listSync(), isNotEmpty);
+
+      cancellation.complete();
+      final stopwatch = Stopwatch()..start();
+      await expectLater(pending, throwsA(isA<MangaScanCancelled>()));
+      stopwatch.stop();
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      final cached = cacheDirectory.listSync().length;
+      expect(cached, lessThan(80));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(cacheDirectory.listSync().length, cached);
+    },
+  );
 
   test('cancellation after scanning the tree stops before titles', () async {
     const rootUri = 'content://provider/tree/primary%3ACancelTree';

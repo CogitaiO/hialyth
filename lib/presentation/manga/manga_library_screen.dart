@@ -460,17 +460,9 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                 title: l10n.mangaScanFailed,
                 detail: scan.error!,
                 actionLabel: l10n.commonRetry,
-                onAction: scan.running || folders.isEmpty
+                onAction: scan.running
                     ? null
-                    : () {
-                        final failedRoot = scan.failedRoot;
-                        final notifier = ref.read(mangaScanProvider.notifier);
-                        if (failedRoot != null) {
-                          notifier.rescanRoot(failedRoot);
-                        } else {
-                          notifier.rescanAll();
-                        }
-                      },
+                    : () => ref.read(mangaScanProvider.notifier).retryFailed(),
               ),
             if (scan.duplicateHintVisible)
               _StatusBanner(

@@ -1324,6 +1324,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaReaderImageError => 'Page failed to load';
 
   @override
+  String get mangaReaderPageTooLarge =>
+      'This page is too large to open safely.';
+
+  @override
+  String get mangaReaderEntryCorrupt =>
+      'The page in this archive is damaged. Repair or replace the archive, then retry.';
+
+  @override
+  String get mangaReaderPageEmpty => 'This page contains no image data.';
+
+  @override
+  String get mangaReaderEmptyChapter => 'This chapter has no pages.';
+
+  @override
+  String get mangaReaderLoadFailed => 'Couldn’t open manga';
+
+  @override
+  String get mangaReaderLoadFailedBody =>
+      'Couldn’t load the chapters or reading position. Try again.';
+
+  @override
+  String get mangaReaderUnavailable => 'Manga unavailable';
+
+  @override
+  String get mangaReaderUnavailableBody =>
+      'This manga is no longer in the library. Check the folder and rescan it.';
+
+  @override
+  String get mangaProgressSaveFailed =>
+      'Couldn’t save your reading position. Try again before leaving.';
+
+  @override
+  String get mangaCompletionFailed =>
+      'Couldn’t mark this manga as finished. Try again.';
+
+  @override
+  String get mangaCompletionMirrorFailed =>
+      'Marked as finished. Couldn’t update your reading position in settings.';
+
+  @override
+  String get mangaCompletionReloadFailed =>
+      'Marked as finished. Couldn’t reload the manga.';
+
+  @override
   String get mangaReaderLoading => 'Loading page...';
 
   @override

@@ -285,6 +285,10 @@ class MangaScanState {
     this.canCancel = false,
     this.cancelling = false,
     this.cancelled = false,
+    this.attempted = 0,
+    this.committed = 0,
+    this.skipped = 0,
+    this.failed = 0,
   });
 
   final bool running;
@@ -298,6 +302,19 @@ class MangaScanState {
   final bool cancelling;
   final bool cancelled;
 
+  /// Root scans started in the reported operation.
+  final int attempted;
+
+  /// Root scans whose local index commit completed, even when some locations
+  /// were skipped or optional enrichment warned.
+  final int committed;
+
+  /// Roots not started because cancellation stopped a multi-root rescan.
+  final int skipped;
+
+  /// Roots that failed before commit or completed with reported scan failures.
+  final int failed;
+
   MangaScanState copyWith({
     bool? running,
     Object? error = _stateUnset,
@@ -309,6 +326,10 @@ class MangaScanState {
     bool? canCancel,
     bool? cancelling,
     bool? cancelled,
+    int? attempted,
+    int? committed,
+    int? skipped,
+    int? failed,
   }) {
     return MangaScanState(
       running: running ?? this.running,
@@ -327,6 +348,10 @@ class MangaScanState {
       canCancel: canCancel ?? this.canCancel,
       cancelling: cancelling ?? this.cancelling,
       cancelled: cancelled ?? this.cancelled,
+      attempted: attempted ?? this.attempted,
+      committed: committed ?? this.committed,
+      skipped: skipped ?? this.skipped,
+      failed: failed ?? this.failed,
     );
   }
 }
@@ -436,10 +461,25 @@ class _MangaOperationCoordinator {
   }
 }
 
+enum MangaScanIntent { add, refresh }
+
+class _RootScanTarget {
+  const _RootScanTarget(this.root, this.intent);
+
+  final String root;
+  final MangaScanIntent intent;
+}
+
 class _ScanOperation {
   bool cancelRequested = false;
   bool committing = false;
   _OperationLease? lease;
+  final Completer<void> cancellation = Completer<void>();
+
+  void requestCancel() {
+    cancelRequested = true;
+    if (!cancellation.isCompleted) cancellation.complete();
+  }
 }
 
 enum _RootScanStatus { completed, cancelled, failed }
@@ -508,6 +548,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
 
   bool _disposed = false;
   _ScanOperation? _activeScan;
+  _RootScanTarget? _failedTarget;
   bool Function()? _maintenanceBlocked;
 
   bool get isBusy => _coordinator.isBusy;
@@ -544,7 +585,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     _disposed = true;
     final operation = _activeScan;
     if (operation != null) {
-      operation.cancelRequested = true;
+      operation.requestCancel();
       if (!operation.committing) operation.lease?.abandon();
     }
     _activeScan = null;
@@ -557,7 +598,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     if (!_alive) return;
     final operation = _activeScan;
     if (operation == null || operation.cancelRequested) return;
-    operation.cancelRequested = true;
+    operation.requestCancel();
     state = state.copyWith(
       canCancel: false,
       cancelling: true,
@@ -802,9 +843,11 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         // The folder is persisted before indexing so a failed folder write can
         // never leave indexed Isar records behind. If indexing or policy
         // persistence fails after the folder was saved, keep the saved folder
-        // so Retry can rescan it without a destructive rollback.
+        // so Retry can rescan it without a destructive rollback. Retrying
+        // reuses add intent, and addRoot is idempotent so it is saved once.
         return measureMangaScan<bool>(
-          () => _scanRootLocked(root, lease: lease, saveFolder: true),
+          () =>
+              _scanRootLocked(root, lease: lease, intent: MangaScanIntent.add),
           onComplete: _logScanMetrics,
         );
       },
@@ -835,19 +878,35 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     );
   }
 
-  Future<void> rescanRoot(String root) {
+  Future<void> rescanRoot(String root) => _runRootTarget(
+    _RootScanTarget(
+      MangaRepository.normalizeRoot(root),
+      MangaScanIntent.refresh,
+    ),
+  );
+
+  /// Retries the target that failed, preserving add intent across failures
+  /// before the first saved-root write. Multi-root rescans fall back to a
+  /// normal rescan.
+  Future<void> retryFailed() {
+    final failed = _failedTarget;
+    if (failed != null) return _runRootTarget(failed);
+    return rescanAll();
+  }
+
+  Future<void> _runRootTarget(_RootScanTarget target) {
     if (!_alive ||
         _coordinator.isBusy ||
         state.running ||
         (_maintenanceBlocked?.call() ?? false)) {
       return Future<void>.value();
     }
-    final normalized = MangaRepository.normalizeRoot(root);
     return _coordinator.run<void>(
       (lease) async {
         if (!_alive) return;
         await measureMangaScan<bool>(
-          () => _scanRootLocked(normalized, lease: lease),
+          () =>
+              _scanRootLocked(target.root, lease: lease, intent: target.intent),
           onComplete: _logScanMetrics,
         );
       },
@@ -856,6 +915,10 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     );
   }
 
+  /// Manga source detachment removes the saved root and indexed manga rows for
+  /// that root after earlier queued work finishes. If repository removal fails
+  /// the saved root is restored. Files on disk, shared document grants and the
+  /// anime folder list are never touched; deletion-policy change is separate.
   Future<OperationOutcome<void>> removeFolder(String root) {
     if (!_alive) return Future.value(const Cancelled<void>());
     final normalized = MangaRepository.normalizeRoot(root);
@@ -887,6 +950,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         Error.throwWithStackTrace(error, stack);
       }
       if (_alive) {
+        if (_failedTarget?.root == normalized) _failedTarget = null;
         state = MangaScanState(
           lastScan: state.lastScan,
           warnings: List<String>.unmodifiable(state.warnings),
@@ -896,10 +960,20 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     });
   }
 
+  List<String> _nonFailureWarnings(MangaScanResult result) {
+    final failureMessages = {
+      for (final failure in result.failures) failure.message,
+    };
+    return [
+      for (final warning in result.warnings)
+        if (!failureMessages.contains(warning)) warning,
+    ];
+  }
+
   Future<_RootScanOutcome> _scanAndCommitRoot(
     String root, {
     required _ScanOperation operation,
-    bool saveFolder = false,
+    required MangaScanIntent intent,
   }) async {
     try {
       _throwIfCancelled(operation);
@@ -913,6 +987,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         options: options,
         cachedLibrary: cachedLibrary,
         isCancelled: () => !_alive || operation.cancelRequested,
+        cancellation: operation.cancellation.future,
       );
       _throwIfCancelled(operation);
       if (!_alive) return _RootScanOutcome.cancelled();
@@ -923,11 +998,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       _updateState(
         state.copyWith(canCancel: false, cancelling: false, cancelled: false),
       );
-      if (saveFolder) {
+      if (intent == MangaScanIntent.add) {
         final saved = await _folders.addRoot(root);
         if (!_alive) return _RootScanOutcome.cancelled();
         if (!saved) {
-          throw MangaScanException('Unable to save manga folder "$root"');
+          throw MangaScanException(
+            'Unable to save manga folder "$root"',
+            reason: FailureReason.writeRejected,
+          );
         }
       }
       if (!_alive) return _RootScanOutcome.cancelled();
@@ -967,7 +1045,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   Future<bool> _scanRootLocked(
     String root, {
     required _OperationLease lease,
-    bool saveFolder = false,
+    required MangaScanIntent intent,
   }) async {
     if (!_alive) return false;
     final previousLastScan = state.lastScan;
@@ -979,13 +1057,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         scanningRoot: root,
         canCancel: true,
         warnings: const [],
+        attempted: 1,
       ),
     );
     try {
       final outcome = await _scanAndCommitRoot(
         root,
         operation: operation,
-        saveFolder: saveFolder,
+        intent: intent,
       );
       if (!_alive) return false;
       _activeScan = null;
@@ -995,26 +1074,37 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
           final failures = result.failures
               .map((failure) => '${_displayName(root)}: ${failure.message}')
               .join('\n');
+          final partial = failures.isNotEmpty;
+          _failedTarget = partial ? _RootScanTarget(root, intent) : null;
           state = MangaScanState(
             lastScan: DateTime.now(),
-            warnings: List<String>.unmodifiable(result.warnings),
-            error: failures.isEmpty ? null : failures,
+            warnings: List<String>.unmodifiable(_nonFailureWarnings(result)),
+            error: partial ? failures : null,
+            failedRoot: partial ? root : null,
             duplicateHintVisible: _shouldShowHint(outcome.mangas),
+            attempted: 1,
+            committed: 1,
+            failed: partial ? 1 : 0,
           );
-          return true;
+          return !partial;
         case _RootScanStatus.cancelled:
+          _failedTarget = null;
           state = MangaScanState(
             warnings: List<String>.unmodifiable(state.warnings),
             lastScan: previousLastScan,
             cancelled: true,
+            attempted: 1,
           );
           return false;
         case _RootScanStatus.failed:
+          _failedTarget = _RootScanTarget(root, intent);
           state = MangaScanState(
             lastScan: DateTime.now(),
             warnings: List<String>.unmodifiable(state.warnings),
             error: outcome.error,
             failedRoot: root,
+            attempted: 1,
+            failed: 1,
           );
           return false;
       }
@@ -1031,47 +1121,67 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     final previousLastScan = state.lastScan;
     final operation = _ScanOperation()..lease = lease;
     _activeScan = operation;
+    _failedTarget = null;
     final warnings = <String>[];
     final errors = <String>[];
     var hasDuplicates = false;
     var cancelled = false;
     var completedAny = false;
+    var attempted = 0;
+    var committed = 0;
+    var skipped = 0;
+    var failed = 0;
     _updateState(
       const MangaScanState(running: true, canCancel: true, warnings: []),
     );
     try {
-      for (final root in roots) {
+      for (var index = 0; index < roots.length; index++) {
+        final root = roots[index];
         if (!_alive) return;
         if (operation.cancelRequested) {
           cancelled = true;
+          skipped += roots.length - index;
           break;
         }
         operation.committing = false;
+        attempted++;
         _updateState(
           MangaScanState(
             running: true,
             scanningRoot: root,
             warnings: List<String>.unmodifiable(warnings),
             canCancel: true,
+            attempted: attempted,
+            committed: committed,
+            skipped: skipped,
+            failed: failed,
           ),
         );
-        final outcome = await _scanAndCommitRoot(root, operation: operation);
+        final outcome = await _scanAndCommitRoot(
+          root,
+          operation: operation,
+          intent: MangaScanIntent.refresh,
+        );
         if (!_alive) return;
         switch (outcome.status) {
           case _RootScanStatus.completed:
             final result = outcome.result!;
             if (_hasDuplicates(outcome.mangas)) hasDuplicates = true;
-            warnings.addAll(result.warnings);
+            warnings.addAll(_nonFailureWarnings(result));
             for (final failure in result.failures) {
               errors.add('${_displayName(root)}: ${failure.message}');
             }
+            if (result.failures.isNotEmpty) failed++;
+            committed++;
             completedAny = true;
             operation.committing = false;
           case _RootScanStatus.cancelled:
-            operation.cancelRequested = true;
+            operation.requestCancel();
             cancelled = true;
+            skipped += roots.length - (index + 1);
           case _RootScanStatus.failed:
             operation.committing = false;
+            failed++;
             errors.add('${_displayName(root)}: ${outcome.error}');
         }
         if (cancelled) break;
@@ -1088,6 +1198,10 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         error: errors.isEmpty ? null : errors.join('\n'),
         duplicateHintVisible: showHint,
         cancelled: cancelled,
+        attempted: attempted,
+        committed: committed,
+        skipped: skipped,
+        failed: failed,
       );
     } finally {
       if (identical(_activeScan, operation)) _activeScan = null;
@@ -1740,7 +1854,11 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       var scanned = true;
       if (root.isNotEmpty && _folders.state.contains(root) && !state.running) {
         scanned = await measureMangaScan<bool>(
-          () => _scanRootLocked(root, lease: lease),
+          () => _scanRootLocked(
+            root,
+            lease: lease,
+            intent: MangaScanIntent.refresh,
+          ),
           onComplete: _logScanMetrics,
         );
       }

@@ -9,6 +9,7 @@ import 'package:nekaido_pre/data/services/android_documents.dart';
 import 'package:nekaido_pre/data/services/app_data_reset_service.dart';
 import 'package:nekaido_pre/data/services/document_access.dart';
 import 'package:nekaido_pre/data/services/manga_documents.dart';
+import 'package:nekaido_pre/data/services/manga_image_limits.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,32 @@ void main() {
   const file = '$root/document/primary%3ADownload%2FA%20B%2F01.cbz';
   const manga = MangaDocuments();
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test(
+    'SAF image read limit keeps the native cause and its own reason',
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'readBytes');
+        throw PlatformException(code: 'image_too_large');
+      });
+      await expectLater(
+        manga.readBytes(file),
+        throwsA(
+          isA<MangaImageException>()
+              .having(
+                (error) => error.reason,
+                'reason',
+                MangaImageFailure.tooLarge,
+              )
+              .having(
+                (error) => error.cause,
+                'cause',
+                isA<PlatformException>(),
+              ),
+        ),
+      );
+    },
+  );
 
   test(
     'missing or partial SAF payload cannot replace the saved tree',

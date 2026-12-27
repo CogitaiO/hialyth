@@ -48,6 +48,117 @@ Map<String, String> _unzip(DiagnosticReport report) => {
 };
 
 void main() {
+  test(
+    'controller events export only known fields in the preview and ZIP',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('controller_export_');
+      addTearDown(() => dir.delete(recursive: true));
+      final previous = File('${dir.path}/old.jsonl');
+      const examples = {
+        'manga.page.failed': {
+          'operation': 'readPage',
+          'stage': 'read',
+          'reason': 'corruptEntry',
+        },
+        'manga.progress.persist.failed': {
+          'operation': 'persistProgress',
+          'stage': 'repository',
+          'reason': 'writeRejected',
+        },
+        'manga.progress.complete.failed': {
+          'operation': 'completeManga',
+          'stage': 'reload',
+          'reason': 'unavailable',
+        },
+        'manga.reader.load.failed': {
+          'operation': 'openReader',
+          'stage': 'load',
+          'reason': 'missing',
+        },
+        'manga.reader.chapter.failed': {
+          'operation': 'openChapter',
+          'stage': 'prepare',
+          'reason': 'unknown',
+        },
+        'anime.scan.failed': {
+          'operation': 'scan',
+          'stage': 'commit',
+          'reason': 'writeRejected',
+        },
+        'player.progress.save.failed': {
+          'operation': 'persistProgress',
+          'stage': 'watched',
+          'reason': 'writeRejected',
+        },
+        'player.progress.save.recovered': {
+          'operation': 'persistProgress',
+          'stage': 'position',
+        },
+        'player.command.failed': {
+          'operation': 'seek',
+          'stage': 'command',
+          'reason': 'timeout',
+        },
+        'player.playback.failed': {
+          'operation': 'playback',
+          'stage': 'backend',
+          'reason': 'decode',
+        },
+        'player.stream.failed': {
+          'operation': 'stream',
+          'stage': 'position',
+          'reason': 'unavailable',
+        },
+      };
+      final records = [
+        for (final example in examples.entries) ...[
+          {
+            ..._entry(example.key),
+            'data': {
+              ...example.value,
+              'path': secret,
+              'cause': [secret],
+            },
+          },
+          {
+            ..._entry(example.key),
+            'data': {
+              'operation': secret,
+              'stage': {'message': secret},
+              'reason': secret,
+              'committed': [secret],
+            },
+          },
+        ],
+      ];
+      previous.writeAsStringSync('${records.map(jsonEncode).join('\n')}\n');
+      for (final includePrevious in [false, true]) {
+        final report = await DiagnosticReport.create(
+          environment: const {},
+          summary: const {},
+          current: records,
+          previousPath: includePrevious ? previous.path : null,
+        );
+        final files = _unzip(report);
+        expect(files, report.files);
+        expect(files.toString(), isNot(contains(secret)));
+        expect(files.containsKey('logs/previous.jsonl'), includePrevious);
+        for (final session in ['current', if (includePrevious) 'previous']) {
+          final events = const LineSplitter()
+              .convert(files['logs/$session.jsonl']!)
+              .map((line) => jsonDecode(line) as Map)
+              .toList();
+          expect(events, hasLength(examples.length * 2));
+          for (final (index, example) in examples.entries.indexed) {
+            expect(events[index * 2]['event'], example.key);
+            expect(events[index * 2]['data'], example.value);
+            expect(events[index * 2 + 1].containsKey('data'), isFalse);
+          }
+        }
+      }
+    },
+  );
+
   test('operation fields are closed per event in both sessions', () async {
     final dir = Directory.systemTemp.createTempSync('hialyth_export_');
     addTearDown(() => dir.delete(recursive: true));

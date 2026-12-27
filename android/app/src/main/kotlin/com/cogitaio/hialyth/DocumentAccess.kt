@@ -604,6 +604,8 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
     }
 
     private fun readBytes(request: Request, uri: Uri): ByteArray {
+        // Bound the actual stream even when the provider omits or changes SIZE.
+        val maxImageBytes = 16 * 1024 * 1024
         val input = context.contentResolver.openInputStream(uri)
             ?: throw DocumentFailure("unavailable", "Unable to open the selected document")
         input.use { source ->
@@ -613,6 +615,9 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                 request.ensureActive()
                 val count = source.read(buffer)
                 if (count < 0) break
+                if (count > maxImageBytes - output.size()) {
+                    throw DocumentFailure("image_too_large", "Image exceeds the read limit")
+                }
                 if (count > 0) output.write(buffer, 0, count)
             }
             request.ensureActive()

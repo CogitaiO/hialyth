@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -100,6 +101,7 @@ class MangaScanner {
     MangaScanOptions? options,
     List<Manga>? cachedLibrary,
     bool Function()? isCancelled,
+    Future<void>? cancellation,
   }) async {
     _throwIfCancelled(isCancelled);
     final normalizedRoot = MangaRepository.normalizeRoot(root);
@@ -114,19 +116,14 @@ class MangaScanner {
         _sourceAccessFactory == null &&
         source.isLocalLocation(normalizedRoot)) {
       final coverDirectory = _coverCache.directory.path;
-      final done = await Isolate.run(() async {
-        final metrics = MangaScanMetrics();
-        final result = await runWithMangaScanMetrics(
-          metrics,
-          () => _scanLocalRootInIsolate((
-            normalizedRoot,
-            coverDirectory,
-            effectiveOptions,
-            cached,
-          )),
-        );
-        return (result, metrics.toTransferable());
-      });
+      final done = await _scanLocalRootInBackground(
+        normalizedRoot,
+        coverDirectory,
+        effectiveOptions,
+        cached,
+        isCancelled: isCancelled,
+        cancellation: cancellation,
+      );
       _throwIfCancelled(isCancelled);
       MangaScanMetrics.current?.mergeTransferable(done.$2);
       return done.$1;
@@ -154,7 +151,8 @@ class MangaScanner {
     try {
       final rootNode = await measureMangaScanStage(
         MangaScanStage.scanTree,
-        () => _loadTree(normalizedRoot, source, warnings, failures),
+        () =>
+            _loadTree(normalizedRoot, source, warnings, failures, isCancelled),
       );
       _throwIfCancelled(isCancelled);
       final archives = MangaArchiveRegistry(source);
@@ -251,7 +249,11 @@ class MangaScanner {
           }
           final hash = await contentHasher.hashChapter(chapter);
           _throwIfCancelled(isCancelled);
-          if (copy && hash != null) await _rememberCopyHashes(chapter);
+          if (copy && hash != null) {
+            _throwIfCancelled(isCancelled);
+            await _rememberCopyHashes(chapter);
+            _throwIfCancelled(isCancelled);
+          }
           return hash;
         },
       );
@@ -295,18 +297,22 @@ class MangaScanner {
     MangaSourceAccess source,
     List<String> warnings,
     List<MangaScanFailure> failures,
+    bool Function()? isCancelled,
   ) async {
+    _throwIfCancelled(isCancelled);
     if (!source.isLocalLocation(root)) {
       final tree = await source.scanTree(root);
+      _throwIfCancelled(isCancelled);
       if (tree == null) {
         throw MangaScanException('Manga folder is unavailable: $root');
       }
-      return _treeFromDocuments(root, tree);
+      return _treeFromDocuments(root, tree, isCancelled);
     }
     final directory = Directory(root);
     if (!await directory.exists()) {
       throw MangaScanException('Manga folder is unavailable: $root');
     }
+    _throwIfCancelled(isCancelled);
     final rootNode = _Node(
       name: _rootName(root),
       relativePath: '',
@@ -320,7 +326,7 @@ class MangaScanner {
         'Unable to read manga folder "$root": ${error.message}',
       );
     }
-    _listLocal(directory, rootNode, warnings, failures);
+    _listLocal(directory, rootNode, warnings, failures, isCancelled);
     return rootNode;
   }
 
@@ -329,7 +335,9 @@ class MangaScanner {
     _Node parent,
     List<String> warnings,
     List<MangaScanFailure> failures,
+    bool Function()? isCancelled,
   ) {
+    _throwIfCancelled(isCancelled);
     List<FileSystemEntity> entities;
     try {
       entities = directory.listSync(followLinks: false);
@@ -348,6 +356,7 @@ class MangaScanner {
       return;
     }
     for (final entity in entities) {
+      _throwIfCancelled(isCancelled);
       final name = _leafName(entity.path);
       if (isIgnoredMangaPath(name)) continue;
       final relative = parent.relativePath.isEmpty
@@ -361,7 +370,7 @@ class MangaScanner {
           location: entity.path,
         );
         parent.children.add(child);
-        _listLocal(entity, child, warnings, failures);
+        _listLocal(entity, child, warnings, failures, isCancelled);
       } else if (entity is File) {
         if (!isMangaImageName(name) && !isMangaArchiveName(name)) continue;
         int? size;
@@ -388,7 +397,11 @@ class MangaScanner {
     }
   }
 
-  _Node _treeFromDocuments(String root, MangaDocumentTree tree) {
+  _Node _treeFromDocuments(
+    String root,
+    MangaDocumentTree tree,
+    bool Function()? isCancelled,
+  ) {
     final rootName = tree.name.trim().isEmpty
         ? _rootName(root)
         : tree.name.trim();
@@ -419,6 +432,7 @@ class MangaScanner {
     }
 
     for (final entry in tree.entries) {
+      _throwIfCancelled(isCancelled);
       final relative = normalizeArchivePath(entry.relativePath);
       if (relative.isEmpty || isIgnoredMangaPath(relative)) continue;
       final leaf = entry.name.trim().isEmpty
@@ -489,6 +503,7 @@ class MangaScanner {
     required List<MangaScanFailure> failures,
     required bool Function()? isCancelled,
   }) async {
+    _throwIfCancelled(isCancelled);
     final candidates = <_ChapterCandidate>[];
     final names = <String, MangaFilename>{};
     final comicInfo = <String, MangaComicInfo>{};
@@ -553,6 +568,7 @@ class MangaScanner {
         sourceStamp,
       );
       if (cachedCandidates != null) {
+        _throwIfCancelled(isCancelled);
         candidates.addAll(cachedCandidates);
         continue;
       }
@@ -590,6 +606,7 @@ class MangaScanner {
           // A cached page list alone cannot reproduce embedded metadata.
           sourceStamp: entries.first.hasComicInfo ? null : sourceStamp,
           candidates: candidates,
+          isCancelled: isCancelled,
         );
       } on MangaScanCancelled {
         rethrow;
@@ -626,14 +643,19 @@ class MangaScanner {
             .toList(),
       );
       for (final folder in subfolders) {
+        _throwIfCancelled(isCancelled);
         if (_isVolumeName(folder.name)) {
           names[folder.location ?? folder.relativePath] = parseMangaFilename(
             folder.name,
           );
-          _appendFolderVolumeChapters(folder: folder, candidates: candidates);
+          _appendFolderVolumeChapters(
+            folder: folder,
+            candidates: candidates,
+            isCancelled: isCancelled,
+          );
           continue;
         }
-        final images = _collectImages(folder);
+        final images = _collectImages(folder, isCancelled: isCancelled);
         if (images.isEmpty) continue;
         candidates.add(
           _ChapterCandidate(
@@ -713,6 +735,7 @@ class MangaScanner {
 
       final chapters = <MangaChapter>[];
       for (final candidate in candidates) {
+        _throwIfCancelled(isCancelled);
         final parsed = names[candidate.source];
         final info = comicInfo[candidate.source];
         var label = candidate.title;
@@ -930,6 +953,7 @@ class MangaScanner {
     required List<MangaArchiveEntry> entries,
     required String? sourceStamp,
     required List<_ChapterCandidate> candidates,
+    required bool Function()? isCancelled,
   }) {
     final archiveTitle = _stripExtension(archive.name);
     final entryByName = {
@@ -941,6 +965,7 @@ class MangaScanner {
     ], archiveTitle);
     final multipleGroups = groups.length > 1;
     for (final group in groups) {
+      _throwIfCancelled(isCancelled);
       final suffix = group.isChaptered
           ? group.folderPath
           : (multipleGroups ? '__root__' : '');
@@ -985,8 +1010,9 @@ class MangaScanner {
   void _appendFolderVolumeChapters({
     required _Node folder,
     required List<_ChapterCandidate> candidates,
+    required bool Function()? isCancelled,
   }) {
-    final images = _collectImages(folder);
+    final images = _collectImages(folder, isCancelled: isCancelled);
     if (images.isEmpty) return;
     final prefix = folder.relativePath.isEmpty ? '' : '${folder.relativePath}/';
     final groups = _groupDetectedItems([
@@ -1255,14 +1281,16 @@ class MangaScanner {
     }
   }
 
-  List<_Node> _collectImages(_Node folder) {
+  List<_Node> _collectImages(_Node folder, {bool Function()? isCancelled}) {
     final images = <_Node>[];
     void visit(_Node node) {
+      _throwIfCancelled(isCancelled);
       for (final child in _sorted(
         node.children
             .where((item) => !isIgnoredMangaPath(item.relativePath))
             .toList(),
       )) {
+        _throwIfCancelled(isCancelled);
         if (child.isDirectory) {
           visit(child);
         } else if (isMangaImageName(child.name) && child.location != null) {
@@ -1331,6 +1359,182 @@ class _Node {
   final List<_Node> children = [];
 }
 
+typedef _LocalScanRequest = (
+  String,
+  String,
+  MangaScanOptions,
+  List<Manga>,
+  SendPort,
+);
+
+FailureReason _failureReasonByName(String name) {
+  for (final reason in FailureReason.values) {
+    if (reason.name == name) return reason;
+  }
+  return FailureReason.unknown;
+}
+
+Future<(MangaScanResult, Map<String, List<int>>)> _scanLocalRootInBackground(
+  String root,
+  String coverDirectory,
+  MangaScanOptions options,
+  List<Manga> cached, {
+  bool Function()? isCancelled,
+  Future<void>? cancellation,
+}) async {
+  final results = ReceivePort();
+  final errors = ReceivePort();
+  final exits = ReceivePort();
+  final exit = Completer<void>();
+  final message = Completer<List<Object?>>();
+  Isolate? isolate;
+  SendPort? cancelPort;
+  var cancelRequested = false;
+  Timer? poll;
+  Timer? kill;
+  Timer? exitGuard;
+
+  void requestCancel() {
+    if (!cancelRequested) {
+      cancelRequested = true;
+      cancelPort?.send(true);
+    }
+    kill ??= Timer(const Duration(milliseconds: 150), () {
+      if (!message.isCompleted) {
+        isolate?.kill(priority: Isolate.immediate);
+      }
+    });
+  }
+
+  exits.listen((_) {
+    if (!exit.isCompleted) exit.complete();
+    if (message.isCompleted) return;
+    if (cancelRequested) {
+      message.complete(const ['cancelled']);
+      return;
+    }
+    // Final messages and the exit notification use different ports. Give a
+    // returned result a chance to arrive, but never leave the scan pending.
+    exitGuard = Timer(const Duration(milliseconds: 50), () {
+      if (!message.isCompleted) {
+        message.complete([
+          'failure',
+          'Manga scan worker stopped before returning a result',
+          FailureReason.unknown.name,
+        ]);
+      }
+    });
+  });
+  errors.listen((data) {
+    if (!message.isCompleted) {
+      message.complete([
+        'failure',
+        'Manga scan worker failed: $data',
+        FailureReason.unknown.name,
+      ]);
+    }
+  });
+  results.listen((data) {
+    if (data is List && data.isNotEmpty && data[0] == 'ready') {
+      cancelPort = data[1] as SendPort;
+      if (cancelRequested) cancelPort?.send(true);
+      return;
+    }
+    if (data is List && !message.isCompleted) {
+      message.complete(data.cast<Object?>());
+    }
+  });
+
+  try {
+    isolate = await Isolate.spawn<_LocalScanRequest>(
+      _scanLocalRootWorker,
+      (root, coverDirectory, options, cached, results.sendPort),
+      onError: errors.sendPort,
+      onExit: exits.sendPort,
+      errorsAreFatal: true,
+    );
+    cancellation?.then((_) => requestCancel());
+    if (isCancelled?.call() ?? false) requestCancel();
+    poll = Timer.periodic(const Duration(milliseconds: 2), (_) {
+      if (!cancelRequested && (isCancelled?.call() ?? false)) {
+        requestCancel();
+      }
+    });
+
+    final payload = await message.future;
+    await exit.future;
+    final kind = payload.isNotEmpty ? payload[0] : null;
+    if (kind == 'failure') {
+      final failureMessage = payload.length > 1 && payload[1] is String
+          ? payload[1] as String
+          : 'Unable to scan manga folder';
+      final reason = payload.length > 2 && payload[2] is String
+          ? _failureReasonByName(payload[2] as String)
+          : FailureReason.unknown;
+      throw MangaScanException(failureMessage, reason: reason);
+    }
+    if (kind == 'cancelled' ||
+        cancelRequested ||
+        (isCancelled?.call() ?? false)) {
+      throw const MangaScanCancelled();
+    }
+    if (kind != 'result' || payload.length < 3) {
+      throw const MangaScanException('Manga scan worker returned no result');
+    }
+    return (
+      payload[1] as MangaScanResult,
+      payload[2] as Map<String, List<int>>,
+    );
+  } finally {
+    poll?.cancel();
+    kill?.cancel();
+    exitGuard?.cancel();
+    results.close();
+    errors.close();
+    exits.close();
+    final worker = isolate;
+    if (worker != null && !exit.isCompleted) {
+      worker.kill(priority: Isolate.immediate);
+      await exit.future;
+    }
+  }
+}
+
+Future<void> _scanLocalRootWorker(_LocalScanRequest request) async {
+  final commands = ReceivePort();
+  request.$5.send(['ready', commands.sendPort]);
+  var cancelled = false;
+  commands.listen((_) {
+    cancelled = true;
+  });
+  try {
+    final metrics = MangaScanMetrics();
+    final result = await runWithMangaScanMetrics(
+      metrics,
+      () => _scanLocalRootInIsolate((
+        request.$1,
+        request.$2,
+        request.$3,
+        request.$4,
+      ), () => cancelled),
+    );
+    if (cancelled) {
+      Isolate.exit(request.$5, const ['cancelled']);
+    }
+    Isolate.exit(request.$5, ['result', result, metrics.toTransferable()]);
+  } on MangaScanCancelled {
+    Isolate.exit(request.$5, const ['cancelled']);
+  } on MangaScanException catch (error) {
+    Isolate.exit(request.$5, ['failure', error.message, error.reason.name]);
+  } catch (error) {
+    Isolate.exit(request.$5, [
+      'failure',
+      'Unable to scan manga folder: $error',
+      failureReason(error).name,
+    ]);
+  }
+}
+
 Future<MangaScanResult> _scanLocalRootInIsolate(
   (
     String root,
@@ -1339,6 +1543,7 @@ Future<MangaScanResult> _scanLocalRootInIsolate(
     List<Manga> cached,
   )
   request,
+  bool Function()? isCancelled,
 ) async {
   final scanner = MangaScanner(
     coverCache: MangaCoverCache(Directory(request.$2)),
@@ -1350,6 +1555,7 @@ Future<MangaScanResult> _scanLocalRootInIsolate(
     const LocalMangaSourceAccess(),
     request.$3,
     request.$4,
+    isCancelled,
   );
 }
 

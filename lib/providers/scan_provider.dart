@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'library_provider.dart';
+import 'settings_provider.dart';
 import '../core/logger.dart';
 import '../core/operation.dart';
 import '../data/services/file_discovery_service.dart';
@@ -21,16 +23,34 @@ enum ScanOutcome {
   completed,
 }
 
+/// Why a folder is being scanned. Retry keeps the original intent so a new
+/// folder that failed before its saved-root write still saves on retry.
+enum ScanIntent { refresh, add }
+
+class ScanTarget {
+  const ScanTarget(this.folder, {this.intent = ScanIntent.refresh});
+
+  final String folder;
+  final ScanIntent intent;
+}
+
 class ScanState {
   const ScanState({
     this.running = false,
     this.stopping = false,
     this.completed = 0,
     this.total = 0,
+    this.attempted = 0,
+    this.committed = 0,
+    this.skipped = 0,
+    this.failed = 0,
     this.errors = const [],
     this.warnings = 0,
     this.unclassified = 0,
     this.metadataIssues = const {},
+    this.metadataAttempted = 0,
+    this.metadataCompleted = 0,
+    this.enrichmentCancelled = false,
     this.cancelled = false,
     this.blockedByMaintenance = false,
   });
@@ -42,10 +62,28 @@ class ScanState {
   final bool stopping;
   final int completed;
   final int total;
+
+  /// Folder scans started. [completed] mirrors this for existing progress UI.
+  final int attempted;
+
+  /// Folder scans whose local transaction committed, even when optional
+  /// metadata enrichment was cancelled afterwards.
+  final int committed;
+
+  /// Folders never attempted because cancellation stopped the scan first.
+  final int skipped;
+
+  /// Folder scans that failed or completed with reported per-location errors.
+  final int failed;
   final List<String> errors;
   final int warnings;
   final int unclassified;
   final Map<MetadataReason, int> metadataIssues;
+
+  /// Optional online enrichment reported separately from local commits.
+  final int metadataAttempted;
+  final int metadataCompleted;
+  final bool enrichmentCancelled;
   final bool cancelled;
   final bool blockedByMaintenance;
 
@@ -66,8 +104,17 @@ class ScanState {
     bool? stopping,
     int? completed,
     int? total,
+    int? attempted,
+    int? committed,
+    int? skipped,
+    int? failed,
     List<String>? errors,
     int? warnings,
+    int? unclassified,
+    Map<MetadataReason, int>? metadataIssues,
+    int? metadataAttempted,
+    int? metadataCompleted,
+    bool? enrichmentCancelled,
     bool? cancelled,
     bool? blockedByMaintenance,
   }) {
@@ -76,10 +123,17 @@ class ScanState {
       stopping: stopping ?? this.stopping,
       completed: completed ?? this.completed,
       total: total ?? this.total,
+      attempted: attempted ?? this.attempted,
+      committed: committed ?? this.committed,
+      skipped: skipped ?? this.skipped,
+      failed: failed ?? this.failed,
       errors: errors ?? this.errors,
       warnings: warnings ?? this.warnings,
-      unclassified: unclassified,
-      metadataIssues: metadataIssues,
+      unclassified: unclassified ?? this.unclassified,
+      metadataIssues: metadataIssues ?? this.metadataIssues,
+      metadataAttempted: metadataAttempted ?? this.metadataAttempted,
+      metadataCompleted: metadataCompleted ?? this.metadataCompleted,
+      enrichmentCancelled: enrichmentCancelled ?? this.enrichmentCancelled,
       cancelled: cancelled ?? this.cancelled,
       blockedByMaintenance: blockedByMaintenance ?? this.blockedByMaintenance,
     );
@@ -91,20 +145,25 @@ final scanProvider = NotifierProvider<ScanController, ScanState>(
 );
 
 class ScanController extends StandaloneNotifier<ScanState> {
-  ScanController(FileDiscoveryService scanner) : _scanner = scanner {
+  ScanController(FileDiscoveryService scanner, {this.persistAddedFolder})
+    : _scanner = scanner {
     initDetached(const ScanState());
   }
 
   ScanController.fromProvider();
 
   late FileDiscoveryService _scanner;
+  Future<bool> Function(String path)? persistAddedFolder;
   bool _cancel = false;
   Completer<void>? _cancellation;
   bool Function()? _maintenanceBlocked;
+  List<ScanTarget> _retryTargets = const [];
 
   @override
   ScanState build() {
     _scanner = ref.watch(scannerProvider);
+    persistAddedFolder = (path) =>
+        ref.read(savedFoldersProvider.notifier).addFolder(path);
     _maintenanceBlocked = () => ref.read(maintenanceGateProvider);
     ref.onDispose(_abort);
     return attach(const ScanState());
@@ -131,10 +190,26 @@ class ScanController extends StandaloneNotifier<ScanState> {
   /// Hides a finished scan result without disturbing the library.
   void dismissResult() {
     if (state.running) return;
+    _retryTargets = const [];
     state = const ScanState();
   }
 
-  Future<ScanState> scan(List<String> folders) async {
+  Future<ScanState> scan(List<String> folders) =>
+      scanTargets([for (final folder in folders) ScanTarget(folder)]);
+
+  /// Adds and scans a new folder. The saved-root write is owned by the scan
+  /// transaction so retry preserves add intent without a duplicate save.
+  Future<ScanState> addFolder(String path) =>
+      scanTargets([ScanTarget(path, intent: ScanIntent.add)]);
+
+  /// Retries only folders that failed, reusing each folder's original intent.
+  Future<ScanState> retryFailed() {
+    final targets = _retryTargets;
+    if (targets.isEmpty) return Future.value(state);
+    return scanTargets(targets);
+  }
+
+  Future<ScanState> scanTargets(List<ScanTarget> targets) async {
     if (state.running) return state;
     if (_maintenanceBlocked?.call() ?? false) {
       return const ScanState(blockedByMaintenance: true);
@@ -142,40 +217,76 @@ class ScanController extends StandaloneNotifier<ScanState> {
     _cancel = false;
     final cancellation = Completer<void>();
     _cancellation = cancellation;
-    var completed = 0;
     var warnings = 0;
     var unclassified = 0;
+    var metadataAttempted = 0;
+    var metadataCompleted = 0;
     final issues = <MetadataReason, int>{};
     var cancelled = false;
+    var enrichmentCancelled = false;
     final errors = <String>[];
-    final roots = folders.toSet().toList();
+    final failedTargets = <ScanTarget>[];
+    final unique = <String, ScanTarget>{};
+    for (final target in targets) {
+      final existing = unique[target.folder];
+      if (existing == null ||
+          (existing.intent == ScanIntent.refresh &&
+              target.intent == ScanIntent.add)) {
+        unique[target.folder] = target;
+      }
+    }
+    final roots = unique.values.toList(growable: false);
     if (roots.isEmpty) {
+      _retryTargets = const [];
       state = const ScanState();
       return state;
     }
+    var attempted = 0;
+    var committed = 0;
     state = ScanState(running: true, total: roots.length);
 
-    for (final folder in roots) {
+    for (var index = 0; index < roots.length; index++) {
+      final target = roots[index];
       if (_cancel || cancelled || !mounted) {
         cancelled = true;
         break;
       }
+      attempted++;
       try {
         final result = await _scanner.scanAndGroupFiles(
-          folder,
+          target.folder,
           isCancelled: () => _cancel || !mounted,
           cancellation: cancellation.future,
         );
         warnings += result.warnings.length;
         unclassified += result.unclassified;
+        metadataAttempted += result.metadataAttempted;
+        metadataCompleted += result.metadataCompleted;
         result.metadataIssues.forEach((reason, count) {
           issues[reason] = (issues[reason] ?? 0) + count;
         });
-        if (result.cancelled) cancelled = true;
+        if (result.committed) {
+          committed++;
+          if (target.intent == ScanIntent.add) {
+            final saved = await _persistAddedFolderSafely(target.folder);
+            if (!saved) {
+              errors.add(target.folder);
+              failedTargets.add(target);
+            }
+          }
+        }
+        if (result.cancelled) {
+          cancelled = true;
+          if (result.enrichmentCancelled) enrichmentCancelled = true;
+        }
       } catch (error, stack) {
-        // A cancelled folder may surface an interrupted read; that is not a
-        // local failure the user should be asked to retry.
-        if (!_cancel && !cancelled) {
+        final cancellationError =
+            error is PlatformException && error.code == 'cancelled';
+        if (cancellationError) {
+          cancelled = true;
+        } else {
+          // A real per-folder failure is recorded even when cancellation was
+          // requested at roughly the same time; cancellation must not hide it.
           final failure = OperationFailure(
             OperationAttempt('scan'),
             'discovery',
@@ -190,21 +301,29 @@ class ScanController extends StandaloneNotifier<ScanState> {
             error: error,
             stackTrace: stack,
           );
-          errors.add(folder);
+          errors.add(target.folder);
+          failedTargets.add(target);
         }
       }
-      completed++;
       if (!mounted) return const ScanState(cancelled: true);
       if (_cancel) cancelled = true;
-      final running = !cancelled && completed < roots.length;
+      final remaining = roots.length - attempted;
+      final running = !cancelled && remaining > 0;
       state = ScanState(
         running: running,
-        completed: completed,
+        completed: attempted,
         total: roots.length,
+        attempted: attempted,
+        committed: committed,
+        skipped: cancelled ? remaining : 0,
+        failed: errors.length,
         errors: List.unmodifiable(errors),
         warnings: warnings,
         unclassified: unclassified,
         metadataIssues: Map.unmodifiable(issues),
+        metadataAttempted: metadataAttempted,
+        metadataCompleted: metadataCompleted,
+        enrichmentCancelled: enrichmentCancelled,
         cancelled: cancelled,
       );
       if (!running) break;
@@ -212,16 +331,67 @@ class ScanController extends StandaloneNotifier<ScanState> {
 
     if (!mounted) return const ScanState(cancelled: true);
     if (_cancel) cancelled = true;
+    final remaining = roots.length - attempted;
     state = ScanState(
-      completed: completed,
+      completed: attempted,
       total: roots.length,
+      attempted: attempted,
+      committed: committed,
+      skipped: cancelled ? remaining : 0,
+      failed: errors.length,
       errors: List.unmodifiable(errors),
       warnings: warnings,
       unclassified: unclassified,
       metadataIssues: Map.unmodifiable(issues),
+      metadataAttempted: metadataAttempted,
+      metadataCompleted: metadataCompleted,
+      enrichmentCancelled: enrichmentCancelled,
       cancelled: cancelled,
     );
+    _retryTargets = List.unmodifiable(failedTargets);
     return state;
+  }
+
+  Future<bool> _persistAddedFolderSafely(String path) async {
+    final persist = persistAddedFolder;
+    if (persist == null) return true;
+    try {
+      final saved = await persist(path);
+      if (!saved) {
+        final failure = OperationFailure(
+          OperationAttempt('scan'),
+          'commit',
+          const WriteRejected(),
+          StackTrace.current,
+          reason: FailureReason.writeRejected,
+        );
+        AppLog.error(
+          'Anime folder save failed',
+          event: 'anime.scan.failed',
+          source: 'scan_provider',
+          data: failure.fields,
+          error: failure.cause,
+          stackTrace: failure.stack,
+        );
+      }
+      return saved;
+    } catch (error, stack) {
+      final failure = OperationFailure(
+        OperationAttempt('scan'),
+        'commit',
+        error,
+        stack,
+      );
+      AppLog.error(
+        'Anime folder save failed',
+        event: 'anime.scan.failed',
+        source: 'scan_provider',
+        data: failure.fields,
+        error: error,
+        stackTrace: stack,
+      );
+      return false;
+    }
   }
 
   void dispose() {

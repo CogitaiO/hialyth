@@ -78,6 +78,7 @@ class _ControlledMangaScanner extends MangaScanner {
     MangaScanOptions? options,
     List<Manga>? cachedLibrary,
     bool Function()? isCancelled,
+    Future<void>? cancellation,
   }) {
     scanCalls++;
     started?.complete();
