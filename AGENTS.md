@@ -18,7 +18,8 @@ For UI work:
 ## Git Workflow
 
 - Start task branches from an up-to-date `develop`. Integrate accepted work into `develop` after tests. Keep `master` for stable releases. Use separate worktrees for parallel tasks and run heavy checks one at a time across all worktrees.
-- Public beta tags belong on reviewed `develop` commits; stable tags belong on `master`. Keep experimental builds untagged. Never reuse a published tag or build number.
+- Before every public beta, open a pull request targeting `develop` with the release changes, version and changelog. Wait for required checks and review, then verify the PR has merged into `origin/develop`. Only then create and push the beta tag on the reviewed integration commit. If integration is blocked, report the PR link and blocker and leave the beta untagged.
+- Stable tags belong on `master`. Keep experimental builds untagged. Never reuse a published tag or build number.
 - Internal plans and audit reports belong in the separate local `../hialyth-internal` repository when available. Never include these documents in public commits. Check the entire outgoing history before publishing: ignoring a file does not remove earlier commits. Transfer only reviewed changes from branches containing internal documents.
 
 - Create a new branch for each reasonably significant, distinct task; use judgment for minor work.
