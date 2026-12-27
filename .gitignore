@@ -63,7 +63,6 @@ key.properties
 /AGENTS.md.backup
 /AGENTS.md.bak-*
 # Local documentation stays outside version control.
-*.md
 /docs/
 /ARCHITECTURE_AUDIT.md
 /CRITICAL.md
@@ -81,3 +80,5 @@ key.properties
 /.opencode/
 /.vscode/
 /opencode.json
+/test/fixtures/manga-archive-recognition.md
+/test/fixtures/modernization-m*.md
