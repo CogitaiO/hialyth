@@ -81,6 +81,7 @@ void main() {
     _Repository repository, {
     List<String> collections = const [],
     bool details = false,
+    Color? artwork,
     Size size = const Size(390, 800),
     double textScale = 1,
     List<String> episodes = const [],
@@ -135,7 +136,7 @@ void main() {
                         context,
                         ref,
                         anime,
-                        Theme.of(context).colorScheme.primary,
+                        artwork ?? Theme.of(context).colorScheme.primary,
                       ),
                       child: const Text('Open'),
                     ),
@@ -163,6 +164,21 @@ void main() {
         ),
       )
       .position;
+
+  testWidgets('Cancel stays readable on a dark artwork dialog', (tester) async {
+    await mount(tester, _Repository(), artwork: const Color(0xFF564496));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final label = find.text('Cancel');
+    final ink = DefaultTextStyle.of(tester.element(label)).style.color!;
+    final surface = tester
+        .widget<AlertDialog>(find.byType(AlertDialog))
+        .backgroundColor!;
+    expect(
+      (ink.computeLuminance() + .05) / (surface.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
 
   testWidgets('collection dialog inherits the shared corner radius', (
     tester,
