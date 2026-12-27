@@ -170,10 +170,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                         text: MetadataSanitizer.cleanDescription(
                           anime.descripion!,
                         ),
-                        style: text.bodyLarge?.copyWith(
-                          color: tokens.textSecondary,
-                          height: 1.55,
-                        ),
                       )
                     else
                       Text(

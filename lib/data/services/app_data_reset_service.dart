@@ -17,14 +17,7 @@ class SystemArchiveCacheCleaner implements ArchiveCacheCleaner {
   const SystemArchiveCacheCleaner();
 
   @override
-  Future<void> clear() async {
-    try {
-      await const MangaDocuments().clearCache();
-    } catch (_) {
-      // Cache cleanup is best-effort and must not delete user media or block
-      // other scoped reset operations when the platform channel is absent.
-    }
-  }
+  Future<void> clear() => const MangaDocuments().clearCache();
 }
 
 Future<void> defaultClearImageCache() async {
@@ -66,9 +59,12 @@ class AppDataResetService {
   /// materialized archive/page copies. Library records, settings and media
   /// files on disk are preserved.
   Future<void> clearCache() async {
-    await _coverCache.clear();
-    await _archiveCacheCleaner.clear();
-    await _clearImageCache();
+    final manualPaths = await mangaRepository.manualCoverPaths();
+    await Future.wait([
+      _coverCache.clear(keepPaths: manualPaths),
+      _archiveCacheCleaner.clear(),
+      _clearImageCache(),
+    ]);
   }
 
   /// Removes the anime database records (including embedded progress, notes

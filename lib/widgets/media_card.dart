@@ -431,9 +431,6 @@ class _AnimeCardState extends ConsumerState<AnimeCard> {
           final l10n = dialogContext.l10n;
           return AlertDialog(
             backgroundColor: tokens.containerHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.xl),
-            ),
             title: Text(
               l10n.detailsRemoveConfirmTitle(widget.anime.title),
               style: TextStyle(color: tokens.textPrimary),

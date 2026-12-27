@@ -71,6 +71,19 @@ void main() {
         find.byType(Scaffold),
         matchesGoldenFile('goldens/design_system_gallery_$label.png'),
       );
+      // The description samples are below the initial golden viewport.
+      final toggle = find.text('Read more');
+      await tester.scrollUntilVisible(
+        toggle,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Short synopsis.'), findsOneWidget);
+      expect(toggle, findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
     });
   }
 }

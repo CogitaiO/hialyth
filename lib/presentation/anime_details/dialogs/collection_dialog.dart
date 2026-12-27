@@ -135,9 +135,6 @@ class _CollectionDialogState extends State<CollectionDialog> {
       child: AlertDialog(
         scrollable: true,
         backgroundColor: tokens.containerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-        ),
         title: Text(context.l10n.detailsCollection),
         content: SizedBox(
           width: 300,
@@ -224,7 +221,11 @@ class _CollectionDialogState extends State<CollectionDialog> {
         ),
         actions: [
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(64, 48),
+              foregroundColor: accentInk,
+              disabledForegroundColor: tokens.textDisabled,
+            ),
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
             child: Text(context.l10n.dialogCancel),
           ),

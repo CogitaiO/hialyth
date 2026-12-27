@@ -144,6 +144,17 @@ class MangaRepository {
   Future<List<Manga>> getAllMangas() async =>
       _sorted(await db.mangas.where().findAll());
 
+  Future<Set<String>> manualCoverPaths() async {
+    final paths = await db.mangas
+        .filter()
+        .coverSourceKeyEqualTo('manual')
+        .or()
+        .coverSourceKeyStartsWith('manual:')
+        .coverCachePathProperty()
+        .findAll();
+    return paths.whereType<String>().toSet();
+  }
+
   Future<Manga?> getMangaById(Id id) => db.mangas.get(id);
 
   Future<Manga?> getMangaBySourceKey(String sourceKey) =>

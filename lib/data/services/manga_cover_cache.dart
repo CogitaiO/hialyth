@@ -140,13 +140,17 @@ class MangaCoverCache {
     }
   }
 
-  Future<void> clear() async {
-    try {
-      if (await directory.exists()) {
-        await directory.delete(recursive: true);
+  Future<void> clear({required Set<String> keepPaths}) async {
+    if (!await directory.exists()) return;
+    if (keepPaths.isEmpty) {
+      await directory.delete(recursive: true);
+      return;
+    }
+    // Manual selections share this flat directory with generated covers.
+    await for (final entry in directory.list(followLinks: false)) {
+      if (entry is File && !keepPaths.contains(entry.path)) {
+        await entry.delete();
       }
-    } catch (_) {
-      // Best effort; stale covers are harmless.
     }
   }
 
