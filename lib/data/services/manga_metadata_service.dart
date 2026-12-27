@@ -1,38 +1,29 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
-import 'metadata_sanitizer.dart';
 import 'metadata_source.dart';
-
-class MangaMetadataException implements Exception {
-  const MangaMetadataException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
+import 'shikimori_service.dart';
 
 typedef MangaMetadataCandidate = MetadataCandidate;
 typedef MangaMetadata = MetadataDetails;
 
-/// Shikimori metadata client for local manga titles. All methods are pure
-/// lookups: callers cache the result locally and keep working offline.
 class MangaMetadataService {
   MangaMetadataService({
+    MetadataSource? source,
     http.Client? client,
-    this.baseUrl = 'https://shikimori.one',
+    String baseUrl = 'https://shikimori.one',
     this.timeout = const Duration(seconds: 8),
   }) : _client = client ?? http.Client(),
-       _ownsClient = client == null;
+       _ownsClient = client == null {
+    _source =
+        source ??
+        ShikimoriService(client: _client, baseUrl: baseUrl, timeout: timeout);
+  }
 
-  static const sourceName = 'shikimori';
-
+  late final MetadataSource _source;
   final http.Client _client;
   final bool _ownsClient;
-  final String baseUrl;
   final Duration timeout;
 
   void dispose() {
@@ -42,135 +33,34 @@ class MangaMetadataService {
   Future<List<MangaMetadataCandidate>> search(
     String query, {
     int limit = 10,
-  }) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) return const [];
-    final uri = Uri.parse(
-      '$baseUrl/api/mangas?search=${Uri.encodeComponent(trimmed)}&limit=$limit',
-    );
-    final response = await _get(uri);
-    final data = jsonDecode(utf8.decode(response.bodyBytes));
-    if (data is! List) return const [];
-    final results = <MangaMetadataCandidate>[];
-    for (final raw in data) {
-      if (raw is! Map) continue;
-      final map = Map<String, dynamic>.from(raw);
-      final id = map['id']?.toString() ?? '';
-      final name = (map['name'] as String? ?? '').trim();
-      if (id.isEmpty || name.isEmpty) continue;
-      final russian = (map['russian'] as String? ?? '').trim();
-      results.add(
-        MangaMetadataCandidate(
-          source: sourceName,
-          externalId: id,
-          title: russian.isNotEmpty ? russian : name,
-          alternativeTitles: _alternativeTitles(
-            map,
-            primary: russian.isNotEmpty ? russian : name,
-          ),
-          coverUrl: _imageUrl(map),
-          kind: _stringOrNull(map['kind']),
-          status: _stringOrNull(map['status']),
-          year: _yearFrom(map),
-          score: _doubleOrNull(map['score']),
-        ),
-      );
-    }
-    return results;
-  }
+  }) async =>
+      (await _source.search(MetadataKind.manga, query)).take(limit).toList();
 
-  Future<MangaMetadata?> fetchDetails(String externalId) async {
-    if (externalId.trim().isEmpty) return null;
-    final uri = Uri.parse(
-      '$baseUrl/api/mangas/${Uri.encodeComponent(externalId.trim())}',
-    );
-    final response = await _get(uri);
-    final raw = jsonDecode(utf8.decode(response.bodyBytes));
-    if (raw is! Map) return null;
-    final map = Map<String, dynamic>.from(raw);
-    final name = (map['name'] as String? ?? '').trim();
-    final russian = (map['russian'] as String? ?? '').trim();
-    final title = russian.isNotEmpty ? russian : name;
-    if (title.isEmpty) return null;
-    final description = MetadataSanitizer.cleanDescription(
-      (map['description'] as String? ?? '').trim(),
-    );
-    final genres = <String>[];
-    final rawGenres = map['genres'];
-    if (rawGenres is List) {
-      for (final item in rawGenres) {
-        if (item is Map) {
-          final genre = (item['russian'] as String? ?? '').trim().isNotEmpty
-              ? (item['russian'] as String).trim()
-              : (item['name'] as String? ?? '').trim();
-          if (genre.isNotEmpty && !genres.contains(genre)) genres.add(genre);
-        } else if (item is String && item.trim().isNotEmpty) {
-          genres.add(item.trim());
-        }
-      }
-    }
-    final authors = <String>[];
-    for (final key in ['authors', 'people', 'author']) {
-      final value = map[key];
-      if (value is List) {
-        for (final item in value) {
-          if (item is Map) {
-            final russianAuthor = (item['russian'] as String? ?? '').trim();
-            final author = russianAuthor.isNotEmpty
-                ? russianAuthor
-                : (item['name'] as String? ?? '').trim();
-            if (author.isNotEmpty && !authors.contains(author)) {
-              authors.add(author);
-            }
-          } else if (item is String && item.trim().isNotEmpty) {
-            authors.add(item.trim());
-          }
-        }
-      } else if (value is String && value.trim().isNotEmpty) {
-        authors.add(value.trim());
-      }
-    }
-    return MangaMetadata(
-      source: sourceName,
-      externalId: externalId.trim(),
-      title: title,
-      alternativeTitles: _alternativeTitles(map, primary: title),
-      description: description,
-      genres: genres,
-      author: authors.join(', '),
-      status: (_stringOrNull(map['status']) ?? '').trim(),
-      year: _yearFrom(map),
-      kind: _stringOrNull(map['kind']),
-      coverUrl: _imageUrl(map),
-      score: _doubleOrNull(map['score']),
-    );
-  }
+  Future<MangaMetadata?> fetchDetails(String externalId) =>
+      _source.fetchDetails(MetadataKind.manga, externalId);
 
-  /// Auto-match a local title. Exact normalized title matches win over the
-  /// first search hit; ambiguity still returns the best candidate for review in
-  /// the UI.
   Future<MangaMetadata?> fetchBestMatch(String title) async {
     try {
       final candidates = await search(title, limit: 5);
       if (candidates.isEmpty) return null;
       final normalized = _normalize(title);
-      MangaMetadataCandidate? best;
-      for (final candidate in candidates) {
-        final names = {
-          candidate.title,
-          ...candidate.alternativeTitles,
-        }.map(_normalize);
-        if (names.contains(normalized)) {
-          best = candidate;
-          break;
-        }
-      }
-      best ??= candidates.first;
+      final best = candidates.firstWhere(
+        (item) => [
+          item.title,
+          ...item.alternativeTitles,
+        ].any((name) => _normalize(name) == normalized),
+        orElse: () => candidates.first,
+      );
       return await fetchDetails(best.externalId);
     } catch (_) {
       return null;
     }
   }
+
+  String _normalize(String value) => value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
 
   Future<Uint8List?> downloadCover(String? url) async {
     if (url == null || url.trim().isEmpty) return null;
@@ -183,98 +73,4 @@ class MangaMetadataService {
       return null;
     }
   }
-
-  Future<http.Response> _get(Uri uri) async {
-    try {
-      final response = await _client.get(uri).timeout(timeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw MangaMetadataException(
-          'Shikimori returned ${response.statusCode}',
-        );
-      }
-      return response;
-    } on MangaMetadataException {
-      rethrow;
-    } catch (error) {
-      throw MangaMetadataException('Unable to reach Shikimori: $error');
-    }
-  }
-
-  String? _imageUrl(Map<String, dynamic> map) {
-    final image = map['image'];
-    String? raw;
-    if (image is Map) {
-      for (final key in ['original', 'preview', 'x190', 'x96', 'x48']) {
-        final value = image[key];
-        if (value is String && value.trim().isNotEmpty) {
-          raw = value.trim();
-          break;
-        }
-      }
-    } else if (image is String && image.trim().isNotEmpty) {
-      raw = image.trim();
-    }
-    if (raw == null) return null;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-    return raw.startsWith('/') ? '$baseUrl$raw' : '$baseUrl/$raw';
-  }
-
-  List<String> _alternativeTitles(
-    Map<String, dynamic> map, {
-    required String primary,
-  }) {
-    final titles = <String>[];
-    void addOne(Object? value) {
-      if (value is! String) return;
-      final text = value.trim();
-      if (text.isEmpty || text == primary) return;
-      if (!titles.contains(text)) titles.add(text);
-    }
-
-    void add(Object? value) {
-      if (value is List) {
-        for (final item in value) {
-          addOne(item);
-        }
-      } else {
-        addOne(value);
-      }
-    }
-
-    add(map['name']);
-    add(map['russian']);
-    add(map['english']);
-    add(map['japanese']);
-    add(map['synonyms']);
-    return titles;
-  }
-
-  int? _yearFrom(Map<String, dynamic> map) {
-    for (final key in ['aired_on', 'published_on', 'released_on', 'year']) {
-      final value = map[key];
-      if (value is int) return value;
-      if (value is String) {
-        final match = RegExp(r'(19|20)\d{2}').firstMatch(value);
-        if (match != null) return int.tryParse(match.group(0)!);
-      }
-    }
-    return null;
-  }
-
-  double? _doubleOrNull(Object? value) {
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value.trim());
-    return null;
-  }
-
-  String? _stringOrNull(Object? value) {
-    if (value == null) return null;
-    final text = value.toString().trim();
-    return text.isEmpty ? null : text;
-  }
-
-  String _normalize(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9а-яё]+', caseSensitive: false), ' ')
-      .trim();
 }

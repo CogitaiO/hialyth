@@ -93,7 +93,7 @@ void main() {
       if (request.url.path == '/api/animes') {
         return http.Response(
           jsonEncode([
-            {'id': 42},
+            {'id': 42, 'name': 'Test'},
           ]),
           200,
         );
@@ -102,6 +102,7 @@ void main() {
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
+              'id': 42, 'name': 'Test',
               'image': {'original': '/images/42.jpg'},
               'description':
                   '[b]Описание[/b]\n[[Миямото]] &amp; 日本語 🎉\n'
