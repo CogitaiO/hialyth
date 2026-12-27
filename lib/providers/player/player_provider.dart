@@ -25,6 +25,7 @@ import 'player_overlay_controller.dart';
 import 'player_state.dart';
 import 'anime_track_preferences.dart';
 import '../../core/logger.dart';
+import '../../core/operation.dart';
 import '../library_provider.dart';
 import '../settings_provider.dart';
 import '../standalone_notifier.dart';
@@ -147,7 +148,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           'Playback operation is unsupported by the playback backend.',
           event: 'player.operation.unsupported',
           source: 'player_provider',
-          data: {'operation': name},
+          data: {
+            ...OperationAttempt(name).fields,
+            'reason': error.failure.name,
+          },
           error: error,
           stackTrace: stack,
         );
@@ -157,7 +161,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         'Playback operation failed.',
         event: 'player.operation.failed',
         source: 'player_provider',
-        data: {'operation': name},
+        data: {...OperationAttempt(name).fields, 'reason': error.failure.name},
         error: error,
         stackTrace: stack,
       );
@@ -700,10 +704,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (!_current(generation)) return;
     await _awaitPendingCleanup();
     if (!_current(generation)) return;
+    final attempt = OperationAttempt('openVideo');
+    var stage = 'pause';
     try {
       await _engine.pause();
       if (!_current(generation)) return;
       if (!previous.isLoading && previous.errorCode == null) {
+        stage = 'persistProgress';
         await _progress.saveNow(
           animeId: previous.animeId,
           videoPath: previous.videoPath,
@@ -711,12 +718,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         );
       }
       if (!_current(generation)) return;
+      stage = 'probe';
       if (!await AndroidDocuments.exists(path)) {
         throw const FileSystemException('File missing');
       }
+      stage = 'library';
       final anime = await _repository.getAnimeById(animeId);
       if (!_current(generation)) return;
       final savedSeconds = _progress.restore(anime, path);
+      stage = 'tracks';
       final subsMap = AndroidDocuments.isDocumentUri(path)
           ? <String, List<String>>{}
           : await _applyExternalMedia(path, generation);
@@ -756,18 +766,22 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         _engine.resetTrackSelection,
       );
       _acceptTrackEvents = true;
+      stage = 'open';
       await _engine.open(path).timeout(const Duration(seconds: 10));
       if (!_current(generation)) return;
       _mediaOpened = true;
       _restoreTrackPreferences();
+      stage = 'duration';
       final duration = savedSeconds > 0
           ? await _waitForDuration()
           : await _engine.currentDuration;
       if (!_current(generation) || duration == null) return;
       if (savedSeconds > 0) {
+        stage = 'seek';
         await _engine.seek(Duration(seconds: savedSeconds));
       }
       if (!_current(generation)) return;
+      stage = 'play';
       await _engine.play();
       if (!_current(generation)) return;
       state = state.copyWith(
@@ -795,7 +809,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         'Video load failed.',
         event: 'player.video.load.failed',
         source: 'player_provider',
-        data: {'animeId': animeId, 'generation': generation},
+        data: {
+          ...attempt.fields,
+          'stage': stage,
+          'reason': error is PlaybackException
+              ? error.failure.name
+              : failureReason(error).name,
+          'animeId': stage == 'persistProgress' ? previous.animeId : animeId,
+          'generation': generation,
+        },
         error: error,
         stackTrace: stack,
       );

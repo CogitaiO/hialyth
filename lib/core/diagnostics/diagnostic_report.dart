@@ -17,6 +17,7 @@ final class DiagnosticReport {
     this.bytes,
     this.eventCount,
     this.previousIncluded,
+    this.incomplete,
   );
 
   final String id;
@@ -24,12 +25,18 @@ final class DiagnosticReport {
   final Uint8List bytes;
   final int eventCount;
   final bool previousIncluded;
+  final bool incomplete;
 
   static Future<DiagnosticReport> create({
     required Map<Object?, Object?> environment,
     required Map<String, Object> summary,
     required List<Map<String, Object?>> current,
     String? previousPath,
+    bool previousRequested = false,
+    bool historyTruncated = false,
+    bool flushPending = false,
+    bool environmentUnavailable = false,
+    bool summaryPartial = false,
   }) => Isolate.run(() async {
     final random = Random.secure();
     final id = List.generate(
@@ -40,9 +47,15 @@ final class DiagnosticReport {
     final recent = projection.project(
       current.skip(max(0, current.length - 200)),
     );
-    final previous = previousPath == null
-        ? const <Map<String, Object>>[]
-        : projection.project(await _previous(previousPath));
+    final history = previousPath == null
+        ? null
+        : await _previous(previousPath)
+              .timeout(const Duration(seconds: 3), onTimeout: () => null);
+    final previous = projection.project(history?.records ?? const []);
+    final previousPartial =
+        history != null &&
+        (history.partial || previous.length < history.records.length);
+    final currentPartial = historyTruncated || recent.length < current.length;
     final count = recent.length + previous.length;
     final all = [...previous, ...recent];
     const pretty = JsonEncoder.withIndent('  ');
@@ -56,7 +69,12 @@ final class DiagnosticReport {
         'events': count,
         'errors': all.where((e) => e['level'] == 'error').length,
         'warnings': all.where((e) => e['level'] == 'warning').length,
-        'previous': previousPath == null
+        'currentPartial': currentPartial,
+        'flushPending': flushPending,
+        'environmentUnavailable': environmentUnavailable,
+        'summaryPartial': summaryPartial,
+        if (previousPartial) 'previousPartial': true,
+        'previous': previousPath == null && !previousRequested
             ? 'excluded'
             : previous.isEmpty
             ? 'unavailable'
@@ -113,6 +131,11 @@ final class DiagnosticReport {
       bytes.asUnmodifiableView(),
       count,
       previous.isNotEmpty,
+      currentPartial ||
+          previousPartial ||
+          flushPending ||
+          environmentUnavailable ||
+          summaryPartial,
     );
   });
 }
@@ -149,13 +172,13 @@ Map<String, Object> _environment(
 
 /// Never scan the whole log directory or read unbounded files. Ignore a torn
 /// final write or a partial first record when taking a suffix.
-Future<List<Map>> _previous(String path) async {
+Future<({List<Map> records, bool partial})?> _previous(String path) async {
   final file = File(path);
   try {
     if (await FileSystemEntity.isLink(file.parent.path) ||
         await FileSystemEntity.type(path, followLinks: false) !=
             FileSystemEntityType.file) {
-      return [];
+      return null;
     }
     final reader = await file.open();
     try {
@@ -164,7 +187,7 @@ Future<List<Map>> _previous(String path) async {
       if (length > limit) await reader.setPosition(length - limit);
       final text = utf8.decode(await reader.read(limit), allowMalformed: true);
       final lines = text.split('\n');
-      lines.removeLast();
+      final torn = lines.removeLast().isNotEmpty;
       if (length > limit && lines.isNotEmpty) lines.removeAt(0);
       final records = <Map>[];
       for (final line in lines.reversed.take(200)) {
@@ -175,11 +198,14 @@ Future<List<Map>> _previous(String path) async {
           continue;
         }
       }
-      return records.reversed.toList();
+      return (
+        records: records.reversed.toList(),
+        partial: torn || length > limit || records.length < lines.length,
+      );
     } finally {
       await reader.close();
     }
   } on FileSystemException {
-    return [];
+    return null;
   }
 }

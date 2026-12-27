@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'library_provider.dart';
+import '../core/logger.dart';
+import '../core/operation.dart';
 import '../data/services/file_discovery_service.dart';
 import 'standalone_notifier.dart';
 
@@ -146,10 +148,26 @@ class ScanController extends StandaloneNotifier<ScanState> {
         );
         warnings += result.warnings.length;
         if (result.cancelled) cancelled = true;
-      } catch (_) {
+      } catch (error, stack) {
         // A cancelled folder may surface an interrupted read; that is not a
         // local failure the user should be asked to retry.
-        if (!_cancel && !cancelled) errors.add(folder);
+        if (!_cancel && !cancelled) {
+          final failure = OperationFailure(
+            OperationAttempt('scan'),
+            'discovery',
+            error,
+            stack,
+          );
+          AppLog.error(
+            'Anime scan failed',
+            event: 'anime.scan.failed',
+            source: 'scan_provider',
+            data: failure.fields,
+            error: error,
+            stackTrace: stack,
+          );
+          errors.add(folder);
+        }
       }
       completed++;
       if (!mounted) return const ScanState(cancelled: true);

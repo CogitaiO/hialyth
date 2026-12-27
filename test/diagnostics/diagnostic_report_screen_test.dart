@@ -101,6 +101,30 @@ void main() {
   );
 
   testWidgets(
+    'pending share expires and late completion cannot launch another chooser',
+    (tester) async {
+      final pending = Completer<void>();
+      var calls = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls++;
+        await pending.future;
+        return null;
+      });
+      await mount(tester);
+      await tap(tester, 'Share ZIP');
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sharing took too long'), findsOneWidget);
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'creation and sharing failures are recoverable and hide private errors',
     (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (

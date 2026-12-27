@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/diagnostics/diagnostic_report.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
+import '../../core/operation.dart';
 import '../../providers/diagnostics_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
@@ -11,7 +12,8 @@ import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
 
 class DiagnosticReportScreen extends ConsumerStatefulWidget {
-  const DiagnosticReportScreen({super.key});
+  const DiagnosticReportScreen({super.key, this.startup = false});
+  final bool startup;
 
   @override
   ConsumerState<DiagnosticReportScreen> createState() =>
@@ -29,16 +31,29 @@ class _DiagnosticReportScreenState
     try {
       await shareDiagnosticReport(report);
     } catch (error, stack) {
+      final failure = OperationFailure(
+        OperationAttempt('diagnostics'),
+        'share',
+        error,
+        stack,
+      );
       AppLog.error(
         'Could not open report sharing',
         event: 'diagnostics.share.failed',
         source: 'diagnostics',
+        data: failure.fields,
         error: error,
         stackTrace: stack,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.diagnosticShareFailed)),
+          SnackBar(
+            content: Text(
+              failure.reason == FailureReason.timeout
+                  ? context.l10n.diagnosticShareTimeout
+                  : context.l10n.diagnosticShareFailed,
+            ),
+          ),
         );
       }
     } finally {
@@ -50,7 +65,9 @@ class _DiagnosticReportScreenState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tokens = context.appTheme;
-    final provider = diagnosticReportProvider(_includePrevious);
+    final provider = widget.startup
+        ? startupReportProvider(_includePrevious)
+        : diagnosticReportProvider(_includePrevious);
     final result = ref.watch(provider);
     return Scaffold(
       backgroundColor: tokens.pageSurface,
@@ -63,7 +80,9 @@ class _DiagnosticReportScreenState
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
           children: [
-            Text(l10n.diagnosticPrivacy),
+            Text(
+              widget.startup ? l10n.diagnosticStartup : l10n.diagnosticPrivacy,
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               l10n.diagnosticScope,
@@ -88,6 +107,11 @@ class _DiagnosticReportScreenState
                 child: Text(l10n.dialogRetry),
               ),
             ] else if (result.value case final report?) ...[
+              if (report.incomplete)
+                Text(
+                  l10n.diagnosticPartial,
+                  style: TextStyle(color: tokens.warning),
+                ),
               if (_includePrevious && !report.previousIncluded)
                 Text(
                   l10n.diagnosticUnavailable,

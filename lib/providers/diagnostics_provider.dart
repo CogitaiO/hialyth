@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/diagnostics/diagnostic_report.dart';
 import '../core/logger.dart';
+import '../core/operation.dart';
 import 'library_provider.dart';
 import 'manga_provider.dart';
 import 'repositories_provider.dart';
@@ -11,17 +12,26 @@ import 'settings_provider.dart';
 
 const _channel = MethodChannel('hialyth/diagnostics');
 
+/// Startup recovery has no library, preferences or scan providers.
+final startupReportProvider = FutureProvider.autoDispose
+    .family<DiagnosticReport, bool>(
+      (ref, previous) =>
+          _snapshot(OperationAttempt('diagnostics'), {}, previous),
+    );
+
 /// Take a snapshot only while the user is preparing a report. Never watch
 /// live log or library updates: the ZIP must match the reviewed contents.
 final diagnosticReportProvider = FutureProvider.autoDispose
     .family<DiagnosticReport, bool>((ref, includePrevious) async {
+      final attempt = OperationAttempt('diagnostics');
+      Map<String, Object> summary;
       try {
         final settings = ref.read(settingsProvider);
         final animeFolders = ref.read(savedFoldersProvider);
         final mangaFolders = ref.read(mangaFoldersProvider);
         final animeScan = ref.read(scanProvider);
         final mangaScan = ref.read(mangaScanProvider);
-        final summary = <String, Object>{
+        summary = <String, Object>{
           'hardwareAcceleration': settings.hardwareAccelerationEnabled,
           'autoSkip': settings.autoSkipEnabled,
           'reduceMotion': settings.reduceMotion,
@@ -51,6 +61,7 @@ final diagnosticReportProvider = FutureProvider.autoDispose
             : null;
         await Future.wait([
           _counts(
+            attempt,
             summary,
             'animeTitles',
             'episodes',
@@ -58,36 +69,94 @@ final diagnosticReportProvider = FutureProvider.autoDispose
             (item) => item.episodePaths.length,
           ),
           _counts(
+            attempt,
             summary,
             'mangaTitles',
             'chapters',
             () async => loadedManga ?? await manga.getAllMangas(),
             (item) => item.chapters.length,
           ),
-          AppLog.flush().timeout(const Duration(seconds: 2), onTimeout: () {}),
         ]);
-        final environment = await _channel
-            .invokeMapMethod<Object?, Object?>('environment')
-            .timeout(const Duration(seconds: 3));
-        return await DiagnosticReport.create(
-          environment: environment ?? const {},
-          summary: summary,
-          current: AppLog.recent.map((record) => record.toJson()).toList(),
-          previousPath: includePrevious ? AppLog.previousSessionPath : null,
-        );
       } catch (error, stack) {
-        AppLog.error(
-          'Could not create diagnostic report',
-          event: 'diagnostics.create.failed',
-          source: 'diagnostics',
-          error: error,
-          stackTrace: stack,
-        );
-        rethrow;
+        _logFailure(attempt, 'summary', error, stack);
+        summary = {};
       }
+      return _snapshot(
+        attempt,
+        summary,
+        includePrevious,
+        summaryPartial:
+            !summary.containsKey('episodes') ||
+            !summary.containsKey('chapters'),
+      );
     });
 
+void _logFailure(
+  OperationAttempt attempt,
+  String stage,
+  Object error,
+  StackTrace stack,
+) {
+  final failure = OperationFailure(attempt, stage, error, stack);
+  AppLog.warning(
+    'Diagnostic data unavailable',
+    event: 'diagnostics.$stage.failed',
+    source: 'diagnostics',
+    data: failure.fields,
+    error: error,
+    stackTrace: stack,
+  );
+}
+
+Future<DiagnosticReport> _snapshot(
+  OperationAttempt attempt,
+  Map<String, Object> summary,
+  bool previous, {
+  bool summaryPartial = false,
+}) async {
+  Map<Object?, Object?>? environment;
+  try {
+    environment = await _channel
+        .invokeMapMethod<Object?, Object?>('environment')
+        .timeout(const Duration(seconds: 3));
+    if (environment == null) throw const FormatException('Missing environment');
+  } catch (error, stack) {
+    _logFailure(attempt, 'environment', error, stack);
+  }
+  var pending = false;
+  try {
+    await AppLog.flush().timeout(const Duration(seconds: 2));
+  } catch (error, stack) {
+    pending = true;
+    _logFailure(attempt, 'flush', error, stack);
+  }
+  try {
+    return await DiagnosticReport.create(
+      environment: environment ?? const {},
+      environmentUnavailable: environment == null,
+      summary: summary,
+      summaryPartial: summaryPartial,
+      current: AppLog.recent.map((record) => record.toJson()).toList(),
+      previousPath: previous ? AppLog.previousSessionPath : null,
+      previousRequested: previous,
+      historyTruncated: AppLog.historyTruncated,
+      flushPending: pending,
+    );
+  } catch (error, stack) {
+    AppLog.error(
+      'Could not create diagnostic report',
+      event: 'diagnostics.create.failed',
+      source: 'diagnostics',
+      data: OperationFailure(attempt, 'create', error, stack).fields,
+      error: error,
+      stackTrace: stack,
+    );
+    rethrow;
+  }
+}
+
 Future<void> _counts<T>(
+  OperationAttempt attempt,
   Map<String, Object> output,
   String titles,
   String entries,
@@ -105,7 +174,10 @@ Future<void> _counts<T>(
       'Library counts unavailable',
       event: 'diagnostics.counts.failed',
       source: 'diagnostics',
-      data: {'counter': titles},
+      data: {
+        ...OperationFailure(attempt, 'counts', error, stack).fields,
+        'counter': titles,
+      },
       error: error,
       stackTrace: stack,
     );
@@ -114,4 +186,5 @@ Future<void> _counts<T>(
 
 /// Completion means Android opened its chooser, not that anyone received it.
 Future<void> shareDiagnosticReport(DiagnosticReport report) => _channel
-    .invokeMethod<void>('share', {'id': report.id, 'bytes': report.bytes});
+    .invokeMethod<void>('share', {'id': report.id, 'bytes': report.bytes})
+    .timeout(const Duration(seconds: 15));

@@ -4,6 +4,10 @@ const _events = {
   'app.startup.started',
   'app.startup.completed',
   'app.startup.error',
+  'app.startup.waiting',
+  'anime.scan.failed',
+  'manga.scan.failed',
+  'manga.mutation.failed',
   'app.flutter.error',
   'app.platform.error',
   'logger.sink.failed',
@@ -56,11 +60,16 @@ const _events = {
   'desktop.fullscreen.exit.failed',
   'desktop.window.restore.failed',
   'diagnostics.create.failed',
+  'diagnostics.environment.failed',
+  'diagnostics.summary.failed',
+  'diagnostics.flush.failed',
   'diagnostics.counts.failed',
   'diagnostics.share.failed',
 };
 
 const _errors = {
+  'PlaybackException',
+  'WriteRejected',
   'FileSystemException',
   'PathNotFoundException',
   'PathAccessException',
@@ -77,6 +86,99 @@ const _errors = {
   'IsarError',
   'UnsupportedError',
 };
+
+// Keep these lists independent of producer enums: extending an internal
+// vocabulary must never implicitly extend the export format.
+const _reasons = {
+  'unknown',
+  'accessDenied',
+  'unavailable',
+  'unsupported',
+  'timeout',
+  'invalidResponse',
+  'writeRejected',
+};
+const _startupStages = {
+  'logging',
+  'media',
+  'desktop',
+  'preferences',
+  'defaults',
+  'directory',
+  'animeDatabase',
+  'normalization',
+  'mangaDatabase',
+  'showcase',
+  'application',
+};
+const _playbackReasons = {'unsupported', 'open', 'timeout', 'unknown'};
+
+void _operationFields(String event, Map data, Map<String, Object> output) {
+  void allow(String key, Set<String> values) {
+    final value = data[key];
+    if (value is String && values.contains(value)) output[key] = value;
+  }
+
+  switch (event) {
+    case 'app.startup.started' ||
+        'app.startup.completed' ||
+        'app.startup.error' ||
+        'app.startup.waiting':
+      allow('operation', const {'startup'});
+      if (event == 'app.startup.error' || event == 'app.startup.waiting') {
+        allow('stage', _startupStages);
+      }
+      if (event == 'app.startup.error') allow('reason', _reasons);
+    case 'diagnostics.environment.failed' ||
+        'diagnostics.create.failed' ||
+        'diagnostics.counts.failed' ||
+        'diagnostics.flush.failed' ||
+        'diagnostics.summary.failed' ||
+        'diagnostics.share.failed':
+      allow('operation', const {'diagnostics'});
+      allow('stage', {event.split('.')[1]});
+      if (event == 'diagnostics.counts.failed') {
+        allow('counter', const {'animeTitles', 'mangaTitles'});
+      }
+      allow('reason', _reasons);
+    case 'anime.scan.failed' || 'manga.scan.failed' || 'manga.mutation.failed':
+      allow(
+        'operation',
+        event == 'manga.mutation.failed' ? const {'mutation'} : const {'scan'},
+      );
+      allow('stage', switch (event) {
+        'anime.scan.failed' => const {'discovery'},
+        'manga.scan.failed' => const {'discovery', 'commit'},
+        _ => const {'mutation'},
+      });
+      allow('reason', _reasons);
+    case 'player.operation.failed' || 'player.operation.unsupported':
+      allow('operation', const {
+        'resetTrackSelection',
+        'configureLanguages',
+        'configureExternalMedia',
+        'setSubtitlesPosition',
+      });
+      allow('reason', _playbackReasons);
+    case 'player.video.output.create.failed' ||
+        'player.video.output.unsupported':
+      allow('failure', _playbackReasons);
+    case 'player.video.load.failed':
+      allow('operation', const {'openVideo'});
+      allow('stage', const {
+        'pause',
+        'persistProgress',
+        'probe',
+        'library',
+        'tracks',
+        'open',
+        'duration',
+        'seek',
+        'play',
+      });
+      allow('reason', const {..._reasons, 'open'});
+  }
+}
 
 /// One instance per report, shared across both sessions. Never serialize the
 /// reverse lookup, free text, stack traces, absolute time or original IDs.
@@ -109,6 +211,7 @@ class EventProjection {
       final data = record['data'];
       final details = <String, Object>{};
       if (data is Map && event != 'unknown') {
+        _operationFields(event, data, details);
         for (final kind in [
           'anime',
           'manga',
@@ -127,7 +230,9 @@ class EventProjection {
           }
         }
         final metrics = switch (event) {
-          'app.startup.completed' || 'app.startup.error' => ['durationMs'],
+          'app.startup.completed' ||
+          'app.startup.error' ||
+          'app.startup.waiting' => ['durationMs'],
           'frame.metrics.sampled' => [
             'samples',
             'uiP95Ms',

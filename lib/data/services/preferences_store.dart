@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/operation.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme_preset.dart';
 
@@ -408,18 +409,22 @@ class PreferencesStore {
   /// installs default to AniList while pre-M1 installs keep Shikimori even
   /// after a scoped settings reset.
   Future<void> ensureMetadataSourceDefaults() async {
+    Future<void> save(String key, String value) async {
+      if (!await prefs.setString(key, value)) throw const WriteRejected();
+    }
+
     final marker = readString(metadataDefaultSourceKey);
     final fallback = allowedMetadataSources.contains(marker)
         ? marker!
         : _metadataFallbackSource();
     if (marker != fallback) {
-      await prefs.setString(metadataDefaultSourceKey, fallback);
+      await save(metadataDefaultSourceKey, fallback);
     }
     if (!allowedMetadataSources.contains(readString(metadataAnimeSourceKey))) {
-      await prefs.setString(metadataAnimeSourceKey, fallback);
+      await save(metadataAnimeSourceKey, fallback);
     }
     if (!allowedMetadataSources.contains(readString(metadataMangaSourceKey))) {
-      await prefs.setString(metadataMangaSourceKey, fallback);
+      await save(metadataMangaSourceKey, fallback);
     }
   }
 

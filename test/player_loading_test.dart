@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:nekaido_pre/core/logger.dart';
+import 'package:nekaido_pre/core/diagnostics/event_projection.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/discord_service.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -21,6 +23,7 @@ class Repository extends Fake implements AnimeRepository {
   final watchedEpisodes = <(int, String)>[];
   Completer<Anime?>? firstRead;
   Completer<void>? saveGate;
+  Object? saveError;
   @override
   Future<Anime?> getAnimeById(int id) => id == 1 && firstRead != null
       ? firstRead!.future
@@ -28,6 +31,7 @@ class Repository extends Fake implements AnimeRepository {
   @override
   Future<void> savePlaybackPosition(int id, String path, int seconds) async {
     if (saveGate != null) await saveGate!.future;
+    if (saveError case final error?) throw error;
     savedPositions.add((id, path, seconds));
     final anime = records[id];
     if (anime != null) {
@@ -335,12 +339,35 @@ void main() {
     expect(backend.disposed, isTrue);
   });
   test('missing file becomes a recoverable error', () async {
+    addTearDown(AppLog.resetForTests);
     await notifier.loadVideo(1, '${dir.path}/missing.mkv');
+    await AppLog.flush();
+    final failure = AppLog.recent.lastWhere(
+      (r) => r.event == 'player.video.load.failed',
+    );
+    expect(failure.data?['stage'], 'probe');
     expect(notifier.state.errorCode, 'missing');
     expect(notifier.state.isLoading, isFalse);
     await notifier.loadVideo(1, one);
     expect(notifier.state.errorCode, isNull);
     expect(backend.opened, [one]);
+  });
+  test('a previous position failure identifies the affected episode', () async {
+    addTearDown(AppLog.resetForTests);
+    await notifier.loadVideo(1, one);
+    repo.saveError = PathAccessException(one, const OSError('denied', 13));
+    await notifier.loadVideo(2, two);
+    repo.saveError = null;
+    await AppLog.flush();
+    final failure = AppLog.recent.lastWhere(
+      (r) => r.event == 'player.video.load.failed',
+    );
+    expect(failure.data?['animeId'], 1);
+    final event = EventProjection().project([failure.toJson()]).single;
+    final data = event['data'] as Map;
+    expect(data['stage'], 'persistProgress');
+    expect(data['reason'], 'accessDenied');
+    expect(event.toString(), isNot(contains(dir.path)));
   });
   test('failed open does not seek or play and supports retry', () async {
     repo.records[1]!.playbackPositions = [
@@ -418,6 +445,7 @@ void main() {
     () async {
       final prefs = await SharedPreferences.getInstance();
       final unsupported = _UnsupportedBackend();
+      addTearDown(AppLog.resetForTests);
       final controller = PlayerNotifier(
         repo,
         prefs,
@@ -449,6 +477,17 @@ void main() {
         ),
         isA<UnsupportedPlaybackVideoOutput>(),
       );
+      await AppLog.flush();
+      final events = EventProjection().project(
+        AppLog.recent.map((r) => r.toJson()),
+      );
+      final reset = events.singleWhere(
+        (e) =>
+            e['event'] == 'player.operation.unsupported' &&
+            (e['data'] as Map)['operation'] == 'resetTrackSelection',
+      );
+      expect(reset['errorType'], 'PlaybackException');
+      expect((reset['data'] as Map)['reason'], 'unsupported');
     },
   );
 
