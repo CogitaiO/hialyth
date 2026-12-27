@@ -1777,6 +1777,102 @@ abstract class AppLocalizations {
   /// **'View application logs'**
   String get settingsViewLogs;
 
+  /// No description provided for @settingsDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsDiagnostics;
+
+  /// No description provided for @settingsRawLogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw logs can contain private details. Use a diagnostic report to share safely.'**
+  String get settingsRawLogWarning;
+
+  /// No description provided for @settingsCreateReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Create diagnostic report'**
+  String get settingsCreateReport;
+
+  /// No description provided for @settingsCreateReportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review a filtered ZIP before choosing where to share it.'**
+  String get settingsCreateReportHint;
+
+  /// No description provided for @diagnosticTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostic report'**
+  String get diagnosticTitle;
+
+  /// No description provided for @diagnosticPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.'**
+  String get diagnosticPrivacy;
+
+  /// No description provided for @diagnosticPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review files'**
+  String get diagnosticPreview;
+
+  /// No description provided for @diagnosticSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} events · {size} KB'**
+  String diagnosticSummary(int count, int size);
+
+  /// No description provided for @diagnosticPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Include previous session'**
+  String get diagnosticPrevious;
+
+  /// No description provided for @diagnosticUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous session unavailable. Only this session is included.'**
+  String get diagnosticUnavailable;
+
+  /// No description provided for @diagnosticScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 200 recent events per session. Nothing is sent automatically.'**
+  String get diagnosticScope;
+
+  /// No description provided for @diagnosticShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share ZIP'**
+  String get diagnosticShare;
+
+  /// No description provided for @diagnosticAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.'**
+  String get diagnosticAdvice;
+
+  /// No description provided for @diagnosticCreateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the report. Try again.'**
+  String get diagnosticCreateFailed;
+
+  /// No description provided for @diagnosticShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open sharing. Check your available storage and try again.'**
+  String get diagnosticShareFailed;
+
+  /// No description provided for @diagnosticEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events recorded.'**
+  String get diagnosticEmpty;
+
   /// No description provided for @commonOperationFailed.
   ///
   /// In en, this message translates to:

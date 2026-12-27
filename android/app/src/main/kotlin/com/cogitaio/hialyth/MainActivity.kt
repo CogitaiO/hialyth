@@ -10,6 +10,7 @@ import android.view.View
 
 class MainActivity : FlutterActivity() {
     private var documents: DocumentAccess? = null
+    private var diagnostics: DiagnosticsShare? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -44,9 +45,16 @@ class MainActivity : FlutterActivity() {
         documents = DocumentAccess(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/android_documents")
             .setMethodCallHandler(documents)
+        diagnostics = DiagnosticsShare(applicationContext, this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/diagnostics")
+            .setMethodCallHandler(diagnostics)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/diagnostics")
+            .setMethodCallHandler(null)
+        diagnostics?.close()
+        diagnostics = null
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/android_documents")
             .setMethodCallHandler(null)
         documents?.close()
