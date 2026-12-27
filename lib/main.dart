@@ -11,6 +11,7 @@ import 'package:discord_rpc/discord_rpc.dart';
 import 'dart:io';
 
 import 'core/logger.dart';
+import 'core/logging/log_bindings.dart';
 import 'core/frame_metrics.dart';
 import 'domain/anime.dart';
 import 'domain/manga.dart';
@@ -30,25 +31,35 @@ import 'demo/showcase_fixtures.dart';
 import 'demo/showcase_storage.dart';
 
 bool _showcasePreferencesPrefixSet = false;
+LogBindings? _logBindings;
 
 Future<void> main() => runHialyth();
 
 Future<void> runHialyth({bool showcaseMode = false}) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final startup = Stopwatch()..start();
   try {
+    _logBindings ??= LogBindings();
+    await initLogger();
+    AppLog.info('Application starting', event: 'app.startup.started');
     MediaKit.ensureInitialized();
     final isDesktop =
         Platform.isWindows || Platform.isLinux || Platform.isMacOS;
     if (isDesktop) {
       await windowManager.ensureInitialized();
     }
-    await initLogger();
     startFrameMetrics();
     if (!showcaseMode && isDesktop) {
       try {
         DiscordRPC.initialize();
-      } catch (e) {
-        talker.debug('DiscordRPC initialization failed: $e');
+      } catch (e, st) {
+        AppLog.debug(
+          'DiscordRPC initialization failed',
+          event: 'discord.init.failed',
+          source: 'discord',
+          error: e,
+          stackTrace: st,
+        );
       }
     }
     if (isDesktop) {
@@ -99,15 +110,6 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
       await ShowcaseFixtures.seedOnFirstLaunch(repository, prefs);
     }
 
-    FlutterError.onError = (details) {
-      talker.handle(details.exception, details.stack, 'Critical UI error');
-    };
-
-    PlatformDispatcher.instance.onError = (error, stack) {
-      talker.handle(error, stack, 'Unhandled asynchronous error');
-      return true;
-    };
-
     runApp(
       ProviderScope(
         retry: (_, _) => null,
@@ -120,8 +122,19 @@ Future<void> runHialyth({bool showcaseMode = false}) async {
         child: MyApp(showcaseMode: showcaseMode),
       ),
     );
+    AppLog.info(
+      'Application initialized',
+      event: 'app.startup.completed',
+      data: {'durationMs': startup.elapsedMilliseconds},
+    );
   } catch (e, st) {
-    talker.handle(e, st, 'Critical startup error');
+    AppLog.error(
+      'Critical startup error',
+      event: 'app.startup.error',
+      data: {'durationMs': startup.elapsedMilliseconds},
+      error: e,
+      stackTrace: st,
+    );
     runApp(
       StartupErrorApp(onRetry: () => runHialyth(showcaseMode: showcaseMode)),
     );
