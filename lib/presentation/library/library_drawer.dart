@@ -503,7 +503,9 @@ class _CollectionDestination extends StatelessWidget {
                 Icon(
                   AppIcons.folder,
                   size: 18,
-                  color: selected ? tokens.accent : tokens.textMuted,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : tokens.textMuted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

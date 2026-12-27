@@ -9,6 +9,7 @@ import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
 import 'package:nekaido_pre/theme/app_theme_preset.dart';
+import 'package:nekaido_pre/widgets/artwork_theme_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _customPalette = AppThemePalette(
@@ -401,5 +402,238 @@ void main() {
       Theme.of(themeContext).appTheme.preset,
       AppThemePresets.defaultPreset,
     );
+  });
+
+  test('built-in U1.5 presets register cleanly with classicDark default', () {
+    expect(AppThemePresets.defaultPreset, AppThemePreset.classicDark);
+    expect(AppThemePresets.builtIn.map((item) => item.id).toList(), [
+      'classicDark',
+      'namidaDark',
+      'linenDark',
+      'linenLight',
+    ]);
+    expect(AppThemePresets.resolve('namidaDark'), AppThemePreset.namidaDark);
+    expect(AppThemePresets.resolve('linenDark'), AppThemePreset.linenDark);
+    expect(AppThemePresets.resolve('linenLight'), AppThemePreset.linenLight);
+  });
+
+  test('namidaDark tints full surface stack while preserving contrast', () {
+    final teal = AppTheme.namidaDark(accent: Colors.teal);
+    final purple = AppTheme.namidaDark(accent: Colors.purple);
+    expect(teal.brightness, Brightness.dark);
+    expect(teal.appTheme.preset, AppThemePreset.namidaDark);
+    expect(teal.appTheme.pageSurface, isNot(purple.appTheme.pageSurface));
+    expect(teal.appTheme.cardSurface, isNot(purple.appTheme.cardSurface));
+
+    for (final accent in AppPalette.accentPresets) {
+      final theme = AppTheme.namidaDark(accent: accent);
+      final tokens = theme.appTheme;
+      expect(
+        tokens.titleBarSurface.computeLuminance(),
+        greaterThan(tokens.pageSurface.computeLuminance()),
+      );
+      expect(
+        tokens.cardSurface.computeLuminance(),
+        greaterThan(tokens.titleBarSurface.computeLuminance()),
+      );
+      expect(
+        tokens.container.computeLuminance(),
+        greaterThan(tokens.cardSurface.computeLuminance()),
+      );
+      expect(
+        tokens.containerHigh.computeLuminance(),
+        greaterThan(tokens.container.computeLuminance()),
+      );
+      expect(
+        _contrast(tokens.textPrimary, tokens.containerHigh),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(tokens.textSecondary, tokens.containerHigh),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
+
+  testWidgets('linenDark stays flat charcoal with contrast-safe accents', (
+    tester,
+  ) async {
+    final teal = AppTheme.linenDark(accent: Colors.teal);
+    final yellow = AppTheme.linenDark(accent: const Color(0xFFFEF9C3));
+    expect(teal.brightness, Brightness.dark);
+    expect(teal.scaffoldBackgroundColor, const Color(0xFF141414));
+    expect(yellow.scaffoldBackgroundColor, const Color(0xFF141414));
+    expect(teal.appTheme.cardSurface, yellow.appTheme.cardSurface);
+    expect(
+      teal.appTheme.artworkWash(Colors.red, teal.appTheme.pageSurface),
+      teal.appTheme.pageSurface,
+    );
+    expect(teal.cardTheme.elevation, 0);
+    expect(teal.dialogTheme.elevation, 0);
+    expect(
+      teal.elevatedButtonTheme.style!.backgroundColor!.resolve({}),
+      const Color(0xFFD1CFC0),
+    );
+    expect(
+      teal.elevatedButtonTheme.style!.foregroundColor!.resolve({}),
+      const Color(0xFF363636),
+    );
+
+    for (final accent in AppPalette.accentPresets) {
+      final theme = AppTheme.linenDark(accent: accent);
+      final tokens = theme.appTheme;
+      expect(
+        _contrast(theme.colorScheme.primary, tokens.container),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        _contrast(tokens.accentInk, tokens.container),
+        greaterThanOrEqualTo(4.5),
+      );
+      for (final states in [
+        <WidgetState>{},
+        {WidgetState.selected},
+      ]) {
+        final thumb = theme.switchTheme.thumbColor!.resolve(states)!;
+        final track = theme.switchTheme.trackColor!.resolve(states)!;
+        expect(_contrast(thumb, track), greaterThanOrEqualTo(3.0));
+      }
+    }
+
+    late ThemeData artworkContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: teal,
+        home: Builder(
+          builder: (context) {
+            artworkContext = AppTheme.forArtworkContext(
+              context,
+              const Color(0xFFD9383A),
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(artworkContext.appTheme.preset, AppThemePreset.linenDark);
+    expect(artworkContext.appTheme.artworkColor, isNull);
+  });
+
+  testWidgets('linenLight stays flat warm paper with readable contrast', (
+    tester,
+  ) async {
+    final iris = AppTheme.linenLight();
+    final yellow = AppTheme.linenLight(accent: const Color(0xFFFEF9C3));
+    expect(iris.brightness, Brightness.light);
+    expect(iris.scaffoldBackgroundColor, const Color(0xFFE9E4D8));
+    expect(yellow.scaffoldBackgroundColor, const Color(0xFFE9E4D8));
+    expect(iris.appTheme.cardSurface, const Color(0xFFF4EFE4));
+    expect(iris.appTheme.cardSurface, yellow.appTheme.cardSurface);
+    expect(
+      iris.appTheme.artworkWash(Colors.red, iris.appTheme.pageSurface),
+      iris.appTheme.pageSurface,
+    );
+    expect(iris.cardTheme.elevation, 0);
+    expect(iris.dialogTheme.elevation, 0);
+    expect(
+      iris.elevatedButtonTheme.style!.backgroundColor!.resolve({}),
+      const Color(0xFF2E2E2E),
+    );
+    expect(
+      iris.elevatedButtonTheme.style!.foregroundColor!.resolve({}),
+      const Color(0xFFE6E4D7),
+    );
+
+    for (final accent in AppPalette.accentPresets) {
+      final theme = AppTheme.linenLight(accent: accent);
+      final tokens = theme.appTheme;
+      for (final surface in [
+        tokens.pageSurface,
+        tokens.titleBarSurface,
+        tokens.cardSurface,
+        tokens.container,
+      ]) {
+        expect(
+          _contrast(theme.colorScheme.primary, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: 'Primary contrast on $surface for $accent',
+        );
+        expect(
+          _contrast(tokens.accentInk, surface),
+          greaterThanOrEqualTo(4.5),
+          reason: 'Accent ink contrast on $surface for $accent',
+        );
+        expect(
+          _contrast(tokens.textPrimary, surface),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrast(tokens.textSecondary, surface),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+      for (final states in [
+        <WidgetState>{},
+        {WidgetState.selected},
+      ]) {
+        final thumb = theme.switchTheme.thumbColor!.resolve(states)!;
+        final track = theme.switchTheme.trackColor!.resolve(states)!;
+        expect(_contrast(thumb, track), greaterThanOrEqualTo(3.0));
+      }
+    }
+
+    late ThemeData artworkContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: iris,
+        home: Builder(
+          builder: (context) {
+            artworkContext = AppTheme.forArtworkContext(
+              context,
+              const Color(0xFFD9383A),
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(artworkContext.appTheme.preset, AppThemePreset.linenLight);
+    expect(artworkContext.appTheme.artworkColor, isNull);
+  });
+
+  testWidgets('DarkPlayerThemeScope keeps dark player chrome for light theme', (
+    tester,
+  ) async {
+    late ThemeData scopedLight;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.linenLight(accent: Colors.teal),
+        home: DarkPlayerThemeScope(
+          builder: (context) {
+            scopedLight = Theme.of(context);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(scopedLight.brightness, Brightness.dark);
+    expect(scopedLight.appTheme.preset, AppThemePreset.linenDark);
+    expect(scopedLight.appTheme.accent, Colors.teal);
+
+    late ThemeData scopedDark;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.namidaDark(accent: Colors.teal),
+        home: DarkPlayerThemeScope(
+          builder: (context) {
+            scopedDark = Theme.of(context);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(scopedDark.brightness, Brightness.dark);
+    expect(scopedDark.appTheme.preset, AppThemePreset.namidaDark);
   });
 }

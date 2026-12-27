@@ -1035,7 +1035,9 @@ class _CollectionChips extends ConsumerWidget {
                 color: isSelected ? tokens.accentInk : tokens.textSecondary,
               ),
               side: BorderSide(
-                color: isSelected ? tokens.accent : Colors.transparent,
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.transparent,
               ),
               onSelected: (value) {
                 ref

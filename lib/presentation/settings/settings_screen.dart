@@ -30,6 +30,7 @@ import '../../widgets/app_back_button.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
+import '../../theme/app_theme_preset.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
 import '../library/library_folder_actions.dart';
@@ -55,7 +56,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final accentColor = tokens.accent;
+    final accentColor = Theme.of(context).colorScheme.primary;
     final phone =
         MediaQuery.sizeOf(context).width < 600 ||
         Platform.isAndroid ||
@@ -558,6 +559,27 @@ class _AppearanceSettings extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                Divider(color: tokens.borderSubtle, height: 1),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  context.l10n.settingsThemePreset,
+                  style: TextStyle(color: tokens.textPrimary, fontSize: 16),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  key: const ValueKey('settings-theme-preset-list'),
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final preset in AppThemePresets.values)
+                      _ThemePresetChoice(
+                        preset: preset,
+                        selected: settings.themePreset.id == preset.id,
+                        onTap: () => notifier.updateThemePreset(preset.id),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -631,6 +653,76 @@ class _AppearanceSettings extends ConsumerWidget {
       pickedColor.dispose();
       hexController.dispose();
     });
+  }
+}
+
+class _ThemePresetChoice extends StatelessWidget {
+  const _ThemePresetChoice({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppThemePreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  String _label(BuildContext context) => switch (preset.id) {
+    AppThemePreset.classicDarkId => context.l10n.settingsThemePresetClassic,
+    AppThemePreset.namidaDarkId => context.l10n.settingsThemePresetNamidaDark,
+    AppThemePreset.linenDarkId => context.l10n.settingsThemePresetLinenDark,
+    AppThemePreset.linenLightId => context.l10n.settingsThemePresetLinenLight,
+    _ => preset.id,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final label = _label(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        key: ValueKey('theme-preset-${preset.id}'),
+        color: selected ? scheme.primaryContainer : tokens.container,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? scheme.primary : tokens.borderSubtle,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (selected) ...[
+                    Icon(AppIcons.selected, size: 18, color: scheme.primary),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(color: tokens.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

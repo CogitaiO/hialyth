@@ -538,6 +538,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsThemeColors => 'Theme & Colors';
 
   @override
+  String get settingsThemePreset => 'Theme preset';
+
+  @override
+  String get settingsThemePresetClassic => 'Classic dark';
+
+  @override
+  String get settingsThemePresetNamidaDark => 'Namida dark';
+
+  @override
+  String get settingsThemePresetLinenDark => 'Linen dark';
+
+  @override
+  String get settingsThemePresetLinenLight => 'Linen light';
+
+  @override
   String get settingsReduceTransparencyDescription =>
       'Use opaque player controls for clarity and lower rendering cost.';
 

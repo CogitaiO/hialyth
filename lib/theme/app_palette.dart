@@ -63,6 +63,51 @@ abstract final class AppPalette {
     return blackContrast >= whiteContrast ? Colors.black : Colors.white;
   }
 
+  /// Returns an accent tone that stays readable on [background].
+  ///
+  /// Flat/paper presets use the user's accent for progress, selection and
+  /// focus highlights. Accents readable as-is are returned unchanged; lighter
+  /// or darker tones are adjusted in HSL until they reach WCAG text contrast
+  /// (4.5:1) against [background].
+  static Color highlightFor(
+    Color accent, {
+    required Brightness brightness,
+    required Color background,
+  }) {
+    if (_contrastRatio(accent, background) >= 4.5) return accent;
+    final hsl = HSLColor.fromColor(accent);
+    if (brightness == Brightness.light) {
+      var lightness = hsl.lightness.clamp(0.0, 0.50);
+      while (lightness >= 0.0) {
+        final candidate = hsl
+            .withSaturation(hsl.saturation.clamp(0.0, 0.45))
+            .withLightness(lightness)
+            .toColor();
+        if (_contrastRatio(candidate, background) >= 4.5) return candidate;
+        lightness -= 0.01;
+      }
+      return Colors.black;
+    }
+    var lightness = hsl.lightness.clamp(0.64, 1.0);
+    while (lightness <= 1.0) {
+      final candidate = hsl
+          .withSaturation(hsl.saturation.clamp(0.0, 0.65))
+          .withLightness(lightness)
+          .toColor();
+      if (_contrastRatio(candidate, background) >= 4.5) return candidate;
+      lightness += 0.01;
+    }
+    return Colors.white;
+  }
+
+  static double _contrastRatio(Color a, Color b) {
+    final aLuminance = a.computeLuminance();
+    final bLuminance = b.computeLuminance();
+    final lighter = aLuminance > bLuminance ? aLuminance : bLuminance;
+    final darker = aLuminance > bLuminance ? bLuminance : aLuminance;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
   /// Status colors — semantic, not accent.
   static const Color statusPlanned = AppSurfaces.statusPlanned;
   static const Color statusWatching = AppSurfaces.statusWatching;
