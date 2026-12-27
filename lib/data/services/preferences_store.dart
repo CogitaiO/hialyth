@@ -52,6 +52,12 @@ class PreferencesStore {
 
   // Integrations
   static const discordRpcKey = 'pref_discord';
+  static const metadataAnimeSourceKey = 'metadata_source_anime';
+  static const metadataMangaSourceKey = 'metadata_source_manga';
+  static const metadataDefaultSourceKey = 'metadata_default_source';
+  static const newInstallDefaultMetadataSource = 'anilist';
+  static const legacyDefaultMetadataSource = 'shikimori';
+  static const allowedMetadataSources = {'anilist', 'shikimori', 'jikan'};
 
   // Per-library data (not user settings, removed with the corresponding
   // library or the complete application data reset).
@@ -104,7 +110,11 @@ class PreferencesStore {
     seenVpnWarningKey,
   };
   static const Set<String> readerKeys = {mangaReaderModeKey};
-  static const Set<String> integrationKeys = {discordRpcKey};
+  static const Set<String> integrationKeys = {
+    discordRpcKey,
+    metadataAnimeSourceKey,
+    metadataMangaSourceKey,
+  };
 
   static const Map<PreferenceCategory, Set<String>> categoryKeys = {
     PreferenceCategory.appearance: appearanceKeys,
@@ -353,6 +363,65 @@ class PreferencesStore {
 
   Future<bool> writeDiscordRpcEnabled(bool value) =>
       prefs.setBool(discordRpcKey, value);
+
+  static String normalizeMetadataSourceId(
+    String? id, {
+    String fallback = newInstallDefaultMetadataSource,
+  }) {
+    final value = id?.trim();
+    return allowedMetadataSources.contains(value) ? value! : fallback;
+  }
+
+  String _metadataFallbackSource() {
+    final marker = readString(metadataDefaultSourceKey);
+    if (allowedMetadataSources.contains(marker)) return marker!;
+    final hasExistingPreferences = prefs.getKeys().any(
+      (key) =>
+          key != metadataAnimeSourceKey &&
+          key != metadataMangaSourceKey &&
+          key != metadataDefaultSourceKey,
+    );
+    return hasExistingPreferences
+        ? legacyDefaultMetadataSource
+        : newInstallDefaultMetadataSource;
+  }
+
+  String _readMetadataSource(String key) {
+    final stored = readString(key);
+    if (allowedMetadataSources.contains(stored)) return stored!;
+    return _metadataFallbackSource();
+  }
+
+  String readAnimeMetadataSource() =>
+      _readMetadataSource(metadataAnimeSourceKey);
+
+  String readMangaMetadataSource() =>
+      _readMetadataSource(metadataMangaSourceKey);
+
+  Future<bool> writeAnimeMetadataSource(String id) =>
+      prefs.setString(metadataAnimeSourceKey, normalizeMetadataSourceId(id));
+
+  Future<bool> writeMangaMetadataSource(String id) =>
+      prefs.setString(metadataMangaSourceKey, normalizeMetadataSourceId(id));
+
+  /// Runs once during startup before any preference is written, so new
+  /// installs default to AniList while pre-M1 installs keep Shikimori even
+  /// after a scoped settings reset.
+  Future<void> ensureMetadataSourceDefaults() async {
+    final marker = readString(metadataDefaultSourceKey);
+    final fallback = allowedMetadataSources.contains(marker)
+        ? marker!
+        : _metadataFallbackSource();
+    if (marker != fallback) {
+      await prefs.setString(metadataDefaultSourceKey, fallback);
+    }
+    if (!allowedMetadataSources.contains(readString(metadataAnimeSourceKey))) {
+      await prefs.setString(metadataAnimeSourceKey, fallback);
+    }
+    if (!allowedMetadataSources.contains(readString(metadataMangaSourceKey))) {
+      await prefs.setString(metadataMangaSourceKey, fallback);
+    }
+  }
 
   // --- Per-title anime track preferences ---------------------------------
 

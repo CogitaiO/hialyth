@@ -13,7 +13,11 @@ import '../../widgets/escapable.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../providers/app_data_reset_provider.dart';
+import '../../domain/anime.dart';
+import '../../domain/manga.dart';
+import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/metadata_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 
@@ -630,20 +634,166 @@ class _AppearanceSettings extends ConsumerWidget {
 class _IntegrationsSettings extends ConsumerWidget {
   const _IntegrationsSettings({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(
-    children: [
-      _SectionHeader(title: context.l10n.settingsIntegrations),
-      _SettingsCard(
-        child: SwitchListTile(
-          key: const ValueKey('discord-rpc'),
-          title: Text(context.l10n.settingsDiscordRpc),
-          subtitle: Text(context.l10n.settingsDiscordRpcDescription),
-          value: ref.watch(settingsProvider).discordRpcEnabled,
-          onChanged: ref.read(settingsProvider.notifier).toggleDiscordRpc,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final tokens = context.appTheme;
+    final settings = ref.watch(settingsProvider);
+    final registry = ref.watch(metadataRegistryProvider);
+    final sources = registry.sources.toList(growable: false);
+
+    Future<void> selectSource({required bool anime, required String id}) async {
+      final next = registry.resolve(id);
+      var animeLibrary = const <Anime>[];
+      var mangaLibrary = const <Manga>[];
+      final subscription = anime
+          ? ref.listenManual(libraryProvider, (_, _) {})
+          : ref.listenManual(mangaLibraryProvider, (_, _) {});
+      try {
+        if (anime) {
+          animeLibrary = await ref.read(libraryProvider.future);
+        } else {
+          mangaLibrary = await ref.read(mangaLibraryProvider.future);
+        }
+      } catch (_) {
+        // Offline library read failure counts as no conflicting titles; the
+        // saved source preference can still change.
+      } finally {
+        subscription.close();
+      }
+      final count = anime
+          ? animeLibrary
+                .where(
+                  (item) =>
+                      item.hasMetadata &&
+                      registry.byId(item.boundSource ?? '') != null &&
+                      item.boundSource != next.id,
+                )
+                .length
+          : mangaLibrary
+                .where(
+                  (item) =>
+                      item.hasMetadata &&
+                      registry.byId(item.metadataSource ?? '') != null &&
+                      item.metadataSource != next.id,
+                )
+                .length;
+      if (!context.mounted) return;
+      if (count > 0) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => ConfirmationDialog(
+            key: const ValueKey('metadata-source-switch-dialog'),
+            title: dialogContext.l10n.metadataSourceSwitchTitle(
+              anime
+                  ? dialogContext.l10n.libraryMediaAnime
+                  : dialogContext.l10n.libraryMediaManga,
+            ),
+            body: dialogContext.l10n.metadataSourceSwitchBody(
+              count,
+              next.displayName,
+            ),
+            confirmKey: const ValueKey('metadata-source-switch-confirm'),
+            confirmLabel: dialogContext.l10n.metadataSourceSwitchConfirm,
+            destructive: false,
+          ),
+        );
+        if (confirmed != true) return;
+      }
+      final notifier = ref.read(settingsProvider.notifier);
+      if (anime) {
+        notifier.updateAnimeMetadataSource(next.id);
+      } else {
+        notifier.updateMangaMetadataSource(next.id);
+      }
+    }
+
+    Widget sourceField({
+      required Key key,
+      required String label,
+      required String value,
+      required ValueChanged<String?> onChanged,
+    }) {
+      return ListTile(
+        title: Text(label, style: TextStyle(color: tokens.textPrimary)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: AppSpacing.xs),
+            SelectionField<String>(
+              key: key,
+              value: value,
+              items: [
+                for (final source in sources)
+                  DropdownMenuItem(
+                    value: source.id,
+                    child: Text(
+                      source.displayName,
+                      style: TextStyle(color: tokens.textPrimary),
+                    ),
+                  ),
+              ],
+              onChanged: onChanged,
+            ),
+          ],
         ),
-      ),
-    ],
-  );
+      );
+    }
+
+    return ListView(
+      children: [
+        _SectionHeader(title: l10n.settingsIntegrations),
+        _SettingsCard(
+          child: SwitchListTile(
+            key: const ValueKey('discord-rpc'),
+            title: Text(l10n.settingsDiscordRpc),
+            subtitle: Text(l10n.settingsDiscordRpcDescription),
+            value: settings.discordRpcEnabled,
+            onChanged: ref.read(settingsProvider.notifier).toggleDiscordRpc,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _SectionHeader(title: l10n.settingsMetadataSources),
+        _SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              sourceField(
+                key: const ValueKey('metadata-source-anime'),
+                label: l10n.settingsAnimeMetadataSource,
+                value: registry.resolve(settings.animeMetadataSource).id,
+                onChanged: (value) {
+                  if (value != null) selectSource(anime: true, id: value);
+                },
+              ),
+              Divider(color: tokens.borderSubtle, height: 1),
+              sourceField(
+                key: const ValueKey('metadata-source-manga'),
+                label: l10n.settingsMangaMetadataSource,
+                value: registry.resolve(settings.mangaMetadataSource).id,
+                onChanged: (value) {
+                  if (value != null) selectSource(anime: false, id: value);
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                ),
+                child: Text(
+                  l10n.settingsMetadataSourcesNote,
+                  key: const ValueKey('metadata-sources-note'),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _PlayerSettings extends ConsumerWidget {

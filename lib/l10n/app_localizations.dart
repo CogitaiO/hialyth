@@ -373,6 +373,18 @@ abstract class AppLocalizations {
   /// **'Data updated successfully!'**
   String get detailsMetadataUpdated;
 
+  /// No description provided for @detailsMetadataNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to find data on {source}'**
+  String detailsMetadataNoData(String source);
+
+  /// No description provided for @detailsSearchMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Search metadata'**
+  String get detailsSearchMetadata;
+
   /// No description provided for @detailsShikimoriNoData.
   ///
   /// In en, this message translates to:
@@ -2346,6 +2358,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Metadata'**
   String get mangaDetailsMetadata;
+
+  /// No description provided for @metadataSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search {source}'**
+  String metadataSearchTitle(String source);
+
+  /// No description provided for @metadataSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get metadataSourceLabel;
+
+  /// No description provided for @metadataSourceOverrideHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not your default source. Genres and matches may differ.'**
+  String get metadataSourceOverrideHint;
+
+  /// No description provided for @metadataNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found on {source}'**
+  String metadataNoResults(String source);
+
+  /// No description provided for @metadataSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get metadataSearchAction;
+
+  /// No description provided for @metadataUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata updated'**
+  String get metadataUpdated;
+
+  /// No description provided for @metadataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to fetch metadata'**
+  String get metadataFailed;
+
+  /// No description provided for @metadataSearchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a match from {source} results'**
+  String metadataSearchOptionHint(String source);
+
+  /// No description provided for @metadataDetailsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No metadata yet. Lookup uses {source} and works offline once cached.'**
+  String metadataDetailsNone(String source);
+
+  /// No description provided for @settingsMetadataSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata sources'**
+  String get settingsMetadataSources;
+
+  /// No description provided for @settingsAnimeMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime source'**
+  String get settingsAnimeMetadataSource;
+
+  /// No description provided for @settingsMangaMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga source'**
+  String get settingsMangaMetadataSource;
+
+  /// No description provided for @settingsMetadataSourcesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.'**
+  String get settingsMetadataSourcesNote;
+
+  /// No description provided for @metadataSourceSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch {kind} metadata source?'**
+  String metadataSourceSwitchTitle(String kind);
+
+  /// No description provided for @metadataSourceSwitchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 title keeps its current metadata source.} other{{count} titles keep their current metadata sources.}} New lookups use {source}. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).'**
+  String metadataSourceSwitchBody(int count, String source);
+
+  /// No description provided for @metadataSourceSwitchConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get metadataSourceSwitchConfirm;
 
   /// No description provided for @mangaDetailsMetadataSource.
   ///

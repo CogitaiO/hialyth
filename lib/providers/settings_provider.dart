@@ -61,6 +61,8 @@ class AppSettings {
   final int accentColorValue;
   final String themePresetId;
   final double playerVolume;
+  final String animeMetadataSource;
+  final String mangaMetadataSource;
 
   AppThemePreset get themePreset => AppThemePresets.resolve(themePresetId);
 
@@ -75,6 +77,8 @@ class AppSettings {
     required this.accentColorValue,
     this.themePresetId = AppThemePreset.classicDarkId,
     this.playerVolume = 100.0,
+    this.animeMetadataSource = PreferencesStore.newInstallDefaultMetadataSource,
+    this.mangaMetadataSource = PreferencesStore.newInstallDefaultMetadataSource,
   });
 
   factory AppSettings.fromPreferences(PreferencesStore store) => AppSettings(
@@ -88,6 +92,8 @@ class AppSettings {
     accentColorValue: store.readAccentColorValue(),
     themePresetId: store.readThemePresetId(),
     playerVolume: store.readPlayerVolume(),
+    animeMetadataSource: store.readAnimeMetadataSource(),
+    mangaMetadataSource: store.readMangaMetadataSource(),
   );
 
   AppSettings copyWith({
@@ -101,6 +107,8 @@ class AppSettings {
     int? accentColorValue,
     String? themePresetId,
     double? playerVolume,
+    String? animeMetadataSource,
+    String? mangaMetadataSource,
   }) {
     return AppSettings(
       audioLanguage: audioLanguage ?? this.audioLanguage,
@@ -113,6 +121,8 @@ class AppSettings {
       accentColorValue: accentColorValue ?? this.accentColorValue,
       themePresetId: themePresetId ?? this.themePresetId,
       playerVolume: playerVolume ?? this.playerVolume,
+      animeMetadataSource: animeMetadataSource ?? this.animeMetadataSource,
+      mangaMetadataSource: mangaMetadataSource ?? this.mangaMetadataSource,
     );
   }
 }
@@ -194,5 +204,17 @@ class AppSettingsNotifier extends StandaloneNotifier<AppSettings> {
     final normalized = PreferencesStore.normalizeThemePresetId(presetId);
     state = state.copyWith(themePresetId: normalized);
     _store.writeThemePresetId(normalized);
+  }
+
+  void updateAnimeMetadataSource(String id) {
+    final normalized = PreferencesStore.normalizeMetadataSourceId(id);
+    state = state.copyWith(animeMetadataSource: normalized);
+    _store.writeAnimeMetadataSource(normalized);
+  }
+
+  void updateMangaMetadataSource(String id) {
+    final normalized = PreferencesStore.normalizeMetadataSourceId(id);
+    state = state.copyWith(mangaMetadataSource: normalized);
+    _store.writeMangaMetadataSource(normalized);
   }
 }

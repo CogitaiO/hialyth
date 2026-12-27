@@ -47,6 +47,13 @@
   "detailsChooseImage": "Select from computer",
   "detailsSyncingMetadata": "Looking up data for \"{title}\"...",
   "detailsMetadataUpdated": "Data updated successfully!",
+  "detailsMetadataNoData": "Unable to find data on {source}",
+  "@detailsMetadataNoData": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "detailsSearchMetadata": "Search metadata",
   "detailsShikimoriNoData": "Unable to find data on Shikimori",
   "detailsHours": "~{hours} hours",
   "detailsMoreOptions": "More options",
@@ -471,6 +478,53 @@
   "mangaDetailsStatus": "Status",
   "mangaDetailsYear": "Year",
   "mangaDetailsMetadata": "Metadata",
+  "metadataSearchTitle": "Search {source}",
+  "@metadataSearchTitle": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSourceLabel": "Source",
+  "metadataSourceOverrideHint": "Not your default source. Genres and matches may differ.",
+  "metadataNoResults": "Nothing found on {source}",
+  "@metadataNoResults": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSearchAction": "Search",
+  "metadataUpdated": "Metadata updated",
+  "metadataFailed": "Unable to fetch metadata",
+  "metadataSearchOptionHint": "Pick a match from {source} results",
+  "@metadataSearchOptionHint": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "metadataDetailsNone": "No metadata yet. Lookup uses {source} and works offline once cached.",
+  "@metadataDetailsNone": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "settingsMetadataSources": "Metadata sources",
+  "settingsAnimeMetadataSource": "Anime source",
+  "settingsMangaMetadataSource": "Manga source",
+  "settingsMetadataSourcesNote": "Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.",
+  "metadataSourceSwitchTitle": "Switch {kind} metadata source?",
+  "@metadataSourceSwitchTitle": {
+    "placeholders": {
+      "kind": { "type": "String" }
+    }
+  },
+  "metadataSourceSwitchBody": "{count, plural, =1{1 title keeps its current metadata source.} other{{count} titles keep their current metadata sources.}} New lookups use {source}. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).",
+  "@metadataSourceSwitchBody": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "source": { "type": "String" }
+    }
+  },
+  "metadataSourceSwitchConfirm": "Switch",
   "mangaDetailsMetadataSource": "Source: {source} · Updated {date}",
   "@mangaDetailsMetadataSource": {
     "placeholders": {

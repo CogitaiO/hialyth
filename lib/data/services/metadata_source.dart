@@ -2,6 +2,11 @@ import 'package:http/http.dart' as http;
 
 enum MetadataKind { anime, manga }
 
+String normalizeMetadataTitle(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+    .trim();
+
 class MetadataRateLimit implements Exception {
   const MetadataRateLimit(this.delay);
   final Duration delay;

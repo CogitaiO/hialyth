@@ -20,6 +20,7 @@ import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../widgets/expandable_description.dart';
 import '../../widgets/manga_cover.dart';
+import '../../widgets/metadata_search_dialog.dart';
 import '../../widgets/primary_action_button.dart';
 import '../anime_details/widgets/ambient_background.dart';
 import 'manga_chapter_sheet.dart';
@@ -88,21 +89,25 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     String? initialQuery,
     List<MangaMetadataCandidate>? initialCandidates,
   }) async {
+    final controller = ref.read(mangaMetadataProvider);
     final candidate = await showDialog<MangaMetadataCandidate>(
       context: context,
       builder: (_) => inheritAppTheme(
         context,
-        _MangaMetadataSearchDialog(
+        MetadataSearchDialog(
+          idPrefix: 'manga-metadata',
           initialQuery: initialQuery ?? cleanMangaTitle(manga.title),
           initialCandidates: initialCandidates,
+          sources: controller.sources,
+          defaultSourceId: controller.sourceId,
+          onSearch: (sourceId, query) =>
+              controller.search(query, sourceId: sourceId),
         ),
       ),
     );
     if (candidate == null || !mounted || !context.mounted) return;
     setState(() => _busy = true);
-    final updated = await ref
-        .read(mangaMetadataProvider)
-        .selectCandidate(manga, candidate);
+    final updated = await controller.selectCandidate(manga, candidate);
     if (!mounted || !context.mounted) return;
     setState(() => _busy = false);
     _showMessage(
@@ -141,6 +146,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.appTheme;
+    final controller = ref.read(mangaMetadataProvider);
+    final defaultSource = controller.sources.firstWhere(
+      (source) => source.id == controller.sourceId,
+      orElse: () => controller.sources.first,
+    );
     final action = await showAppSheet<_MangaMetadataAction>(
       context: context,
       showDragHandle: true,
@@ -185,7 +195,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                   leading: const Icon(AppIcons.search),
                   title: Text(l10n.mangaMetadataSearch),
                   subtitle: Text(
-                    l10n.mangaMetadataSearchOptionHint,
+                    l10n.metadataSearchOptionHint(defaultSource.displayName),
                     style: TextStyle(color: tokens.textMuted),
                   ),
                   onTap: () =>
@@ -326,6 +336,13 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             }
             final coverState = MangaCoverCache.resolveState(manga);
             final coverPath = coverState.isError ? null : coverState.path;
+            final metadataController = ref.watch(mangaMetadataProvider);
+            final defaultMetadataSourceName = metadataController.sources
+                .firstWhere(
+                  (source) => source.id == metadataController.sourceId,
+                  orElse: () => metadataController.sources.first,
+                )
+                .displayName;
             final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
             final liveLibrary = routeCurrent
                 ? ref.watch(mangaLibraryProvider).value
@@ -489,7 +506,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                 ),
                                 const SizedBox(height: AppSpacing.xs),
                                 Text(
-                                  l10n.mangaDetailsMetadataNone,
+                                  l10n.metadataDetailsNone(
+                                    defaultMetadataSourceName,
+                                  ),
                                   key: const ValueKey('manga-metadata-empty'),
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(color: tokens.textMuted),
@@ -1071,149 +1090,6 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
           onPressed: _submit,
           child: Text(l10n.dialogSave),
         ),
-      ],
-    );
-  }
-}
-
-class _MangaMetadataSearchDialog extends StatefulWidget {
-  const _MangaMetadataSearchDialog({
-    required this.initialQuery,
-    this.initialCandidates,
-  });
-
-  final String initialQuery;
-  final List<MangaMetadataCandidate>? initialCandidates;
-
-  @override
-  State<_MangaMetadataSearchDialog> createState() =>
-      _MangaMetadataSearchDialogState();
-}
-
-class _MangaMetadataSearchDialogState
-    extends State<_MangaMetadataSearchDialog> {
-  late final TextEditingController _controller;
-  List<MangaMetadataCandidate> _results = const [];
-  bool _searching = false;
-  bool _searched = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialQuery);
-    final initial = widget.initialCandidates;
-    if (initial != null) {
-      _results = initial;
-      _searched = true;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _search() async {
-    final query = _controller.text.trim();
-    if (query.isEmpty || _searching) return;
-    setState(() => _searching = true);
-    final results = await ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(mangaMetadataProvider).search(query);
-    if (!mounted) return;
-    setState(() {
-      _results = results;
-      _searching = false;
-      _searched = true;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final tokens = context.appTheme;
-    return AlertDialog(
-      title: Text(l10n.mangaMetadataSearchTitle),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('manga-metadata-search-field'),
-                    controller: _controller,
-                    autofocus: true,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: l10n.mangaMetadataSearchHint,
-                    ),
-                    onSubmitted: (_) => _search(),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                FilledButton(
-                  key: const ValueKey('manga-metadata-search-submit'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: _searching ? null : _search,
-                  child: Text(l10n.mangaMetadataSearchAction),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            if (_searching)
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: CircularProgressIndicator(),
-              )
-            else if (_searched && _results.isEmpty)
-              Text(
-                l10n.mangaMetadataNoResults,
-                style: TextStyle(color: tokens.textMuted),
-              )
-            else if (_results.isNotEmpty)
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _results.length,
-                  itemBuilder: (context, index) {
-                    final candidate = _results[index];
-                    return ListTile(
-                      key: ValueKey(
-                        'manga-metadata-candidate-${candidate.externalId}',
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        candidate.displayTitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        [
-                          if (candidate.kind?.isNotEmpty ?? false)
-                            candidate.kind!,
-                          if (candidate.year != null) '${candidate.year}',
-                          if (candidate.status?.isNotEmpty ?? false)
-                            candidate.status!,
-                        ].join(' · '),
-                        style: TextStyle(color: tokens.textMuted),
-                      ),
-                      onTap: () => Navigator.of(context).pop(candidate),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        DialogCancelButton(onPressed: () => Navigator.of(context).pop()),
       ],
     );
   }

@@ -11,17 +11,25 @@ typedef MangaMetadata = MetadataDetails;
 class MangaMetadataService {
   MangaMetadataService({
     MetadataSource? source,
+    MetadataRegistry? registry,
     http.Client? client,
     String baseUrl = 'https://shikimori.one',
     this.timeout = const Duration(seconds: 8),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null {
-    _source =
-        source ??
-        ShikimoriService(client: _client, baseUrl: baseUrl, timeout: timeout);
+    if (registry != null) {
+      _registry = registry;
+    } else if (source != null) {
+      _registry = MetadataRegistry(source, const []);
+    } else {
+      _registry = MetadataRegistry(
+        ShikimoriService(client: _client, baseUrl: baseUrl, timeout: timeout),
+        const [],
+      );
+    }
   }
 
-  late final MetadataSource _source;
+  late final MetadataRegistry _registry;
   final http.Client _client;
   final bool _ownsClient;
   final Duration timeout;
@@ -30,37 +38,40 @@ class MangaMetadataService {
     if (_ownsClient) _client.close();
   }
 
+  List<MetadataSource> get sources => _registry.sources.toList(growable: false);
+
   Future<List<MangaMetadataCandidate>> search(
     String query, {
     int limit = 10,
+    String? sourceId,
   }) async =>
-      (await _source.search(MetadataKind.manga, query)).take(limit).toList();
+      (await _registry.resolve(sourceId).search(MetadataKind.manga, query))
+          .take(limit)
+          .toList();
 
-  Future<MangaMetadata?> fetchDetails(String externalId) =>
-      _source.fetchDetails(MetadataKind.manga, externalId);
+  Future<MangaMetadata?> fetchDetails(String externalId, {String? sourceId}) =>
+      _registry.resolve(sourceId).fetchDetails(MetadataKind.manga, externalId);
 
-  Future<MangaMetadata?> fetchBestMatch(String title) async {
+  Future<MangaMetadata?> fetchBestMatch(
+    String title, {
+    String? sourceId,
+  }) async {
     try {
-      final candidates = await search(title, limit: 5);
+      final candidates = await search(title, limit: 5, sourceId: sourceId);
       if (candidates.isEmpty) return null;
-      final normalized = _normalize(title);
+      final normalized = normalizeMetadataTitle(title);
       final best = candidates.firstWhere(
         (item) => [
           item.title,
           ...item.alternativeTitles,
-        ].any((name) => _normalize(name) == normalized),
+        ].any((name) => normalizeMetadataTitle(name) == normalized),
         orElse: () => candidates.first,
       );
-      return await fetchDetails(best.externalId);
+      return await fetchDetails(best.externalId, sourceId: sourceId);
     } catch (_) {
       return null;
     }
   }
-
-  String _normalize(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-      .trim();
 
   Future<Uint8List?> downloadCover(String? url) async {
     if (url == null || url.trim().isEmpty) return null;
