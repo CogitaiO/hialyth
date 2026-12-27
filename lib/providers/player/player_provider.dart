@@ -116,10 +116,24 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       return _engine.createVideoOutput(config);
     } on PlaybackException catch (error, stack) {
       if (error.failure != PlaybackFailure.unsupported) {
-        talker.handle(error, stack, 'Failed to create video output');
+        AppLog.error(
+          'Failed to create video output.',
+          event: 'player.video.output.create.failed',
+          source: 'player_provider',
+          data: {'failure': error.failure.name},
+          error: error,
+          stackTrace: stack,
+        );
         rethrow;
       }
-      talker.warning('Video output unsupported by playback backend');
+      AppLog.warning(
+        'Video output is unsupported by the playback backend.',
+        event: 'player.video.output.unsupported',
+        source: 'player_provider',
+        data: {'failure': error.failure.name},
+        error: error,
+        stackTrace: stack,
+      );
       return const UnsupportedPlaybackVideoOutput();
     }
   }
@@ -129,10 +143,24 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       operation();
     } on PlaybackException catch (error, stack) {
       if (error.failure == PlaybackFailure.unsupported) {
-        talker.warning('Playback operation unsupported: $name');
+        AppLog.warning(
+          'Playback operation is unsupported by the playback backend.',
+          event: 'player.operation.unsupported',
+          source: 'player_provider',
+          data: {'operation': name},
+          error: error,
+          stackTrace: stack,
+        );
         return;
       }
-      talker.handle(error, stack, 'Playback operation failed: $name');
+      AppLog.error(
+        'Playback operation failed.',
+        event: 'player.operation.failed',
+        source: 'player_provider',
+        data: {'operation': name},
+        error: error,
+        stackTrace: stack,
+      );
       Error.throwWithStackTrace(error, stack);
     }
   }
@@ -322,7 +350,16 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
         if (_settings.autoSkipEnabled && !_isAutoSkipping) {
           _isAutoSkipping = true;
-          talker.info('Auto-skipping ${skip.type}...');
+          AppLog.info(
+            'Auto-skipping active skip interval.',
+            event: 'player.autoskip.applied',
+            source: 'player_provider',
+            data: {
+              'skipType': skip.type,
+              'startSeconds': skip.startTime,
+              'endSeconds': skip.endTime,
+            },
+          );
 
           _engine.seek(
             Duration(milliseconds: (skip.endTime * 1000).toInt() + 500),
@@ -337,9 +374,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
 
     if (state.activeSkip != currentActiveSkip) {
-      talker.debug(
-        'AniSkip UI trigger: button changed to -> '
-        '${currentActiveSkip?.type ?? "Hidden"}',
+      AppLog.debug(
+        'AniSkip control visibility changed.',
+        event: 'player.skip.control.changed',
+        source: 'player_provider',
+        data: {'skipType': currentActiveSkip?.type ?? 'hidden'},
       );
       state = state.copyWith(
         playback: state.playback.copyWith(
@@ -450,7 +489,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     try {
       await apply();
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to restore track preference');
+      AppLog.error(
+        'Failed to restore saved track preference.',
+        event: 'player.track.restore.failed',
+        source: 'player_provider',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -491,17 +536,40 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void _handleLog(PlaybackLogEvent event) {
-    final msg = '[MPV ${event.prefix}] ${event.text}';
+    final data = <String, Object?>{
+      'prefix': event.prefix,
+      'mpvLevel': event.level.name,
+    };
     switch (event.level) {
       case PlaybackLogLevel.fatal:
       case PlaybackLogLevel.error:
-        talker.error(msg);
+        AppLog.error(
+          event.text,
+          event: 'player.mpv.log',
+          source: 'player_provider',
+          data: data,
+        );
       case PlaybackLogLevel.warning:
-        talker.warning(msg);
+        AppLog.warning(
+          event.text,
+          event: 'player.mpv.log',
+          source: 'player_provider',
+          data: data,
+        );
       case PlaybackLogLevel.info:
-        talker.info(msg);
+        AppLog.info(
+          event.text,
+          event: 'player.mpv.log',
+          source: 'player_provider',
+          data: data,
+        );
       case PlaybackLogLevel.verbose:
-        talker.debug(msg);
+        AppLog.debug(
+          event.text,
+          event: 'player.mpv.log',
+          source: 'player_provider',
+          data: data,
+        );
     }
   }
 
@@ -525,7 +593,13 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             .then<void>(
               (_) {},
               onError: (Object error, StackTrace stack) {
-                talker.handle(error, stack, 'Failed to save player volume');
+                AppLog.error(
+                  'Failed to save player volume.',
+                  event: 'player.volume.save.failed',
+                  source: 'player_provider',
+                  error: error,
+                  stackTrace: stack,
+                );
               },
             ),
       );
@@ -717,7 +791,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     } catch (error, stack) {
       if (!_current(generation)) return;
       cancelPendingLoad();
-      talker.handle(error, stack, 'Video load failed');
+      AppLog.error(
+        'Video load failed.',
+        event: 'player.video.load.failed',
+        source: 'player_provider',
+        data: {'animeId': animeId, 'generation': generation},
+        error: error,
+        stackTrace: stack,
+      );
       state = state.copyWith(
         playback: state.playback.copyWith(
           animeId: animeId,
@@ -760,7 +841,18 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         playback: state.playback.copyWith(skipIntervals: skips),
       );
     } catch (error, stack) {
-      talker.handle(error, stack, 'Skip metadata unavailable');
+      AppLog.error(
+        'Skip metadata unavailable.',
+        event: 'player.skip.metadata.failed',
+        source: 'player_provider',
+        data: {
+          'animeId': anime.id,
+          'malId': anime.shikimoriId,
+          'episode': episode,
+        },
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -819,8 +911,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     ExternalMedia? media;
     try {
       media = await _externalMedia.discover(videoPath);
-    } catch (e, st) {
-      talker.handle(e, st, 'Failed to auto-detect external media');
+    } catch (error, stack) {
+      AppLog.error(
+        'Failed to auto-detect external media.',
+        event: 'player.external.media.discovery.failed',
+        source: 'player_provider',
+        data: {'generation': generation},
+        error: error,
+        stackTrace: stack,
+      );
     }
     if (!_current(generation)) return {};
     _runOptionalEngineOperation(
@@ -889,7 +988,14 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         position: state.position,
       );
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to flush player progress');
+      AppLog.error(
+        'Failed to flush player progress.',
+        event: 'player.progress.flush.failed',
+        source: 'player_provider',
+        data: {'animeId': state.animeId},
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -967,9 +1073,23 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         language: language,
         index: index,
       );
-      if (!saved) talker.warning('Track preference was not persisted');
+      if (!saved) {
+        AppLog.warning(
+          'Track preference was not persisted.',
+          event: 'player.track.preference.not.persisted',
+          source: 'player_provider',
+          data: {'animeId': animeId, 'kind': kind, 'trackIndex': index},
+        );
+      }
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to select/save track preference');
+      AppLog.error(
+        'Failed to select or save track preference.',
+        event: 'player.track.preference.save.failed',
+        source: 'player_provider',
+        data: {'animeId': animeId, 'kind': kind, 'trackIndex': index},
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -1000,9 +1120,27 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
     if (finalId != null && finalPath != null && finalSeconds > 5) {
       if (duration > 0 && (duration - finalSeconds) < 5) {
-        talker.info('EXIT: Resetting position for $finalPath');
+        AppLog.info(
+          'Resetting saved position because playback ended near the end.',
+          event: 'player.position.reset',
+          source: 'player_provider',
+          data: {
+            'animeId': finalId,
+            'positionSeconds': finalSeconds,
+            'durationSeconds': duration,
+          },
+        );
       } else {
-        talker.info('EXIT: Saving position $finalSeconds sec.');
+        AppLog.info(
+          'Saving playback position on exit.',
+          event: 'player.position.save',
+          source: 'player_provider',
+          data: {
+            'animeId': finalId,
+            'positionSeconds': finalSeconds,
+            'durationSeconds': duration,
+          },
+        );
       }
     }
 
@@ -1024,18 +1162,37 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
                 duration: Duration(seconds: duration),
               );
             } catch (error, stack) {
-              talker.handle(error, stack, 'Failed to finalize player progress');
+              AppLog.error(
+                'Failed to finalize player progress.',
+                event: 'player.progress.finalize.failed',
+                source: 'player_provider',
+                data: {'animeId': finalId},
+                error: error,
+                stackTrace: stack,
+              );
             }
           }
           try {
             await _loadQueue;
             await _engine.dispose();
           } catch (error, stack) {
-            talker.handle(error, stack, 'Failed to dispose playback engine');
+            AppLog.error(
+              'Failed to dispose playback engine.',
+              event: 'player.engine.dispose.failed',
+              source: 'player_provider',
+              error: error,
+              stackTrace: stack,
+            );
           }
         })
         .catchError((Object error, StackTrace stack) {
-          talker.handle(error, stack, 'Player cleanup failed');
+          AppLog.error(
+            'Player cleanup failed.',
+            event: 'player.cleanup.failed',
+            source: 'player_provider',
+            error: error,
+            stackTrace: stack,
+          );
         })
         .whenComplete(() {
           if (identical(_pendingCleanups[_repository], cleanup)) {
@@ -1051,7 +1208,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     state = state.copyWith(
       playback: state.playback.copyWith(playbackSpeed: speed),
     );
-    talker.info('Playback speed set to ${speed}x');
+    AppLog.info(
+      'Playback speed changed.',
+      event: 'player.speed.changed',
+      source: 'player_provider',
+      data: {'speed': speed},
+    );
     showUi();
   }
 
@@ -1064,7 +1226,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
 
     _engine.seek(Duration(seconds: newSeconds));
     showUi();
-    talker.debug('Seek relative: $seconds sec. New pos: $newSeconds');
+    AppLog.debug(
+      'Relative seek applied.',
+      event: 'player.seek.relative',
+      source: 'player_provider',
+      data: {'deltaSeconds': seconds, 'positionSeconds': newSeconds},
+    );
   }
 
   Future<void> toggleFullscreen() async {
@@ -1091,7 +1258,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         await _desktopWindow.exitPiP();
         if (!mounted) return;
         state = state.copyWith(ui: state.ui.copyWith(isPiP: false));
-        talker.info('Exiting PiP mode');
+        AppLog.info(
+          'Exiting picture-in-picture mode.',
+          event: 'player.pip.exit',
+          source: 'player_provider',
+        );
       } else {
         await _desktopWindow.enterPiP(
           onPiPChanged: () {
@@ -1100,10 +1271,20 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             state = state.copyWith(ui: state.ui.copyWith(isPiP: true));
           },
         );
-        talker.info('Entering PiP mode');
+        AppLog.info(
+          'Entering picture-in-picture mode.',
+          event: 'player.pip.enter',
+          source: 'player_provider',
+        );
       }
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to toggle PiP mode');
+      AppLog.error(
+        'Failed to toggle picture-in-picture mode.',
+        event: 'player.pip.toggle.failed',
+        source: 'player_provider',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 }

@@ -616,7 +616,23 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   }
 
   void _logScanMetrics(MangaScanMetrics metrics) {
-    talker.info(metrics.formatSummary());
+    final stages = <String, Object?>{};
+    for (final stage in MangaScanStage.values) {
+      stages[stage.label] = {
+        'ms': metrics.micros(stage) / 1000,
+        'calls': metrics.calls(stage),
+      };
+    }
+    AppLog.info(
+      metrics.formatSummary(),
+      event: 'manga.scan.timings',
+      source: 'manga_provider',
+      data: {
+        'totalMs': metrics.totalMicros / 1000,
+        'remainderMs': metrics.remainderMicros / 1000,
+        'stages': stages,
+      },
+    );
   }
 
   Future<void> _enqueueMutation(
@@ -988,7 +1004,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     try {
       await preferences.writeIgnoredEntries(ignoredEntries);
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to roll back ignored manga entries');
+      AppLog.error(
+        'Failed to roll back ignored manga entries.',
+        event: 'manga.ignore.rollback.failed',
+        source: 'manga_provider',
+        data: {'mangaId': mangaId},
+        error: error,
+        stackTrace: stack,
+      );
     }
     if (!restoreProgress) return;
     try {
@@ -998,7 +1021,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         await preferences.writeProgress(mangaId, progress);
       }
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to roll back manga progress');
+      AppLog.error(
+        'Failed to roll back manga progress.',
+        event: 'manga.progress.rollback.failed',
+        source: 'manga_provider',
+        data: {'mangaId': mangaId},
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 

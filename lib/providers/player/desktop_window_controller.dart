@@ -54,7 +54,13 @@ class WindowManagerDesktopWindowController implements DesktopWindowController {
       final isFull = await windowManager.isFullScreen();
       await windowManager.setFullScreen(!isFull);
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to toggle fullscreen');
+      AppLog.error(
+        'Failed to toggle fullscreen.',
+        event: 'desktop.fullscreen.toggle.failed',
+        source: 'desktop_window_controller',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 
@@ -66,7 +72,13 @@ class WindowManagerDesktopWindowController implements DesktopWindowController {
       await windowManager.setFullScreen(false);
       return true;
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to exit fullscreen');
+      AppLog.error(
+        'Failed to exit fullscreen.',
+        event: 'desktop.fullscreen.exit.failed',
+        source: 'desktop_window_controller',
+        error: error,
+        stackTrace: stack,
+      );
       return false;
     }
   }
@@ -120,7 +132,13 @@ class WindowManagerDesktopWindowController implements DesktopWindowController {
       await windowManager.setSize(_previousSize);
       await windowManager.setPosition(_previousPosition);
     } catch (error, stack) {
-      talker.handle(error, stack, 'Failed to restore window after PiP');
+      AppLog.error(
+        'Failed to restore window after picture-in-picture.',
+        event: 'desktop.window.restore.failed',
+        source: 'desktop_window_controller',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 }
