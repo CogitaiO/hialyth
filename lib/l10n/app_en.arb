@@ -501,6 +501,8 @@
     }
   },
   "metadataSourceLabel": "Source",
+  "metadataAnimeSearchHint": "Anime title",
+  "mangaMetadataSearchHint": "Manga title",
   "metadataSourceOverrideHint": "Not your default source. Genres and matches may differ.",
   "metadataNoResults": "Nothing found on {source}",
   "@metadataNoResults": {

@@ -165,6 +165,7 @@ Future<void> _searchAnimeMetadata(
       MetadataSearchDialog(
         idPrefix: 'anime-metadata',
         initialQuery: anime.title,
+        searchHint: context.l10n.metadataAnimeSearchHint,
         sources: controller.sources,
         defaultSourceId: defaultSourceId,
         onSearch: (sourceId, query) =>

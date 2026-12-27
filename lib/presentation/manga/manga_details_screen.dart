@@ -97,6 +97,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         MetadataSearchDialog(
           idPrefix: 'manga-metadata',
           initialQuery: initialQuery ?? cleanMangaTitle(manga.title),
+          searchHint: context.l10n.mangaMetadataSearchHint,
           initialCandidates: initialCandidates,
           sources: controller.sources,
           defaultSourceId: controller.sourceId,

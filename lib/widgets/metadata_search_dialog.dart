@@ -12,6 +12,7 @@ class MetadataSearchDialog extends StatefulWidget {
     super.key,
     required this.idPrefix,
     required this.initialQuery,
+    required this.searchHint,
     required this.sources,
     required this.defaultSourceId,
     required this.onSearch,
@@ -20,6 +21,7 @@ class MetadataSearchDialog extends StatefulWidget {
 
   final String idPrefix;
   final String initialQuery;
+  final String searchHint;
   final List<MetadataSource> sources;
   final String defaultSourceId;
   final Future<List<MetadataCandidate>> Function(String sourceId, String query)
@@ -149,9 +151,7 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                     controller: _controller,
                     autofocus: true,
                     textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: l10n.mangaMetadataSearchHint,
-                    ),
+                    decoration: InputDecoration(hintText: widget.searchHint),
                     onSubmitted: (_) => _search(),
                   ),
                 ),
