@@ -1,4 +1,25 @@
+import 'package:http/http.dart' as http;
+
 enum MetadataKind { anime, manga }
+
+class MetadataRateLimit implements Exception {
+  const MetadataRateLimit(this.delay);
+  final Duration delay;
+}
+
+void checkMetadataResponse(http.Response response) {
+  if (response.statusCode == 429) {
+    final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+    throw MetadataRateLimit(
+      Duration(seconds: seconds != null && seconds > 0 ? seconds : 60),
+    );
+  }
+  if (response.statusCode != 200) {
+    throw http.ClientException(
+      'Metadata request failed: ${response.statusCode}',
+    );
+  }
+}
 
 class MetadataCandidate {
   const MetadataCandidate({
