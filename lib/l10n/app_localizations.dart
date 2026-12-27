@@ -1549,6 +1549,42 @@ abstract class AppLocalizations {
   /// **'Reset filters'**
   String get libraryResetFilters;
 
+  /// No description provided for @libraryFilterGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get libraryFilterGenres;
+
+  /// No description provided for @libraryFilterGenresActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 genre filter active} other{{count} genre filters active}}'**
+  String libraryFilterGenresActive(int count);
+
+  /// No description provided for @genreFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get genreFilterTitle;
+
+  /// No description provided for @genreFilterNoGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'No genres'**
+  String get genreFilterNoGenres;
+
+  /// No description provided for @genreFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get genreFilterClear;
+
+  /// No description provided for @genreFilterMixedSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres in this library come from more than one source ({sources}). Labels are shown exactly as saved and may differ.'**
+  String genreFilterMixedSources(String sources);
+
   /// No description provided for @libraryNavigation.
   ///
   /// In en, this message translates to:

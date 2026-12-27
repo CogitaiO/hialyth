@@ -254,6 +254,22 @@
   "libraryTitleCount": "{count, plural, =1{1 title} other{{count} titles}}",
   "libraryClearSearch": "Clear search",
   "libraryResetFilters": "Reset filters",
+  "libraryFilterGenres": "Filter by genre",
+  "libraryFilterGenresActive": "{count, plural, =1{1 genre filter active} other{{count} genre filters active}}",
+  "@libraryFilterGenresActive": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "genreFilterTitle": "Filter by genre",
+  "genreFilterNoGenres": "No genres",
+  "genreFilterClear": "Clear",
+  "genreFilterMixedSources": "Genres in this library come from more than one source ({sources}). Labels are shown exactly as saved and may differ.",
+  "@genreFilterMixedSources": {
+    "placeholders": {
+      "sources": { "type": "String" }
+    }
+  },
   "libraryNavigation": "Library navigation",
   "libraryBrowse": "Your local anime collection",
   "libraryScanError": "Unable to scan the folder. Check access and try again.",

@@ -9,11 +9,23 @@ import '../data/services/preferences_store.dart';
 import 'anime_metadata_provider.dart';
 import 'repositories_provider.dart';
 import 'standalone_notifier.dart';
+import '../data/services/genre_facets.dart';
 import '../domain/anime.dart';
+import 'genre_filter_provider.dart';
 
 final libraryProvider = StreamProvider<List<Anime>>((ref) {
   final repo = ref.watch(animeRepoProvider);
   return repo.watchLibrary();
+});
+
+final animeGenreFacetsProvider = Provider<GenreFacetData>((ref) {
+  final items = ref.watch(libraryProvider).value ?? const <Anime>[];
+  return buildGenreFacets(
+    items.map(
+      (anime) =>
+          GenreFacetItem(genres: anime.genres, source: anime.boundSource),
+    ),
+  );
 });
 
 final searchQueryProvider = NotifierProvider<SearchQueryNotifier, String>(
@@ -129,11 +141,13 @@ final _sortedAnimeIdsProvider = Provider<List<int>>((ref) {
   final query = ref.watch(searchQueryProvider).toLowerCase();
   final index = ref.watch(selectedSidebarIndexProvider);
   final selectedCollection = ref.watch(selectedCollectionProvider);
+  final selectedGenres = ref.watch(selectedAnimeGenresProvider);
   final sort = ref.watch(libraryViewProvider).sort;
   bool matches(Anime anime) {
     if (query.isNotEmpty && !anime.title.toLowerCase().contains(query)) {
       return false;
     }
+    if (!selectedGenres.matches(anime.genres)) return false;
 
     switch (index) {
       case 1:

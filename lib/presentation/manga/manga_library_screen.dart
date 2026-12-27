@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/l10n.dart';
 import '../../domain/manga.dart';
 import '../../data/services/manga_cover_cache.dart';
+import '../../providers/genre_filter_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_breakpoints.dart';
@@ -12,9 +13,11 @@ import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/custom_title_bar.dart';
+import '../../widgets/genre_filter_sheet.dart' show showGenreFilterSheet;
 import '../../widgets/library_card.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/media_action_sheet.dart';
+import '../library/genre_filter_button.dart';
 import '../library/library_drawer.dart';
 import '../library/library_drawer_host.dart';
 import '../library/library_toolbar.dart';
@@ -193,6 +196,44 @@ class MangaLibraryScreen extends ConsumerStatefulWidget {
 
 class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
   AsyncValue<List<Manga>>? _lastLibrary;
+  final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+  bool _searchOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final query = ref.read(mangaSearchQueryProvider);
+    _searchController.text = query;
+    _searchOpen = query.isNotEmpty;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    final opening = !_searchOpen;
+    setState(() => _searchOpen = opening);
+    if (opening) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocusNode.requestFocus();
+      });
+    } else {
+      _searchFocusNode.unfocus();
+    }
+  }
+
+  void _resetMangaFilters() {
+    _searchController.clear();
+    ref.read(mangaSearchQueryProvider.notifier).clear();
+    ref.read(selectedMangaGenresProvider.notifier).clear();
+    setState(() => _searchOpen = false);
+    _searchFocusNode.unfocus();
+  }
 
   AsyncValue<List<Manga>> _libraryFor({required bool active}) {
     if (!active) {
@@ -216,6 +257,9 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
     final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
     final tabVisible = Visibility.of(context);
     final library = _libraryFor(active: routeCurrent && tabVisible);
+    final searchQuery = ref.watch(mangaSearchQueryProvider);
+    final selectedGenres = ref.watch(selectedMangaGenresProvider);
+    final genreFacets = mangaGenreFacetsFrom(library.value ?? const <Manga>[]);
 
     final showDesktopChrome = MediaQuery.sizeOf(context).width >= 600;
     final scaffold = Scaffold(
@@ -227,6 +271,46 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
             LibraryToolbar(
               showMenu: true,
               actions: [
+                GenreFilterToolbarButton(
+                  key: const ValueKey('manga-genre-filter-button'),
+                  badgeKey: const ValueKey('manga-genre-filter-badge'),
+                  activeCount: selectedGenres.activeCount,
+                  onTap: () => showGenreFilterSheet(
+                    context,
+                    title: l10n.genreFilterTitle,
+                    facets: genreFacets,
+                    initialSelection: selectedGenres,
+                    onChanged: ref
+                        .read(selectedMangaGenresProvider.notifier)
+                        .setSelection,
+                  ),
+                ),
+                LibraryToolbarAction(
+                  key: const ValueKey('manga-search-button'),
+                  tooltip: l10n.librarySearch,
+                  selected: _searchOpen,
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(AppIcons.search, size: 22),
+                      if (searchQuery.isNotEmpty && !_searchOpen)
+                        Positioned(
+                          key: const ValueKey('manga-search-active-dot'),
+                          top: -2,
+                          right: -2,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  onTap: _toggleSearch,
+                ),
                 LibraryToolbarAction(
                   key: const ValueKey('manga-view-toggle'),
                   tooltip: list ? l10n.libraryGrid : l10n.libraryList,
@@ -242,6 +326,61 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                 ),
               ],
             ),
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: TextField(
+                  key: const ValueKey('manga-search-field'),
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (value) => ref
+                      .read(mangaSearchQueryProvider.notifier)
+                      .setQuery(value),
+                  style: Theme.of(context).textTheme.bodyLarge,
+                  decoration: InputDecoration(
+                    hintText: l10n.librarySearchHint,
+                    prefixIcon: Icon(
+                      AppIcons.search,
+                      size: 21,
+                      color: tokens.textMuted,
+                    ),
+                    filled: true,
+                    fillColor: tokens.container,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary
+                            .withValues(alpha: .7),
+                        width: 1.5,
+                      ),
+                    ),
+                    suffixIcon: searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            key: const ValueKey('manga-search-clear'),
+                            tooltip: l10n.libraryClearSearch,
+                            icon: const Icon(AppIcons.close),
+                            onPressed: () {
+                              _searchController.clear();
+                              ref
+                                  .read(mangaSearchQueryProvider.notifier)
+                                  .clear();
+                            },
+                          ),
+                  ),
+                ),
+              ),
             if (scan.running || scan.cancelling)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,35 +481,54 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                           : () => addMangaFolder(context, ref),
                     );
                   }
-                  final content = list
-                      ? _MangaList(
-                          mangas: mangas,
-                          onOpen: (manga) =>
-                              widget._openManga(context, ref, manga),
-                          onChooseChapter: (manga) =>
-                              widget._showChapterPicker(context, ref, manga),
-                          onShowActions: (manga) =>
-                              widget._showMangaActionsSheet(
-                                context,
-                                ref,
-                                manga,
-                                mangas,
-                              ),
-                        )
-                      : _MangaGrid(
-                          mangas: mangas,
-                          onOpen: (manga) =>
-                              widget._openManga(context, ref, manga),
-                          onChooseChapter: (manga) =>
-                              widget._showChapterPicker(context, ref, manga),
-                          onShowActions: (manga) =>
-                              widget._showMangaActionsSheet(
-                                context,
-                                ref,
-                                manga,
-                                mangas,
-                              ),
-                        );
+                  final trimmedQuery = searchQuery.trim();
+                  final hasFilters =
+                      trimmedQuery.isNotEmpty || !selectedGenres.isEmpty;
+                  final normalizedQuery = trimmedQuery.toLowerCase();
+                  final visible = hasFilters
+                      ? [
+                          for (final manga in mangas)
+                            if ((normalizedQuery.isEmpty ||
+                                    manga.title.toLowerCase().contains(
+                                      normalizedQuery,
+                                    )) &&
+                                selectedGenres.matches(manga.genres))
+                              manga,
+                        ]
+                      : mangas;
+                  final Widget content;
+                  if (visible.isEmpty) {
+                    content = _MangaFilteredEmptyState(
+                      query: trimmedQuery,
+                      onReset: _resetMangaFilters,
+                    );
+                  } else if (list) {
+                    content = _MangaList(
+                      mangas: visible,
+                      onOpen: (manga) => widget._openManga(context, ref, manga),
+                      onChooseChapter: (manga) =>
+                          widget._showChapterPicker(context, ref, manga),
+                      onShowActions: (manga) => widget._showMangaActionsSheet(
+                        context,
+                        ref,
+                        manga,
+                        mangas,
+                      ),
+                    );
+                  } else {
+                    content = _MangaGrid(
+                      mangas: visible,
+                      onOpen: (manga) => widget._openManga(context, ref, manga),
+                      onChooseChapter: (manga) =>
+                          widget._showChapterPicker(context, ref, manga),
+                      onShowActions: (manga) => widget._showMangaActionsSheet(
+                        context,
+                        ref,
+                        manga,
+                        mangas,
+                      ),
+                    );
+                  }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -382,7 +540,7 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                           AppSpacing.xs,
                         ),
                         child: Text(
-                          l10n.mangaTitleCount(mangas.length),
+                          l10n.mangaTitleCount(visible.length),
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: tokens.textMuted),
                         ),
@@ -408,6 +566,50 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
         onDrawerChanged: (open) =>
             ref.read(libraryDrawerOpenProvider.notifier).setOpen(open),
         child: scaffold,
+      ),
+    );
+  }
+}
+
+class _MangaFilteredEmptyState extends StatelessWidget {
+  const _MangaFilteredEmptyState({required this.query, required this.onReset});
+
+  final String query;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.appTheme;
+    return Center(
+      key: const ValueKey('manga-filtered-empty'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              query.isNotEmpty
+                  ? l10n.libraryNoResultsTitle(query)
+                  : l10n.libraryNothingFound,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            OutlinedButton(
+              key: const ValueKey('manga-reset-filters'),
+              onPressed: onReset,
+              child: Text(l10n.libraryResetFilters),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.libraryNoResultsBody,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: tokens.textMuted),
+            ),
+          ],
+        ),
       ),
     );
   }

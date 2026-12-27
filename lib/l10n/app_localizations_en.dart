@@ -842,6 +842,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryResetFilters => 'Reset filters';
 
   @override
+  String get libraryFilterGenres => 'Filter by genre';
+
+  @override
+  String libraryFilterGenresActive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count genre filters active',
+      one: '1 genre filter active',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get genreFilterTitle => 'Filter by genre';
+
+  @override
+  String get genreFilterNoGenres => 'No genres';
+
+  @override
+  String get genreFilterClear => 'Clear';
+
+  @override
+  String genreFilterMixedSources(String sources) {
+    return 'Genres in this library come from more than one source ($sources). Labels are shown exactly as saved and may differ.';
+  }
+
+  @override
   String get libraryNavigation => 'Library navigation';
 
   @override
