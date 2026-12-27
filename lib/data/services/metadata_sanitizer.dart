@@ -6,6 +6,11 @@
 abstract final class MetadataSanitizer {
   static final _wikiLink = RegExp(r'\[\[([^\[\]]*)\]\]');
   static final _bbTag = RegExp(r'\[/?[a-zA-Z][^\]]*\]');
+  static final _htmlBreak = RegExp(r'<br\s*/?>', caseSensitive: false);
+  static final _htmlFormatTag = RegExp(
+    r'</?(?:i|b|em|strong|u|s|p|div|span)\b[^>]*>',
+    caseSensitive: false,
+  );
   static final _spacesBeforeNewline = RegExp(r'[ \t]+\n');
   static final _numericEntity = RegExp(r'&#(x[0-9a-fA-F]+|\d+);');
   static const _entities = <String, String>{
@@ -44,6 +49,8 @@ abstract final class MetadataSanitizer {
     }
     cleaned = cleaned.replaceAll('[[', '').replaceAll(']]', '');
     cleaned = cleaned.replaceAll(_bbTag, '');
+    cleaned = cleaned.replaceAll(_htmlBreak, '\n');
+    cleaned = cleaned.replaceAll(_htmlFormatTag, '');
 
     for (final entry in _entities.entries) {
       cleaned = cleaned.replaceAll(entry.key, entry.value);

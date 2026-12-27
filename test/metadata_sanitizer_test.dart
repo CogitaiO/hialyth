@@ -71,6 +71,13 @@ void main() {
       );
     });
 
+    test('strips HTML breaks and inline formatting tags idempotently', () {
+      const raw = 'First paragraph.<br><br/><i>Italic</i> and <b>Bold</b>.';
+      final once = MetadataSanitizer.cleanDescription(raw);
+      expect(once, 'First paragraph.\n\nItalic and Bold.');
+      expect(MetadataSanitizer.cleanDescription(once), once);
+    });
+
     test('is idempotent and keeps empty descriptions empty', () {
       const raw =
           '[b]Описание[/b]\n[[Миямото]] &amp; друг\n\n[url=/x]ссылка[/url]';
@@ -102,7 +109,8 @@ void main() {
         return http.Response.bytes(
           utf8.encode(
             jsonEncode({
-              'id': 42, 'name': 'Test',
+              'id': 42,
+              'name': 'Test',
               'image': {'original': '/images/42.jpg'},
               'description':
                   '[b]Описание[/b]\n[[Миямото]] &amp; 日本語 🎉\n'
