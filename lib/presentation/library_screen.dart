@@ -18,6 +18,7 @@ import '../../providers/media_library_mode.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../core/localization/l10n.dart';
+import '../widgets/library_card.dart';
 import '../widgets/media_card.dart';
 import '../widgets/custom_title_bar.dart';
 import '../theme/app_icons.dart';
@@ -81,6 +82,9 @@ class LibraryScreen extends ConsumerWidget {
                                       width: 48,
                                       height: 48,
                                       child: PopupMenuButton<LibrarySort>(
+                                        popUpAnimationStyle: AppMotion.popup(
+                                          context,
+                                        ),
                                         tooltip: context.l10n.librarySort,
                                         initialValue: view.sort,
                                         padding: EdgeInsets.zero,
@@ -762,13 +766,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
               SliverLayoutBuilder(
                 builder: (context, constraints) {
                   final cross = constraints.crossAxisExtent;
-                  final columns = cross >= 1100
-                      ? 5
-                      : cross >= 800
-                      ? 4
-                      : cross >= 540
-                      ? 3
-                      : 2;
+                  final columns = libraryGridColumns(cross);
                   const inset = AppSpacing.md;
                   const gap = AppSpacing.xs;
                   final cardWidth =

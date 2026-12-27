@@ -149,6 +149,28 @@ void main() {
 
   setUp(MangaProgressSaver.resetSessions);
 
+  testWidgets('folder actions scroll in short landscape with large text', (
+    tester,
+  ) async {
+    final temp = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() => temp.delete(recursive: true));
+    await _mountManga(
+      tester,
+      MemoryMangaRepository(),
+      temp,
+      size: const Size(640, 320),
+      textScale: 2,
+    );
+    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await tester.pumpAndSettle();
+    final rescan = find.byKey(const ValueKey('manga-rescan'));
+    await tester.ensureVisible(rescan);
+    await tester.pumpAndSettle();
+    expect(rescan.hitTestable(), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(rescan).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty state offers Add manga folder with 48 dp targets', (
     tester,
   ) async {

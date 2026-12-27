@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/services/app_data_reset_service.dart';
 import '../../data/services/preferences_store.dart';
 import '../../widgets/escapable.dart';
+import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/dialog_cancel_button.dart';
 import '../../providers/app_data_reset_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -572,11 +574,7 @@ class _AppearanceSettings extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: tokens.cardSurface,
-        title: Text(
-          context.l10n.settingsCustomColor,
-          style: TextStyle(color: tokens.textPrimary),
-        ),
+        title: Text(context.l10n.settingsCustomColor),
         content: SingleChildScrollView(
           // ignore: deprecated_member_use
           child: MaterialUiCompatibilityBridge(
@@ -598,13 +596,7 @@ class _AppearanceSettings extends ConsumerWidget {
           ),
         ),
         actions: [
-          TextButton(
-            child: Text(
-              context.l10n.dialogCancel,
-              style: TextStyle(color: tokens.textMuted),
-            ),
-            onPressed: () => Navigator.pop(ctx),
-          ),
+          DialogCancelButton(onPressed: () => Navigator.pop(ctx)),
           ValueListenableBuilder<Color>(
             valueListenable: pickedColor,
             builder: (ctx, color, _) {
@@ -613,6 +605,7 @@ class _AppearanceSettings extends ConsumerWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: color,
                   foregroundColor: onApply,
+                  minimumSize: const Size(64, 48),
                 ),
                 child: Text(
                   context.l10n.settingsApply,
@@ -1291,16 +1284,17 @@ class _ScopedActionDialogState extends State<_ScopedActionDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(widget.body),
-          if (widget.requireDelete) ...[
-            const SizedBox(height: 16),
-            TextField(
+  Widget build(BuildContext context) => ConfirmationDialog(
+    title: widget.title,
+    body: widget.body,
+    destructive: true,
+    confirmKey: ValueKey('${widget.keyPrefix}-submit'),
+    confirmLabel: widget.confirmLabel,
+    confirmEnabled: !widget.requireDelete || controller.text == 'DELETE',
+    input: widget.requireDelete
+        ? Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: TextField(
               key: ValueKey('${widget.keyPrefix}-confirm'),
               controller: controller,
               autofocus: true,
@@ -1309,27 +1303,8 @@ class _ScopedActionDialogState extends State<_ScopedActionDialog> {
               ),
               onChanged: (_) => setState(() {}),
             ),
-          ],
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: Text(context.l10n.dialogCancel),
-      ),
-      FilledButton(
-        key: ValueKey('${widget.keyPrefix}-submit'),
-        style: FilledButton.styleFrom(
-          backgroundColor: Theme.of(context).colorScheme.error,
-          foregroundColor: Theme.of(context).colorScheme.onError,
-        ),
-        onPressed: !widget.requireDelete || controller.text == 'DELETE'
-            ? () => Navigator.pop(context, true)
-            : null,
-        child: Text(widget.confirmLabel),
-      ),
-    ],
+          )
+        : null,
   );
 }
 
