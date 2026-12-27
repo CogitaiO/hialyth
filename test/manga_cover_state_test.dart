@@ -204,8 +204,9 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('hialyth_rescan_');
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/generated.cover');
-    Widget library() => _host(
+    Widget library([DateTime? lastScan]) => _host(
       MangaCover(
+        lastScan: lastScan,
         manga: _manga(coverPath: file.path, sourceKey: 'image:cover.png'),
       ),
     );
@@ -213,11 +214,37 @@ void main() {
     final original = tester.state(find.byType(MangaCover));
     expect(find.byKey(const ValueKey('manga-cover-error')), findsOneWidget);
     file.writeAsBytesSync(buildPng(width: 120, height: 180));
-    await tester.pumpWidget(library());
+    await tester.pumpWidget(library(DateTime(2026)));
     await _waitForImage(tester);
     expect(tester.state(find.byType(MangaCover)), same(original));
     expect(find.byKey(const ValueKey('manga-cover-error')), findsNothing);
     expect(find.byType(Image), findsOneWidget);
+  });
+
+  testWidgets('a new scan retries a failed decode at a stable path', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('hialyth_decode_retry_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/generated.cover')..writeAsBytesSync([1, 2]);
+    final manga = _manga(coverPath: file.path, sourceKey: 'image:cover.png');
+    final states = <MangaCoverState>[];
+    Widget library(int scan) => _host(
+      MangaCover(
+        manga: manga,
+        lastScan: DateTime(2026, 1, scan),
+        onStateChanged: states.add,
+      ),
+    );
+    await tester.pumpWidget(library(1));
+    await _waitForImage(tester);
+    expect(states.last.failure, MangaCoverFailure.decodeFailed);
+    file.writeAsBytesSync(buildPng(width: 120, height: 180));
+    await tester.pumpWidget(library(1));
+    expect(find.byKey(const ValueKey('manga-cover-error')), findsOneWidget);
+    await tester.pumpWidget(library(2));
+    await _waitForImage(tester);
+    expect(states.last.isReady, isTrue);
   });
 
   testWidgets('missing covers show a monogram instead of an error', (
