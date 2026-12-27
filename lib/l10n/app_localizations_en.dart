@@ -930,8 +930,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get startupFailed => 'Unable to start the application';
 
   @override
-  String get startupFailedBody =>
-      'The media engine or local library could not be opened. Check the log for details and try again.';
+  String get startupFailedBody => 'Try again to resume from this step.';
+
+  @override
+  String get startupWaiting => 'Starting the application';
+
+  @override
+  String get startupWaitingBody =>
+      'This step is still running. If it stays here, close and reopen the app.';
+
+  @override
+  String get startupMedia => 'Starting the media engine';
+
+  @override
+  String get startupSettings => 'Loading settings';
+
+  @override
+  String get startupStorage => 'Accessing local storage';
+
+  @override
+  String get startupAnime => 'Opening the anime library';
+
+  @override
+  String get startupManga => 'Opening the manga library';
+
+  @override
+  String get startupApplication => 'Setting up the application';
 
   @override
   String get librarySort => 'Sort library';
@@ -1015,6 +1039,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get diagnosticScope =>
       'Up to 200 recent events per session. Nothing is sent automatically.';
+
+  @override
+  String get diagnosticPartial =>
+      'Some report details are unavailable. Review the files before sharing.';
+
+  @override
+  String get diagnosticStartup =>
+      'Includes recent events and available app and device details. Library counts and settings are omitted.';
+
+  @override
+  String get diagnosticShareTimeout =>
+      'Sharing took too long. Check whether the Android chooser opened before trying again.';
 
   @override
   String get diagnosticShare => 'Share ZIP';

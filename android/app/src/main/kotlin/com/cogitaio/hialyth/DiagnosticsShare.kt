@@ -111,7 +111,16 @@ class DiagnosticsShare(
             result.error("invalid_arguments", "Invalid diagnostics report request", null)
             return
         }
+        if (pendingResults.isNotEmpty()) {
+            result.error("unavailable", "Report preparation already pending", null)
+            return
+        }
         pendingResults.add(result)
+        // Expire before the Dart fallback. A late worker must never present
+        // a chooser after the user has left the waiting state.
+        mainHandler.postDelayed({
+            complete(result, "timeout", "Report preparation timed out")
+        }, 12_000L)
         try {
             worker.execute { prepareAndShare(id, bytes, result) }
         } catch (_: RejectedExecutionException) {
@@ -190,15 +199,13 @@ class DiagnosticsShare(
             throw IOException("Cannot create diagnostics directory")
         }
         if (!directory.isDirectory) throw IOException("Diagnostics path is not a directory")
-        val target = File(directory, "hialyth-diagnostics-$id.zip")
+        // A late cleanup from a timed-out attempt must not remove a retry.
+        val target = File(directory, "hialyth-diagnostics-$id-${System.nanoTime()}.zip")
         val temp = File(directory, ".hialyth-diagnostics-$id-${System.nanoTime()}.tmp")
         try {
             FileOutputStream(temp).use { output ->
                 output.write(bytes)
                 output.flush()
-            }
-            if (target.exists() && !target.delete()) {
-                throw IOException("Cannot replace diagnostics report")
             }
             if (!temp.renameTo(target)) {
                 throw IOException("Cannot publish diagnostics report")
@@ -235,6 +242,6 @@ class DiagnosticsShare(
         private const val MAX_REPORT_BYTES = 1024 * 1024
         private const val REPORT_MAX_AGE_MS = 24L * 60L * 60L * 1000L
         private val ID_PATTERN = Regex("[0-9a-f]{12}")
-        private val REPORT_NAME = Regex("""\.?hialyth-diagnostics-[0-9a-f]{12}(\.zip|--?\d+\.tmp)""")
+        private val REPORT_NAME = Regex("""\.?hialyth-diagnostics-[0-9a-f]{12}(\.zip|--?\d+\.(tmp|zip))""")
     }
 }

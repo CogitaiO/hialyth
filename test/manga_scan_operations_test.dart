@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
@@ -393,6 +394,7 @@ void main() {
     'reconcile failure after folder save keeps the root saved and retryable',
     () async {
       const root = 'content://hialyth/manga-reconcile-failure';
+      addTearDown(AppLog.resetForTests);
       final normalized = MangaRepository.normalizeRoot(root);
       final harness = await _ScanHarness.create();
       addTearDown(harness.dispose);
@@ -414,6 +416,13 @@ void main() {
       expect(controller.state.cancelling, isFalse);
       expect(controller.state.cancelled, isFalse);
       expect(controller.state.error, contains('duplicate resolution failed'));
+      await AppLog.flush();
+      final failure = AppLog.recent.lastWhere(
+        (r) => r.event == 'manga.scan.failed',
+      );
+      expect(failure.data?['stage'], 'commit');
+      expect(failure.error?['stack'], isNotEmpty);
+      expect(failure.data.toString(), isNot(contains(root)));
 
       await controller.rescanRoot(root);
 

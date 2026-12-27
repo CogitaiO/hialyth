@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,8 +30,86 @@ class _Manga extends Fake implements MangaRepository {
   Future<List<Manga>> getAllMangas() async => throw StateError('PrivateTitle');
 }
 
+class _SlowSink extends LogSink {
+  final gate = Completer<void>();
+  @override
+  void write(LogRecord record) {}
+  @override
+  Future<void> flush() => gate.future;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('startup environment probe failure produces a safe report without library providers', () async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('hialyth/diagnostics');
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      throw PlatformException(
+        code: 'unavailable',
+        message: 'content://PrivateTitle',
+      );
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await initLogger(fileLogging: false);
+    addTearDown(AppLog.resetForTests);
+    AppLog.error(
+      'PrivateTitle',
+      event: 'app.startup.error',
+      data: {
+        'operation': 'startup',
+        'stage': 'animeDatabase',
+        'reason': 'accessDenied',
+      },
+    );
+    final container = ProviderContainer(retry: (_, _) => null);
+    addTearDown(container.dispose);
+    final provider = startupReportProvider(true);
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+    final report = await container.read(provider.future);
+    expect(calls, ['environment']);
+    expect(report.incomplete, isTrue);
+    expect(jsonDecode(report.files['report.json']!)['previous'], 'unavailable');
+    expect(jsonDecode(report.files['library-summary.json']!), isEmpty);
+    expect(report.files.toString(), isNot(contains('PrivateTitle')));
+    final events = const LineSplitter()
+        .convert(report.files['logs/current.jsonl']!)
+        .map((line) => jsonDecode(line) as Map)
+        .toList();
+    expect(events.first['data']['stage'], 'animeDatabase');
+    expect(events.last['event'], 'diagnostics.environment.failed');
+    expect(events.last['data']['reason'], 'unavailable');
+    expect(events.last['data']['stage'], 'environment');
+    expect(events, hasLength(2));
+  });
+
+  test(
+    'stalled flush and evicted history are visible in the reviewed snapshot',
+    () async {
+      final sink = _SlowSink();
+      await initLogger(fileLogging: false, extraSinks: [sink]);
+      addTearDown(AppLog.resetForTests);
+      addTearDown(() => sink.gate.complete());
+      for (var i = 0; i < 205; i++) {
+        AppLog.debug('sample', event: 'player.mpv.log');
+      }
+      final container = ProviderContainer(retry: (_, _) => null);
+      addTearDown(container.dispose);
+      final provider = startupReportProvider(false);
+      final sub = container.listen(provider, (_, _) {});
+      addTearDown(sub.close);
+      final report = await container.read(provider.future);
+      final info = jsonDecode(report.files['report.json']!);
+      expect(info['flushPending'], isTrue);
+      expect(info['currentPartial'], isTrue);
+      expect(info['previous'], 'excluded');
+      expect(report.eventCount, 200);
+    },
+  );
 
   test('a failing library still permits a report without leaking data or sending it', () async {
     SharedPreferences.setMockInitialValues({
@@ -75,6 +154,8 @@ void main() {
     expect(calls, ['environment']);
     expect(report.files.toString(), isNot(contains('PrivateTitle')));
     final library = jsonDecode(report.files['library-summary.json']!);
+    expect(report.incomplete, isTrue);
+    expect(jsonDecode(report.files['report.json']!)['summaryPartial'], isTrue);
     expect(library['animeFolders'], 1);
     expect(library['mangaFolders'], 1);
     expect(library['documentFolders'], 1);

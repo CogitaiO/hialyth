@@ -144,6 +144,25 @@ void main() {
     expect(jsonDecode(lines.last)['data']['dropped'], 15);
   });
 
+  test('clock rollback retains the immediately preceding session', () async {
+    for (var i = 0; i < 13; i++) {
+      await initLogger(
+        documents: documents,
+        clock: () => now.subtract(Duration(hours: i)),
+      );
+      if (i > 0) {
+        final last = File(AppLog.previousSessionPath!);
+        expect(
+          jsonDecode(await last.readAsString())['message'],
+          'launch ${i - 1}',
+        );
+      }
+      AppLog.info('launch $i', event: 'test.launch');
+      await AppLog.resetForTests();
+    }
+    expect(logs.listSync(), hasLength(10));
+  });
+
   test('concurrent file opens allocate independent session files', () async {
     final sinks = await Future.wait([
       JsonlFileSink.open(documents, now),

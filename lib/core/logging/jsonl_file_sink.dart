@@ -18,12 +18,35 @@ class JsonlFileSink extends LogSink {
       throw const FileSystemException('Refusing to rotate a linked directory');
     }
     await dir.create(recursive: true);
-    final stamp = now
-        .toLocal()
+    final old = <File>[];
+    await for (final entry in dir.list(followLinks: false)) {
+      if (entry is File && _owned.hasMatch(entry.uri.pathSegments.last)) {
+        old.add(entry);
+      }
+    }
+    // Compare stems: the unsuffixed file is the earliest in its second.
+    String stem(File f) => f.path.substring(0, f.path.length - '.jsonl'.length);
+    old.sort((a, b) => stem(b).compareTo(stem(a)));
+
+    // Keep session order across clock/timezone rollback. Only the filename
+    // uses this logical clock; records retain their real offset timestamps.
+    String stampOf(DateTime time) => time
         .toIso8601String()
         .substring(0, 19)
         .replaceAll(RegExp('[-:]'), '')
         .replaceFirst('T', '-');
+    var stamp = stampOf(now.toLocal());
+    if (old.isNotEmpty) {
+      final last = old.first.uri.pathSegments.last.substring(8, 23);
+      if (stamp.compareTo(last) <= 0) {
+        final time = DateTime.tryParse(
+          '${last.substring(0, 8)}T${last.substring(9)}Z',
+        );
+        if (time != null && time.year < 9999) {
+          stamp = stampOf(time.add(const Duration(seconds: 1)));
+        }
+      }
+    }
     final prefix = '${dir.path}${separator}hialyth-$stamp';
     late File file;
     // Two launches in the same second must never truncate the first session.
@@ -38,17 +61,6 @@ class JsonlFileSink extends LogSink {
         continue;
       }
     }
-    final old = <File>[];
-    await for (final entry in dir.list(followLinks: false)) {
-      if (entry is File &&
-          entry.path != file.path &&
-          _owned.hasMatch(entry.uri.pathSegments.last)) {
-        old.add(entry);
-      }
-    }
-    // Compare stems: the unsuffixed file is the earliest in its second.
-    String stem(File f) => f.path.substring(0, f.path.length - '.jsonl'.length);
-    old.sort((a, b) => stem(b).compareTo(stem(a)));
     for (final expired in old.skip(9)) {
       await expired.delete();
     }

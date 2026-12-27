@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/logger.dart';
+import '../core/operation.dart';
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_content_hash.dart';
 import '../data/services/manga_cover_cache.dart';
@@ -644,7 +645,21 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         if (!_alive) return;
         try {
           await body(lease);
-        } catch (error) {
+        } catch (error, stack) {
+          final failure = OperationFailure(
+            OperationAttempt('mutation'),
+            'mutation',
+            error,
+            stack,
+          );
+          AppLog.error(
+            'Manga change failed',
+            event: 'manga.mutation.failed',
+            source: 'manga_provider',
+            data: failure.fields,
+            error: error,
+            stackTrace: stack,
+          );
           if (!_alive) return;
           state = state.copyWith(
             error: _message(error),
@@ -798,7 +813,21 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       return _RootScanOutcome.completed(result, mangas);
     } on MangaScanCancelled {
       return _RootScanOutcome.cancelled();
-    } catch (error) {
+    } catch (error, stack) {
+      final failure = OperationFailure(
+        OperationAttempt('scan'),
+        operation.committing ? 'commit' : 'discovery',
+        error,
+        stack,
+      );
+      AppLog.error(
+        'Manga scan failed',
+        event: 'manga.scan.failed',
+        source: 'manga_provider',
+        data: failure.fields,
+        error: error,
+        stackTrace: stack,
+      );
       if (!_alive) return _RootScanOutcome.cancelled();
       return _RootScanOutcome.failed(_message(error));
     }

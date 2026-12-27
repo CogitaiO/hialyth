@@ -1696,8 +1696,56 @@ abstract class AppLocalizations {
   /// No description provided for @startupFailedBody.
   ///
   /// In en, this message translates to:
-  /// **'The media engine or local library could not be opened. Check the log for details and try again.'**
+  /// **'Try again to resume from this step.'**
   String get startupFailedBody;
+
+  /// No description provided for @startupWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the application'**
+  String get startupWaiting;
+
+  /// No description provided for @startupWaitingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This step is still running. If it stays here, close and reopen the app.'**
+  String get startupWaitingBody;
+
+  /// No description provided for @startupMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the media engine'**
+  String get startupMedia;
+
+  /// No description provided for @startupSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading settings'**
+  String get startupSettings;
+
+  /// No description provided for @startupStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessing local storage'**
+  String get startupStorage;
+
+  /// No description provided for @startupAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the anime library'**
+  String get startupAnime;
+
+  /// No description provided for @startupManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the manga library'**
+  String get startupManga;
+
+  /// No description provided for @startupApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up the application'**
+  String get startupApplication;
 
   /// No description provided for @librarySort.
   ///
@@ -1842,6 +1890,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Up to 200 recent events per session. Nothing is sent automatically.'**
   String get diagnosticScope;
+
+  /// No description provided for @diagnosticPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some report details are unavailable. Review the files before sharing.'**
+  String get diagnosticPartial;
+
+  /// No description provided for @diagnosticStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes recent events and available app and device details. Library counts and settings are omitted.'**
+  String get diagnosticStartup;
+
+  /// No description provided for @diagnosticShareTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing took too long. Check whether the Android chooser opened before trying again.'**
+  String get diagnosticShareTimeout;
 
   /// No description provided for @diagnosticShare.
   ///

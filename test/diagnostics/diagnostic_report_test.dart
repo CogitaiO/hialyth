@@ -48,6 +48,62 @@ Map<String, String> _unzip(DiagnosticReport report) => {
 };
 
 void main() {
+  test('operation fields are closed per event in both sessions', () async {
+    final dir = Directory.systemTemp.createTempSync('hialyth_export_');
+    addTearDown(() => dir.delete(recursive: true));
+    final previous = File('${dir.path}/old.jsonl');
+    final records = [
+      {
+        ..._entry('player.operation.failed'),
+        'error': {'type': 'PlaybackException', 'message': secret},
+        'data': {
+          'operation': 'configureLanguages',
+          'stage': 'directory',
+          'reason': 'timeout',
+        },
+      },
+      {
+        ..._entry('app.startup.error'),
+        'data': {
+          'operation': 'configureLanguages',
+          'stage': [secret],
+          'reason': secret,
+        },
+      },
+      {
+        ..._entry('manga.scan.failed'),
+        'data': {
+          'operation': 'scan',
+          'stage': 'commit',
+          'reason': 'writeRejected',
+        },
+      },
+    ];
+    previous.writeAsStringSync('${records.map(jsonEncode).join('\n')}\n');
+    final report = await DiagnosticReport.create(
+      environment: const {},
+      summary: const {},
+      current: records,
+      previousPath: previous.path,
+    );
+    final files = _unzip(report);
+    expect(files, report.files);
+    expect(files.toString(), isNot(contains(secret)));
+    for (final session in ['current', 'previous']) {
+      final events = const LineSplitter()
+          .convert(files['logs/$session.jsonl']!)
+          .map((line) => jsonDecode(line) as Map)
+          .toList();
+      expect(events.first['errorType'], 'PlaybackException');
+      expect(events.first['data'], {
+        'operation': 'configureLanguages',
+        'reason': 'timeout',
+      });
+      expect(events[1].containsKey('data'), isFalse);
+      expect(events.last['data']['stage'], 'commit');
+    }
+  });
+
   test(
     'ZIP matches preview and rejects private fields at every depth',
     () async {
@@ -154,6 +210,8 @@ void main() {
       expect(both.previousIncluded, isTrue);
       expect(both.id, isNot(current.id));
       final files = _unzip(both);
+      expect(jsonDecode(files['report.json']!)['previousPartial'], isTrue);
+      expect(both.incomplete, isTrue);
       expect(files.toString(), isNot(contains(secret)));
       expect(
         jsonDecode(files['logs/previous.jsonl']!)['data']['animeId'],

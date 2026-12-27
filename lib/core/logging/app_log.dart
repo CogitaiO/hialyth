@@ -62,6 +62,7 @@ abstract final class AppLog {
 
   /// Snapshot in delivery order. Await [flush] first for pending events.
   static List<LogRecord> get recent => _memory.records;
+  static bool get historyTruncated => _memory.evicted > 0;
 
   static Future<void> _initialize(
     Directory? documents,
