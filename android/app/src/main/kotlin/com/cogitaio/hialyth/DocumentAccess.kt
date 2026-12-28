@@ -48,6 +48,7 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         private const val MAX_CACHE_BYTES = 512L * 1024 * 1024
         private const val STALE_TEMP_MS = 60L * 60L * 1000L
         private const val MAX_PENDING_REQUESTS = 64
+        private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
         private val VIDEO_EXTENSIONS = setOf("mkv", "mp4", "avi")
 
         private fun newPool(core: Int, max: Int): ThreadPoolExecutor {
@@ -214,8 +215,16 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                     }
                 } catch (error: Throwable) {
                     if (error is RequestStopped || !request.isActive()) return@execute
-                    val failure = classify(error)
-                    request.fail(failure.first, failure.second)
+                    val failure = if (
+                        error is IllegalArgumentException &&
+                        raw != null &&
+                        isConfirmedMissingDocument(request, raw)
+                    ) {
+                        "missing" to "Selected document is missing"
+                    } else {
+                        classify(error)
+                    }
+                    if (request.isActive()) request.fail(failure.first, failure.second)
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -316,6 +325,47 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         is UnsupportedOperationException -> "unsupported" to "Document operation is unsupported"
         is java.util.concurrent.TimeoutException -> "timeout" to "Document operation timed out"
         else -> "unavailable" to "Document provider is unavailable"
+    }
+
+    // Android 16 ExternalStorageProvider rejects a deleted tree document in
+    // query() with IllegalArgumentException before FileNotFoundException crosses
+    // Binder. Confirm absence from a complete listing of its parent instead of
+    // trusting that exception type or provider message text.
+    private fun isConfirmedMissingDocument(request: Request, raw: String): Boolean {
+        return try {
+            val uri = parseContentUri(raw)
+            if (uri.authority != EXTERNAL_STORAGE_AUTHORITY ||
+                !DocumentsContract.isTreeUri(uri)
+            ) {
+                return false
+            }
+            val docId = DocumentsContract.getDocumentId(uri)
+            val colon = docId.indexOf(':')
+            val separator = docId.lastIndexOf('/')
+            if (colon < 1 || (separator >= 0 && separator <= colon)) return false
+            val parentId = if (separator > colon) {
+                docId.substring(0, separator)
+            } else {
+                docId.substring(0, colon + 1)
+            }
+            if (parentId == docId) return false
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parentId)
+            val cursor = query(
+                request,
+                children,
+                arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+            ) ?: return false
+            cursor.use {
+                checkListingComplete(it)
+                while (it.moveToNext()) {
+                    val childId = it.getString(0) ?: return false
+                    if (childId == docId) return false
+                }
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun query(

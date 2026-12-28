@@ -10,6 +10,7 @@ import 'package:nekaido_pre/data/services/app_data_reset_service.dart';
 import 'package:nekaido_pre/data/services/document_access.dart';
 import 'package:nekaido_pre/data/services/manga_documents.dart';
 import 'package:nekaido_pre/data/services/manga_image_limits.dart';
+import 'package:nekaido_pre/data/services/manga_page_loader.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -200,6 +201,30 @@ void main() {
       );
       final probe = await AndroidDocuments.probe(file);
       expect((probe as OperationFailure).reason, FailureReason.writeRejected);
+    },
+  );
+
+  test(
+    'missing SAF documents keep the missing reason for probe and reads',
+    () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'missing', message: 'private path');
+      });
+      final probe = await AndroidDocuments.probe(file);
+      expect((probe as OperationFailure).reason, FailureReason.missing);
+      expect(probe.toString(), isNot(contains('private path')));
+      await expectLater(
+        manga.readBytes(file),
+        throwsA(
+          isA<MangaDocumentsException>()
+              .having((error) => error.reason, 'reason', FailureReason.missing)
+              .having(
+                (error) => mangaPageFailureReason(error),
+                'page failure reason',
+                'missing',
+              ),
+        ),
+      );
     },
   );
 
