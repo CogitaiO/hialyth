@@ -359,4 +359,138 @@ void main() {
       expect(launched, ['/tmp/anime']);
     },
   );
+
+  test(
+    'OSUtils reports failed launchers and nonzero exits without throwing',
+    () async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isFalse,
+      );
+
+      OSUtils.setLauncherForTest(null);
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 2, '', ''),
+      );
+      addTearDown(() => OSUtils.setProcessRunnerForTest(null));
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isFalse,
+      );
+
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 1, '', ''),
+      );
+      expect(
+        await OSUtils.openFolder(r'C:\Anime', platform: TargetPlatform.windows),
+        isTrue,
+      );
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.macOS),
+        isFalse,
+      );
+
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 0, '', ''),
+      );
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Linux details reports a localized message when the folder launcher fails',
+    (tester) async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      final dir = Directory.systemTemp.createTempSync('hialyth-m6-fail-');
+      addTearDown(() => dir.delete(recursive: true));
+      final episode = File('${dir.path}/Orbit - 01.mkv')..createSync();
+      final anime = Anime()
+        ..id = 6
+        ..title = 'Orbit Launcher Failure'
+        ..folderPath = dir.path
+        ..episodePaths = [episode.path];
+
+      await _pumpDetails(
+        tester,
+        size: const Size(1280, 720),
+        platform: TargetPlatform.linux,
+        anime: anime,
+      );
+
+      await tester.tap(find.text('Open folder'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final episodeMore = find.descendant(
+        of: find.byType(EpisodeRow).first,
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      await tester.tap(episodeMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open file location'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'details title menu reports a localized message when the folder launcher fails',
+    (tester) async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      final dir = Directory.systemTemp.createTempSync('hialyth-m6-fail-menu-');
+      addTearDown(() => dir.delete(recursive: true));
+      final episode = File('${dir.path}/Orbit - 01.mkv')..createSync();
+      final anime = Anime()
+        ..id = 7
+        ..title = 'Orbit Menu Launcher Failure'
+        ..folderPath = dir.path
+        ..episodePaths = [episode.path];
+
+      await _pumpDetails(
+        tester,
+        size: const Size(1280, 720),
+        platform: TargetPlatform.linux,
+        anime: anime,
+      );
+
+      final titleMore = find.descendant(
+        of: find.byType(LeftControlPanel),
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      await tester.tap(titleMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open folder in file manager'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

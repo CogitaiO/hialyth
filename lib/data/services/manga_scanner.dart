@@ -304,13 +304,19 @@ class MangaScanner {
       final tree = await source.scanTree(root);
       _throwIfCancelled(isCancelled);
       if (tree == null) {
-        throw MangaScanException('Manga folder is unavailable: $root');
+        throw MangaScanException(
+          'Manga folder is unavailable: $root',
+          reason: FailureReason.unavailable,
+        );
       }
       return _treeFromDocuments(root, tree, isCancelled);
     }
     final directory = Directory(root);
     if (!await directory.exists()) {
-      throw MangaScanException('Manga folder is unavailable: $root');
+      throw MangaScanException(
+        'Manga folder is unavailable: $root',
+        reason: FailureReason.unavailable,
+      );
     }
     _throwIfCancelled(isCancelled);
     final rootNode = _Node(

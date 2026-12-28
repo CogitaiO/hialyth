@@ -163,7 +163,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('discord-rpc')));
         await tester.pumpAndSettle();
         expect(prefs.getBool('pref_discord'), isFalse);
-        await tester.tap(find.text('Advanced'));
+        final advanced = find.widgetWithText(ChoiceChip, 'Advanced');
+        await tester.tap(
+          advanced.evaluate().isEmpty ? find.text('Advanced') : advanced,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('clear-library-action')));
         await tester.pumpAndSettle();

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
+import '../../core/localization/scan_messages.dart';
 import '../../data/services/library_folder_picker.dart';
 import '../../providers/scan_provider.dart';
 
@@ -26,7 +27,10 @@ Future<void> addLibraryFolder(BuildContext context, WidgetRef ref) async {
       SnackBar(
         content: Text(
           result.errors.isNotEmpty
-              ? l10n.libraryScanError
+              ? l10n.scanProblem(
+                  result.failureReasons,
+                  partial: result.committed > 0,
+                )
               : result.cancelled
               ? l10n.libraryScanCancelled
               : result.committed == 0

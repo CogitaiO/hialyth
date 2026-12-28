@@ -45,6 +45,7 @@ class ScanState {
     this.skipped = 0,
     this.failed = 0,
     this.errors = const [],
+    this.failureReasons = const {},
     this.warnings = 0,
     this.unclassified = 0,
     this.metadataIssues = const {},
@@ -76,6 +77,7 @@ class ScanState {
   /// Folder scans that failed or completed with reported per-location errors.
   final int failed;
   final List<String> errors;
+  final Set<FailureReason> failureReasons;
   final int warnings;
   final int unclassified;
   final Map<MetadataReason, int> metadataIssues;
@@ -128,6 +130,7 @@ class ScanState {
       skipped: skipped ?? this.skipped,
       failed: failed ?? this.failed,
       errors: errors ?? this.errors,
+      failureReasons: failureReasons,
       warnings: warnings ?? this.warnings,
       unclassified: unclassified ?? this.unclassified,
       metadataIssues: metadataIssues ?? this.metadataIssues,
@@ -225,6 +228,7 @@ class ScanController extends StandaloneNotifier<ScanState> {
     var cancelled = false;
     var enrichmentCancelled = false;
     final errors = <String>[];
+    final reasons = <FailureReason>{};
     final failedTargets = <ScanTarget>[];
     final unique = <String, ScanTarget>{};
     for (final target in targets) {
@@ -270,6 +274,7 @@ class ScanController extends StandaloneNotifier<ScanState> {
           if (target.intent == ScanIntent.add) {
             final saved = await _persistAddedFolderSafely(target.folder);
             if (!saved) {
+              reasons.add(FailureReason.writeRejected);
               errors.add(target.folder);
               failedTargets.add(target);
             }
@@ -301,6 +306,7 @@ class ScanController extends StandaloneNotifier<ScanState> {
             error: error,
             stackTrace: stack,
           );
+          reasons.add(failure.reason);
           errors.add(target.folder);
           failedTargets.add(target);
         }
@@ -318,6 +324,7 @@ class ScanController extends StandaloneNotifier<ScanState> {
         skipped: cancelled ? remaining : 0,
         failed: errors.length,
         errors: List.unmodifiable(errors),
+        failureReasons: Set.unmodifiable(reasons),
         warnings: warnings,
         unclassified: unclassified,
         metadataIssues: Map.unmodifiable(issues),
@@ -340,6 +347,7 @@ class ScanController extends StandaloneNotifier<ScanState> {
       skipped: cancelled ? remaining : 0,
       failed: errors.length,
       errors: List.unmodifiable(errors),
+      failureReasons: Set.unmodifiable(reasons),
       warnings: warnings,
       unclassified: unclassified,
       metadataIssues: Map.unmodifiable(issues),

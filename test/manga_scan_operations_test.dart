@@ -807,6 +807,20 @@ void main() {
     },
   );
 
+  test('retry skips successful manga roots and stops after recovery', () async {
+    const roots = ['content://hialyth/manga-a', 'content://hialyth/manga-b'];
+    final harness = await _ScanHarness.create(folders: roots);
+    addTearDown(harness.dispose);
+    final controller = harness.controller();
+    harness.source.failNextTree = true;
+    await controller.rescanAll();
+    expect(controller.state.partial, isTrue);
+    await controller.retryFailed();
+    expect(controller.state.error, isNull);
+    await controller.retryFailed();
+    expect(harness.source.scanRoots, [...roots, roots.first]);
+  });
+
   test(
     'cancelling a multi-root manga rescan reports attempted and skipped',
     () async {

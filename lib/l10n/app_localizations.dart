@@ -229,11 +229,23 @@ abstract class AppLocalizations {
   /// **'Change your query or reset filters.'**
   String get libraryNoResultsBody;
 
-  /// No description provided for @libraryDatabaseError.
+  /// No description provided for @libraryLoadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Database error: {error}'**
-  String libraryDatabaseError(Object error);
+  /// **'Couldn’t load the library.'**
+  String get libraryLoadFailed;
+
+  /// No description provided for @libraryLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading library…'**
+  String get libraryLoading;
+
+  /// No description provided for @libraryStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing saved data. Updates failed.'**
+  String get libraryStale;
 
   /// No description provided for @networkRecommendationTitle.
   ///
@@ -301,11 +313,53 @@ abstract class AppLocalizations {
   /// **'Source: {source}'**
   String detailsMetadataSource(String source);
 
-  /// No description provided for @detailsError.
+  /// No description provided for @detailsLoadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Error: {error}'**
-  String detailsError(Object error);
+  /// **'Couldn’t load title details.'**
+  String get detailsLoadFailed;
+
+  /// No description provided for @editAnimeTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title.'**
+  String get editAnimeTitleRequired;
+
+  /// No description provided for @editAnimeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the changes. Try again.'**
+  String get editAnimeSaveFailed;
+
+  /// No description provided for @editAnimeImagePickerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the image picker. Try again.'**
+  String get editAnimeImagePickerFailed;
+
+  /// No description provided for @mangaCoverInvalidPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid page number.'**
+  String get mangaCoverInvalidPage;
+
+  /// No description provided for @mangaCoverNoPages.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no pages.'**
+  String get mangaCoverNoPages;
+
+  /// No description provided for @mangaCoverSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the cover change. Try again.'**
+  String get mangaCoverSaveFailed;
+
+  /// No description provided for @detailsOpenFolderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the folder. Make sure a file manager is available and try again.'**
+  String get detailsOpenFolderFailed;
 
   /// No description provided for @detailsCollection.
   ///
@@ -661,12 +715,6 @@ abstract class AppLocalizations {
   /// **'Playlist is empty'**
   String get playerPlaylistEmpty;
 
-  /// No description provided for @playerLoadingError.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading error'**
-  String get playerLoadingError;
-
   /// No description provided for @playerEpisodeNumber.
   ///
   /// In en, this message translates to:
@@ -684,12 +732,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a note to the current frame...'**
   String get playerAddNoteHint;
-
-  /// No description provided for @playerErrorDetail.
-  ///
-  /// In en, this message translates to:
-  /// **'Error: {error}'**
-  String playerErrorDetail(Object error);
 
   /// No description provided for @playerNoNotes.
   ///
@@ -1680,6 +1722,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to scan the folder. Check access and try again.'**
   String get libraryScanError;
+
+  /// No description provided for @scanPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan incomplete. Imported titles are kept.'**
+  String get scanPartial;
+
+  /// No description provided for @scanPartialDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan incomplete. Reconnect folders with denied access.'**
+  String get scanPartialDenied;
+
+  /// No description provided for @scanPartialWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles imported. Couldn’t save the folder.'**
+  String get scanPartialWrite;
+
+  /// No description provided for @scanAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder access denied. Select the folder again to reconnect.'**
+  String get scanAccessDenied;
+
+  /// No description provided for @scanMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder not found. Check its location.'**
+  String get scanMissing;
+
+  /// No description provided for @scanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder temporarily unavailable. Try again later.'**
+  String get scanUnavailable;
+
+  /// No description provided for @scanTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'The folder took too long to respond.'**
+  String get scanTimedOut;
+
+  /// No description provided for @scanWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save scan changes. Check storage and retry.'**
+  String get scanWriteFailed;
+
+  /// No description provided for @scanSkippedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {name}'**
+  String scanSkippedItem(String name);
 
   /// No description provided for @libraryMetadataWarning.
   ///
@@ -3060,6 +3156,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to start metadata refresh'**
   String get bulkRefreshError;
+
+  /// No description provided for @bulkRefreshReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read the library. Check storage access and try again.'**
+  String get bulkRefreshReadFailed;
+
+  /// No description provided for @bulkRefreshStoppedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh stopped'**
+  String get bulkRefreshStoppedTitle;
+
+  /// No description provided for @bulkRefreshStoppedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t finish metadata refresh. Try again.'**
+  String get bulkRefreshStoppedBody;
+
+  /// No description provided for @bulkRefreshStoppedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped after {processed} of {total}'**
+  String bulkRefreshStoppedAt(int processed, int total);
+
+  /// No description provided for @bulkRefreshRetryRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry uses the original source for failed and unfinished titles only.'**
+  String get bulkRefreshRetryRemaining;
+
+  /// No description provided for @bulkRefreshPartialTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Some titles couldn’t be updated'**
+  String get bulkRefreshPartialTitle;
 
   /// No description provided for @mangaDetailsMetadataSource.
   ///

@@ -55,6 +55,21 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final previous = File('${dir.path}/old.jsonl');
       const examples = {
+        'desktop.window.init.failed': {'reason': 'unavailable'},
+        'desktop.window.setup.failed': {'reason': 'unsupported'},
+        'desktop.window.show.failed': {'reason': 'timeout'},
+        'desktop.window.focus.failed': {'reason': 'unknown'},
+        'discord.init.failed': {'reason': 'unavailable'},
+        'discord.rpc.init.failed': {'reason': 'unknown'},
+        'discord.presence.update.failed': {'reason': 'timeout'},
+        'discord.presence.clear.failed': {'reason': 'unavailable'},
+        'discord.rpc.shutdown.failed': {'reason': 'unknown'},
+        'showcase.presets.add.failed': {'reason': 'writeRejected'},
+        'showcase.marker.failed': {'reason': 'writeRejected'},
+        'showcase.anime.add.failed': {'reason': 'writeRejected'},
+        'showcase.cover.pick.failed': {'reason': 'accessDenied'},
+        'showcase.library.clear.failed': {'reason': 'unknown'},
+        'showcase.anime.remove.failed': {'reason': 'writeRejected'},
         'manga.page.failed': {
           'operation': 'readPage',
           'stage': 'read',

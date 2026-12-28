@@ -1,20 +1,34 @@
 import 'dart:io';
+
 import 'package:discord_rpc/discord_rpc.dart';
+
 import '../../core/logger.dart';
+import '../../core/operation.dart';
 
 class DiscordService {
   static const String _clientId = '1499787664402939954';
+
+  DiscordService({DiscordRPC Function()? rpcFactory, bool? supportedPlatform})
+    : _rpcFactory = rpcFactory ?? _createRpc,
+      _supportedPlatform = supportedPlatform ?? _defaultSupported;
+
+  final DiscordRPC Function() _rpcFactory;
+  final bool _supportedPlatform;
   DiscordRPC? _rpc;
   bool _isInitialized = false;
 
-  DiscordService();
+  static DiscordRPC _createRpc() => DiscordRPC(applicationId: _clientId);
+  static bool get _defaultSupported =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   void _init() {
-    if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) return;
+    if (!_supportedPlatform || _isInitialized) return;
 
+    DiscordRPC? rpc;
     try {
-      _rpc = DiscordRPC(applicationId: _clientId);
-      _rpc!.start(autoRegister: true);
+      rpc = _rpcFactory();
+      rpc.start(autoRegister: true);
+      _rpc = rpc;
       _isInitialized = true;
       AppLog.info(
         'Discord RPC initialized.',
@@ -22,15 +36,24 @@ class DiscordService {
         source: 'discord_service',
       );
     } catch (error, stack) {
+      if (rpc != null) {
+        try {
+          rpc.shutDown();
+        } catch (_) {
+          // A partially started native client can also fail to shut down.
+        }
+      }
+      _rpc = null;
+      _isInitialized = false;
       // Discord may be closed or not installed.
       AppLog.debug(
         'Discord RPC initialization failed.',
         event: 'discord.rpc.init.failed',
         source: 'discord_service',
+        data: {'reason': failureReason(error).name},
         error: error,
         stackTrace: stack,
       );
-      _isInitialized = false;
     }
   }
 
@@ -42,7 +65,8 @@ class DiscordService {
     bool isPlaying = true,
   }) {
     if (!_isInitialized) _init();
-    if (!_isInitialized || _rpc == null) return;
+    final rpc = _rpc;
+    if (!_isInitialized || rpc == null) return;
 
     try {
       // Discord uses an end timestamp to render the timer.
@@ -57,7 +81,7 @@ class DiscordService {
         endTimestamp = now + (leftSeconds * 1000);
       }
 
-      _rpc!.updatePresence(
+      rpc.updatePresence(
         DiscordPresence(
           state: episode,
           details: title,
@@ -73,6 +97,7 @@ class DiscordService {
         'Failed to update Discord presence.',
         event: 'discord.presence.update.failed',
         source: 'discord_service',
+        data: {'reason': failureReason(error).name},
         error: error,
         stackTrace: stack,
       );
@@ -80,14 +105,16 @@ class DiscordService {
   }
 
   void clearPresence() {
-    if (!_isInitialized || _rpc == null) return;
+    final rpc = _rpc;
+    if (!_isInitialized || rpc == null) return;
     try {
-      _rpc!.clearPresence();
+      rpc.clearPresence();
     } catch (error, stack) {
       AppLog.debug(
         'Failed to clear Discord presence.',
         event: 'discord.presence.clear.failed',
         source: 'discord_service',
+        data: {'reason': failureReason(error).name},
         error: error,
         stackTrace: stack,
       );
@@ -96,8 +123,21 @@ class DiscordService {
 
   void dispose() {
     clearPresence();
-    _rpc?.shutDown();
+    final rpc = _rpc;
     _rpc = null;
     _isInitialized = false;
+    if (rpc == null) return;
+    try {
+      rpc.shutDown();
+    } catch (error, stack) {
+      AppLog.debug(
+        'Failed to shut down Discord RPC.',
+        event: 'discord.rpc.shutdown.failed',
+        source: 'discord_service',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+    }
   }
 }

@@ -67,11 +67,8 @@ const _events = {
   'aniskip.intervals.fetched',
   'aniskip.fetch.failed',
   'metadata.lookup.issue',
-  'discord.init.failed',
+  ..._integrationFailures,
   'discord.rpc.initialized',
-  'discord.rpc.init.failed',
-  'discord.presence.update.failed',
-  'discord.presence.clear.failed',
   'desktop.fullscreen.toggle.failed',
   'desktop.fullscreen.exit.failed',
   'desktop.window.restore.failed',
@@ -105,6 +102,23 @@ const _errors = {
 
 // Keep these lists independent of producer enums: extending an internal
 // vocabulary must never implicitly extend the export format.
+const _integrationFailures = {
+  'discord.init.failed',
+  'discord.rpc.init.failed',
+  'discord.presence.update.failed',
+  'discord.presence.clear.failed',
+  'discord.rpc.shutdown.failed',
+  'desktop.window.init.failed',
+  'desktop.window.setup.failed',
+  'desktop.window.show.failed',
+  'desktop.window.focus.failed',
+  'showcase.presets.add.failed',
+  'showcase.marker.failed',
+  'showcase.anime.add.failed',
+  'showcase.cover.pick.failed',
+  'showcase.library.clear.failed',
+  'showcase.anime.remove.failed',
+};
 const _reasons = {
   'missing',
   'incomplete',
@@ -149,6 +163,10 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
     if (value is String && values.contains(value)) output[key] = value;
   }
 
+  if (_integrationFailures.contains(event)) {
+    allow('reason', _reasons);
+    return;
+  }
   switch (event) {
     case 'manga.page.failed':
       allow('operation', const {'readPage'});

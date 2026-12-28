@@ -339,11 +339,12 @@ void main() {
     await _pumpUntil(
       tester,
       () => find
-          .text('Unable to scan the manga folder. Check access and try again.')
+          .text('Folder temporarily unavailable. Try again later.')
           .evaluate()
           .isNotEmpty,
     );
-    expect(find.textContaining('unavailable'), findsOneWidget);
+    expect(find.textContaining(temp.path), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
     expect(
       mounted.prefs.getStringList('manga_folders'),
       anyOf(isNull, isEmpty),
@@ -503,11 +504,16 @@ void main() {
         tester,
         () =>
             find.text('Second').evaluate().isNotEmpty &&
-            find.textContaining('Skipped archive').evaluate().isNotEmpty,
+            find.text('Skipped: broken.cbr').evaluate().isNotEmpty,
       );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
-      expect(find.textContaining('Skipped archive'), findsOneWidget);
+      expect(
+        find.text('Scan incomplete. Imported titles are kept.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unable to scan'), findsNothing);
+      expect(find.textContaining(root.path), findsNothing);
       expect(find.textContaining('warning during scan'), findsNothing);
     },
   );
@@ -1126,9 +1132,12 @@ void main() {
       await _tapMangaRescan(tester);
       await _pumpUntil(
         tester,
-        () => find.textContaining('Skipped archive').evaluate().isNotEmpty,
+        () => find.text('Skipped: Ch 1.cbz').evaluate().isNotEmpty,
       );
-      expect(find.textContaining('Skipped archive'), findsWidgets);
+      expect(
+        find.text('Scan incomplete. Imported titles are kept.'),
+        findsOneWidget,
+      );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
@@ -1146,7 +1155,7 @@ void main() {
         tester,
         () =>
             find.byType(LinearProgressIndicator).evaluate().isEmpty &&
-            find.textContaining('Skipped archive').evaluate().isEmpty,
+            find.text('Skipped: Ch 1.cbz').evaluate().isEmpty,
       );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);

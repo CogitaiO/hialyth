@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:discord_rpc/discord_rpc.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'core/logger.dart';
@@ -78,33 +79,8 @@ Startup _createStartup(bool showcaseMode) {
       startFrameMetrics();
     },
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
-      StartupStage.desktop: () async {
-        await windowManager.ensureInitialized();
-        if (!showcaseMode) {
-          try {
-            DiscordRPC.initialize();
-          } catch (e, st) {
-            AppLog.debug(
-              'DiscordRPC initialization failed',
-              event: 'discord.init.failed',
-              source: 'discord',
-              error: e,
-              stackTrace: st,
-            );
-          }
-        }
-        const windowOptions = WindowOptions(
-          size: Size(1280, 720),
-          minimumSize: Size(840, 560),
-          center: true,
-          titleBarStyle: TitleBarStyle.hidden,
-        );
-
-        windowManager.waitUntilReadyToShow(windowOptions, () async {
-          await windowManager.show();
-          await windowManager.focus();
-        });
-      },
+      StartupStage.desktop: () =>
+          initializeDesktopIntegration(showcaseMode: showcaseMode),
     StartupStage.preferences: () async {
       if (showcaseMode && !_showcasePreferencesPrefixSet) {
         SharedPreferences.setPrefix(ShowcaseStorage.preferencesPrefix);
@@ -152,8 +128,9 @@ Startup _createStartup(bool showcaseMode) {
       mangaRepository = MangaRepository(mangaIsar);
     },
     if (showcaseMode)
-      StartupStage.showcase: () =>
-          ShowcaseFixtures.seedOnFirstLaunch(repository, prefs),
+      StartupStage.showcase: () async {
+        await ShowcaseFixtures.seedOnFirstLaunch(repository, prefs);
+      },
     StartupStage.application: () {
       final mangaCoverDirectory = Directory(
         '${databaseDirectory.path}${Platform.pathSeparator}manga_covers',
@@ -172,6 +149,100 @@ Startup _createStartup(bool showcaseMode) {
       );
     },
   }, onWaiting: (stage) => runApp(StartupErrorApp(stage: stage)));
+}
+
+/// Optional desktop integration failures must not abort core startup.
+@visibleForTesting
+Future<void> initializeDesktopIntegration({
+  bool showcaseMode = false,
+  Future<void> Function()? initializeDiscord,
+}) async {
+  if (!showcaseMode) {
+    try {
+      if (initializeDiscord != null) {
+        await initializeDiscord();
+      } else {
+        DiscordRPC.initialize();
+      }
+    } catch (error, stack) {
+      AppLog.debug(
+        'DiscordRPC initialization failed',
+        event: 'discord.init.failed',
+        source: 'discord',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+  await _initializeDesktopWindow();
+}
+
+Future<void> _initializeDesktopWindow() async {
+  try {
+    await windowManager.ensureInitialized();
+  } catch (error, stack) {
+    AppLog.warning(
+      'Desktop window initialization failed.',
+      event: 'desktop.window.init.failed',
+      source: 'main',
+      data: {'reason': failureReason(error).name},
+      error: error,
+      stackTrace: stack,
+    );
+    return;
+  }
+
+  const windowOptions = WindowOptions(
+    size: Size(1280, 720),
+    minimumSize: Size(840, 560),
+    center: true,
+    titleBarStyle: TitleBarStyle.hidden,
+  );
+  try {
+    await windowManager.waitUntilReadyToShow(windowOptions, () {
+      unawaited(_showDesktopWindow());
+    });
+  } catch (error, stack) {
+    AppLog.warning(
+      'Desktop window setup failed.',
+      event: 'desktop.window.setup.failed',
+      source: 'main',
+      data: {'reason': failureReason(error).name},
+      error: error,
+      stackTrace: stack,
+    );
+    // A window can still be hidden if a sizing or positioning call failed
+    // before the ready callback ran.
+    unawaited(_showDesktopWindow());
+  }
+}
+
+Future<void> _showDesktopWindow() async {
+  try {
+    await windowManager.show();
+  } catch (error, stack) {
+    AppLog.warning(
+      'Desktop window could not be shown.',
+      event: 'desktop.window.show.failed',
+      source: 'main',
+      data: {'reason': failureReason(error).name},
+      error: error,
+      stackTrace: stack,
+    );
+  }
+  try {
+    await windowManager.focus();
+  } catch (error, stack) {
+    AppLog.warning(
+      'Desktop window could not be focused.',
+      event: 'desktop.window.focus.failed',
+      source: 'main',
+      data: {'reason': failureReason(error).name},
+      error: error,
+      stackTrace: stack,
+    );
+  }
 }
 
 class MyApp extends ConsumerWidget {

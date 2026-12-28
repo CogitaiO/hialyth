@@ -83,9 +83,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryNoResultsBody => 'Change your query or reset filters.';
 
   @override
-  String libraryDatabaseError(Object error) {
-    return 'Database error: $error';
-  }
+  String get libraryLoadFailed => 'Couldn’t load the library.';
+
+  @override
+  String get libraryLoading => 'Loading library…';
+
+  @override
+  String get libraryStale => 'Showing saved data. Updates failed.';
 
   @override
   String get networkRecommendationTitle => 'Network recommendation';
@@ -128,9 +132,31 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String detailsError(Object error) {
-    return 'Error: $error';
-  }
+  String get detailsLoadFailed => 'Couldn’t load title details.';
+
+  @override
+  String get editAnimeTitleRequired => 'Enter a title.';
+
+  @override
+  String get editAnimeSaveFailed => 'Could not save the changes. Try again.';
+
+  @override
+  String get editAnimeImagePickerFailed =>
+      'Could not open the image picker. Try again.';
+
+  @override
+  String get mangaCoverInvalidPage => 'Enter a valid page number.';
+
+  @override
+  String get mangaCoverNoPages => 'This chapter has no pages.';
+
+  @override
+  String get mangaCoverSaveFailed =>
+      'Could not save the cover change. Try again.';
+
+  @override
+  String get detailsOpenFolderFailed =>
+      'Could not open the folder. Make sure a file manager is available and try again.';
 
   @override
   String get detailsCollection => 'Collection';
@@ -341,9 +367,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerPlaylistEmpty => 'Playlist is empty';
 
   @override
-  String get playerLoadingError => 'Loading error';
-
-  @override
   String playerEpisodeNumber(Object episode) {
     return 'Episode $episode';
   }
@@ -353,11 +376,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerAddNoteHint => 'Add a note to the current frame...';
-
-  @override
-  String playerErrorDetail(Object error) {
-    return 'Error: $error';
-  }
 
   @override
   String get playerNoNotes => 'No notes for this episode yet';
@@ -920,6 +938,39 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryScanError =>
       'Unable to scan the folder. Check access and try again.';
+
+  @override
+  String get scanPartial => 'Scan incomplete. Imported titles are kept.';
+
+  @override
+  String get scanPartialDenied =>
+      'Scan incomplete. Reconnect folders with denied access.';
+
+  @override
+  String get scanPartialWrite => 'Titles imported. Couldn’t save the folder.';
+
+  @override
+  String get scanAccessDenied =>
+      'Folder access denied. Select the folder again to reconnect.';
+
+  @override
+  String get scanMissing => 'Folder not found. Check its location.';
+
+  @override
+  String get scanUnavailable =>
+      'Folder temporarily unavailable. Try again later.';
+
+  @override
+  String get scanTimedOut => 'The folder took too long to respond.';
+
+  @override
+  String get scanWriteFailed =>
+      'Couldn’t save scan changes. Check storage and retry.';
+
+  @override
+  String scanSkippedItem(String name) {
+    return 'Skipped: $name';
+  }
 
   @override
   String get libraryMetadataWarning =>
@@ -1761,6 +1812,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bulkRefreshError => 'Unable to start metadata refresh';
+
+  @override
+  String get bulkRefreshReadFailed =>
+      'Couldn’t read the library. Check storage access and try again.';
+
+  @override
+  String get bulkRefreshStoppedTitle => 'Metadata refresh stopped';
+
+  @override
+  String get bulkRefreshStoppedBody =>
+      'Couldn’t finish metadata refresh. Try again.';
+
+  @override
+  String bulkRefreshStoppedAt(int processed, int total) {
+    return 'Stopped after $processed of $total';
+  }
+
+  @override
+  String get bulkRefreshRetryRemaining =>
+      'Retry uses the original source for failed and unfinished titles only.';
+
+  @override
+  String get bulkRefreshPartialTitle => 'Some titles couldn’t be updated';
 
   @override
   String mangaDetailsMetadataSource(String source, String date) {

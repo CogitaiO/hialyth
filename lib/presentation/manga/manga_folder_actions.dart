@@ -25,7 +25,9 @@ Future<void> addMangaFolder(BuildContext context, WidgetRef ref) async {
     final ok = await scanNotifier.addFolder(path);
     final scan = scanNotifier.state;
     if (!ok && scan.cancelled) return;
-    final message = ok && scan.error == null
+    // The persistent banner owns failure and partial results, including retry.
+    if (scan.error != null) return;
+    final message = ok
         ? scan.warnings.isNotEmpty
               ? l10n.mangaScanWarnings(scan.warnings.length)
               : l10n.mangaFolderAdded

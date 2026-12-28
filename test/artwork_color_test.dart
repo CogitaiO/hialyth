@@ -648,14 +648,12 @@ void main() {
         'Advanced',
         'Appearance',
       ]) {
-        await tester.scrollUntilVisible(
-          find.text(tab),
-          100,
-          scrollable: tabStrip,
-        );
+        final chip = find.widgetWithText(ChoiceChip, tab);
+        await tester.scrollUntilVisible(chip, 100, scrollable: tabStrip);
         await tester.pumpAndSettle();
-        await tester.tap(find.text(tab));
+        await tester.tap(chip);
         await tester.pumpAndSettle();
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
         expect(tester.takeException(), isNull, reason: 'Tab $tab overflowed');
       }
 

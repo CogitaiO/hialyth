@@ -15,7 +15,7 @@ import 'collection_dialog.dart';
 import 'edit_anime_dialog.dart';
 
 class AnimeDialogs {
-  static Future<void> openFolderInOs(
+  static Future<bool> openFolderInOs(
     String? path, {
     TargetPlatform? platform,
   }) => OSUtils.openFolder(path, platform: platform);

@@ -28,30 +28,41 @@ final bulkRefreshServiceProvider = Provider<BulkMetadataRefreshService>((ref) {
   );
 });
 
+enum BulkRefreshFailureStage { initialRead, refresh }
+
 class BulkRefreshState {
   const BulkRefreshState({
     this.running = false,
     this.cancelling = false,
     this.scope,
     this.mode,
+    this.sourceId,
     this.processed = 0,
     this.total = 0,
     this.currentTitle,
     this.report,
     this.error,
+    this.errorStage,
   });
 
   final bool running;
   final bool cancelling;
   final BulkRefreshScope? scope;
   final BulkRefreshMode? mode;
+  final String? sourceId;
   final int processed;
   final int total;
   final String? currentTitle;
   final BulkRefreshReport? report;
   final MetadataReason? error;
+  final BulkRefreshFailureStage? errorStage;
 
   bool get hasFinished => !running && report != null;
+  bool get canRetry =>
+      !running &&
+      (error != null ||
+          (report?.failed ?? 0) > 0 ||
+          (report?.cancelled == true && processed < total));
 }
 
 final bulkRefreshProvider =
@@ -60,7 +71,7 @@ final bulkRefreshProvider =
     );
 
 class BulkRefreshController extends Notifier<BulkRefreshState> {
-  bool _cancelRequested = false;
+  BulkRefreshCheckpoint? _checkpoint;
   MetadataRequest? _active;
 
   @override
@@ -85,13 +96,42 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
     required BulkRefreshMode mode,
   }) async {
     if (state.running) return;
-    _cancelRequested = false;
     final settings = ref.read(settingsProvider);
     final sourceId = switch (scope) {
       BulkRefreshScope.anime => settings.animeMetadataSource,
       BulkRefreshScope.manga => settings.mangaMetadataSource,
     };
-    state = BulkRefreshState(running: true, scope: scope, mode: mode);
+    _checkpoint = BulkRefreshCheckpoint();
+    await _run(scope, mode, sourceId);
+  }
+
+  Future<void> retry() async {
+    if (!state.canRetry) return;
+    await _run(
+      state.scope!,
+      state.mode!,
+      state.sourceId!,
+      processed: state.processed,
+      total: state.total,
+    );
+  }
+
+  Future<void> _run(
+    BulkRefreshScope scope,
+    BulkRefreshMode mode,
+    String sourceId, {
+    int processed = 0,
+    int total = 0,
+  }) async {
+    var stage = BulkRefreshFailureStage.initialRead;
+    state = BulkRefreshState(
+      running: true,
+      scope: scope,
+      mode: mode,
+      sourceId: sourceId,
+      processed: processed,
+      total: total,
+    );
     try {
       final report = await ref
           .read(bulkRefreshServiceProvider)
@@ -99,15 +139,18 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
             scope: scope,
             mode: mode,
             sourceId: sourceId,
-            isCancelled: () => _cancelRequested || !ref.mounted,
+            checkpoint: _checkpoint,
+            isCancelled: () => !ref.mounted || state.cancelling,
             onRequest: (request) => _active = request,
             onProgress: (progress) {
               if (!ref.mounted) return;
+              stage = BulkRefreshFailureStage.refresh;
               state = BulkRefreshState(
                 running: true,
                 cancelling: state.cancelling,
                 scope: scope,
                 mode: mode,
+                sourceId: sourceId,
                 processed: progress.processed,
                 total: progress.total,
                 currentTitle: progress.currentTitle,
@@ -118,15 +161,25 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
       state = BulkRefreshState(
         scope: scope,
         mode: mode,
+        sourceId: sourceId,
         processed: report.processed,
         total: report.total,
         report: report,
       );
+      if (!state.canRetry) _checkpoint = null;
     } catch (error) {
       if (!ref.mounted) return;
       final reason = metadataFailure(error).reason;
       reportMetadataIssue(sourceId, 'library', reason);
-      state = BulkRefreshState(scope: scope, mode: mode, error: reason);
+      state = BulkRefreshState(
+        scope: scope,
+        mode: mode,
+        sourceId: sourceId,
+        processed: state.processed,
+        total: state.total,
+        error: reason,
+        errorStage: stage,
+      );
     } finally {
       _active = null;
     }
@@ -134,13 +187,13 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
 
   void cancel() {
     if (!state.running) return;
-    _cancelRequested = true;
     _active?.cancel();
     state = BulkRefreshState(
       running: true,
       cancelling: true,
       scope: state.scope,
       mode: state.mode,
+      sourceId: state.sourceId,
       processed: state.processed,
       total: state.total,
       currentTitle: state.currentTitle,
@@ -149,7 +202,7 @@ class BulkRefreshController extends Notifier<BulkRefreshState> {
 
   void reset() {
     if (state.running) return;
-    _cancelRequested = false;
+    _checkpoint = null;
     state = const BulkRefreshState();
   }
 }

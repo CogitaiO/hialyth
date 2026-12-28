@@ -111,6 +111,7 @@ Future<FocusNode> _mount(
   required PlayerNotifier notifier,
   required _NotesRepository repo,
   required Anime anime,
+  Stream<Anime?> Function()? details,
   required SharedPreferences prefs,
   Size size = const Size(800, 360),
   double textScale = 1.0,
@@ -123,11 +124,13 @@ Future<FocusNode> _mount(
   addTearDown(focusNode.dispose);
   await tester.pumpWidget(
     ProviderScope(
+      retry: (_, _) => null,
       overrides: [
         playerProvider.overrideWith(() => notifier),
         sharedPrefsProvider.overrideWithValue(prefs),
         animeRepoProvider.overrideWithValue(repo),
-        animeDetailsProvider(1).overrideWith((ref) => Stream.value(anime)),
+        animeDetailsProvider(1)
+            .overrideWith((ref) => details?.call() ?? Stream.value(anime)),
       ],
       child: MaterialApp(
         theme: AppTheme.dark(),
@@ -215,6 +218,43 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'episode and note retries reload the current title and preserve drafts',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final repo = _NotesRepository();
+      const playlist = ['/episode-1.mkv'];
+      final anime = _anime(playlist);
+      final notifier = _seedNotifier(repo, prefs, playlist: playlist);
+      addTearDown(() {
+        if (notifier.mounted) notifier.dispose();
+      });
+      var attempts = 0;
+      await _mount(
+        tester,
+        notifier: notifier,
+        repo: repo,
+        anime: anime,
+        prefs: prefs,
+        details: () => ++attempts < 3
+            ? Stream.error(StateError('content://private'))
+            : Stream.value(anime),
+      );
+      expect(find.text('Couldn’t load title details.'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('player-sidebar-notes-tab')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('private'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'draft');
+      await tester.tap(find.text('Try again').hitTestable());
+      await tester.pumpAndSettle();
+      expect(attempts, 3);
+      expect(find.text('draft'), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-notes-empty')), findsOneWidget);
+    },
+  );
 
   testWidgets('closed sidebar excludes focus and semantics until reopened', (
     tester,

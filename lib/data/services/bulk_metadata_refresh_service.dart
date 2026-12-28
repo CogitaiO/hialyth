@@ -11,6 +11,17 @@ enum BulkRefreshScope { anime, manga }
 
 enum BulkRefreshMode { missingMetadata, missingGenres, all }
 
+/// One refresh operation, including explicit retries. Keep identities and
+/// acknowledged counts, never stale repository snapshots or list offsets.
+class BulkRefreshCheckpoint {
+  Set<int>? _pending;
+  int _total = 0;
+  int _updated = 0;
+  int _skipped = 0;
+  int _ambiguous = 0;
+  final _issues = <MetadataReason, int>{};
+}
+
 class BulkRefreshProgress {
   const BulkRefreshProgress({
     required this.processed,
@@ -83,6 +94,7 @@ class BulkMetadataRefreshService {
     required bool Function() isCancelled,
     required void Function(BulkRefreshProgress) onProgress,
     void Function(MetadataRequest)? onRequest,
+    BulkRefreshCheckpoint? checkpoint,
   }) async {
     final source = registry.resolve(sourceId);
     final kind = scope == BulkRefreshScope.anime
@@ -92,24 +104,46 @@ class BulkMetadataRefreshService {
       BulkRefreshScope.anime => await animeRepository.getAllAnimes(),
       BulkRefreshScope.manga => await mangaRepository.getAllMangas(),
     };
-    var updated = 0, skipped = 0, failed = 0, ambiguous = 0, processed = 0;
+    final job = checkpoint ?? BulkRefreshCheckpoint();
+    int itemId(Object item) => switch (item) {
+      Anime a => a.id,
+      Manga m => m.id,
+      _ => throw StateError('Unknown media kind'),
+    };
+    final byId = {for (final item in items) itemId(item): item};
+    if (job._pending == null) {
+      job._pending = byId.keys.toSet();
+      job._total = byId.length;
+    }
+    final pending = job._pending!;
+    var processed = job._total - pending.length;
+    var failed = 0;
     var cancelled = false;
-    final issues = <MetadataReason, int>{};
+    final failures = <MetadataReason, int>{};
     void count(MetadataReason reason) =>
-        issues.update(reason, (n) => n + 1, ifAbsent: () => 1);
+        job._issues.update(reason, (n) => n + 1, ifAbsent: () => 1);
     void progress(String? title) => onProgress(
       BulkRefreshProgress(
         processed: processed,
-        total: items.length,
+        total: job._total,
         currentTitle: title,
       ),
     );
 
     progress(null);
-    for (final item in items) {
+    for (final id in pending.toList()) {
       if (isCancelled()) {
         cancelled = true;
         break;
+      }
+      final item = byId[id];
+      if (item == null) {
+        // Removed between attempts: never substitute a newly added title.
+        job._skipped++;
+        pending.remove(id);
+        processed++;
+        progress(null);
+        continue;
       }
       final (title, query, aliases, bound, genres) = switch (item) {
         Anime a => (
@@ -134,8 +168,9 @@ class BulkMetadataRefreshService {
           bound && savedTrimmedGenres(genres).isEmpty,
         BulkRefreshMode.all => true,
       };
+      var retryable = false;
       if (!needed) {
-        skipped++;
+        job._skipped++;
       } else {
         progress(title);
         final request = MetadataRequest(isCancelled: isCancelled);
@@ -165,7 +200,7 @@ class BulkMetadataRefreshService {
                 final result = await applyManga(item, details, request);
                 if (result.coverFailed) count(MetadataReason.coverUnavailable);
             }
-            updated++;
+            job._updated++;
           }
         } catch (error) {
           final reason = metadataFailure(error).reason;
@@ -173,24 +208,26 @@ class BulkMetadataRefreshService {
             cancelled = true;
             break;
           } else if (reason == MetadataReason.ambiguous) {
-            ambiguous++;
+            job._ambiguous++;
           } else {
-            count(reason);
+            retryable = true;
+            failures.update(reason, (n) => n + 1, ifAbsent: () => 1);
             failed++;
           }
         }
       }
+      if (!retryable) pending.remove(id);
       processed++;
       progress(title);
     }
     return BulkRefreshReport(
-      total: items.length,
-      updated: updated,
-      skipped: skipped,
+      total: job._total,
+      updated: job._updated,
+      skipped: job._skipped,
       failed: failed,
-      ambiguous: ambiguous,
+      ambiguous: job._ambiguous,
       cancelled: cancelled || isCancelled(),
-      issues: issues,
+      issues: {...job._issues, ...failures},
     );
   }
 }

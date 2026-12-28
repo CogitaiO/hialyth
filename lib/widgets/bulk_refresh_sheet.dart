@@ -47,11 +47,14 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
     final state = ref.watch(bulkRefreshProvider);
     final settings = ref.watch(settingsProvider);
     final registry = ref.watch(metadataRegistryProvider);
-    final sourceId = widget.scope == BulkRefreshScope.anime
-        ? settings.animeMetadataSource
-        : settings.mangaMetadataSource;
+    final scope = state.scope ?? widget.scope;
+    final sourceId =
+        state.sourceId ??
+        (scope == BulkRefreshScope.anime
+            ? settings.animeMetadataSource
+            : settings.mangaMetadataSource);
     final sourceName = registry.resolve(sourceId).displayName;
-    final title = widget.scope == BulkRefreshScope.anime
+    final title = scope == BulkRefreshScope.anime
         ? l10n.bulkRefreshAnimeTitle
         : l10n.bulkRefreshMangaTitle;
     return PopScope(
@@ -102,7 +105,7 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
               else if (state.hasFinished)
                 _buildReport(context, l10n, tokens, state)
               else
-                _buildChooser(context, l10n, tokens, sourceName),
+                _buildChooser(context, l10n, tokens, sourceName, scope),
             ],
           ),
         ),
@@ -115,6 +118,7 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
     AppLocalizations l10n,
     AppThemeExtension tokens,
     String sourceName,
+    BulkRefreshScope scope,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,8 +154,9 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
           onTap: () => setState(() => _mode = BulkRefreshMode.all),
         ),
         const SizedBox(height: AppSpacing.lg),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: AppSpacing.xs,
           children: [
             TextButton(
               key: const ValueKey('bulk-refresh-dialog-cancel'),
@@ -159,13 +164,12 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
               onPressed: () => Navigator.of(context).pop(),
               child: Text(l10n.dialogCancel),
             ),
-            const SizedBox(width: AppSpacing.xs),
             FilledButton(
               key: const ValueKey('bulk-refresh-start'),
               style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
               onPressed: () => ref
                   .read(bulkRefreshProvider.notifier)
-                  .start(scope: widget.scope, mode: _mode),
+                  .start(scope: scope, mode: _mode),
               child: Text(l10n.bulkRefreshStart),
             ),
           ],
@@ -191,7 +195,9 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          l10n.bulkRefreshRunning(state.processed, state.total),
+          state.total == 0
+              ? l10n.libraryLoading
+              : l10n.bulkRefreshRunning(state.processed, state.total),
           key: const ValueKey('bulk-refresh-progress-label'),
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: tokens.textPrimary),
@@ -227,30 +233,44 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
     AppThemeExtension tokens,
     BulkRefreshState state,
   ) {
+    final isReadFailure = state.errorStage != BulkRefreshFailureStage.refresh;
+    final reasonMessage = state.error == null || isReadFailure
+        ? ''
+        : l10n.metadataMessage(state.error!);
+    final heading = isReadFailure
+        ? l10n.bulkRefreshError
+        : l10n.bulkRefreshStoppedTitle;
+    final body = isReadFailure
+        ? l10n.bulkRefreshReadFailed
+        : state.total > 0
+        ? l10n.bulkRefreshStoppedAt(state.processed, state.total)
+        : l10n.bulkRefreshStoppedBody;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          l10n.bulkRefreshError,
+          heading,
           key: const ValueKey('bulk-refresh-error'),
-          style: Theme.of(context).textTheme.bodyMedium
+          style: Theme.of(context).textTheme.titleMedium
               ?.copyWith(color: tokens.destructive),
         ),
-        if (state.error != null) ...[
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          body,
+          key: const ValueKey('bulk-refresh-error-body'),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: tokens.textSecondary),
+        ),
+        if (reasonMessage.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            l10n.metadataMessage(state.error!),
+            reasonMessage,
+            key: const ValueKey('bulk-refresh-error-reason'),
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: tokens.textMuted),
           ),
         ],
-        const SizedBox(height: AppSpacing.lg),
-        FilledButton(
-          key: const ValueKey('bulk-refresh-close'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.dialogClose),
-        ),
+        _buildActions(context, l10n, tokens, state),
       ],
     );
   }
@@ -262,6 +282,13 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
     BulkRefreshState state,
   ) {
     final report = state.report!;
+    final issues = <(String, String)>[];
+    for (final entry in report.issues.entries) {
+      if (entry.value <= 0) continue;
+      final message = l10n.metadataMessage(entry.key);
+      if (message.isEmpty) continue;
+      issues.add((entry.key.name, '${entry.value} · $message'));
+    }
     return Column(
       key: const ValueKey('bulk-refresh-report'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,6 +296,8 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
         Text(
           report.cancelled
               ? l10n.bulkRefreshCancelledTitle
+              : report.failed > 0
+              ? l10n.bulkRefreshPartialTitle
               : l10n.bulkRefreshCompleteTitle,
           key: const ValueKey('bulk-refresh-report-title'),
           style: Theme.of(context).textTheme.titleMedium
@@ -282,15 +311,71 @@ class _BulkRefreshSheetState extends ConsumerState<BulkRefreshSheet> {
         Text(l10n.bulkRefreshReportAmbiguous(report.ambiguous)),
         const SizedBox(height: AppSpacing.xs),
         Text(l10n.bulkRefreshReportFailed(report.failed)),
-        for (final entry in report.issues.entries)
-          Text('${entry.value} · ${l10n.metadataMessage(entry.key)}'),
+        if (issues.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          for (final (reason, line) in issues)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+              child: Text(
+                line,
+                key: ValueKey('bulk-refresh-issue-$reason'),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: tokens.textSecondary),
+              ),
+            ),
+        ],
+        _buildActions(context, l10n, tokens, state),
+      ],
+    );
+  }
+
+  Widget _buildActions(
+    BuildContext context,
+    AppLocalizations l10n,
+    AppThemeExtension tokens,
+    BulkRefreshState state,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.canRetry) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.bulkRefreshRetryRemaining,
+            key: const ValueKey('bulk-refresh-retry-note'),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: tokens.textMuted),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
-        FilledButton(
-          key: const ValueKey('bulk-refresh-close'),
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.dialogClose),
-        ),
+        if (state.canRetry)
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: AppSpacing.xs,
+            children: [
+              TextButton(
+                key: const ValueKey('bulk-refresh-close'),
+                style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.dialogClose),
+              ),
+              FilledButton(
+                key: const ValueKey('bulk-refresh-retry'),
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+                onPressed: () => ref.read(bulkRefreshProvider.notifier).retry(),
+                child: Text(l10n.dialogRetry),
+              ),
+            ],
+          )
+        else
+          FilledButton(
+            key: const ValueKey('bulk-refresh-close'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.dialogClose),
+          ),
       ],
     );
   }

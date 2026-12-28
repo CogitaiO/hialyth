@@ -277,6 +277,8 @@ class MangaScanState {
   const MangaScanState({
     this.running = false,
     this.error,
+    this.failureReasons = const {},
+    this.skippedItem,
     this.warnings = const [],
     this.lastScan,
     this.scanningRoot,
@@ -293,6 +295,9 @@ class MangaScanState {
 
   final bool running;
   final String? error;
+  final Set<FailureReason> failureReasons;
+  final String? skippedItem;
+  bool get partial => error != null && committed > 0;
   final List<String> warnings;
   final DateTime? lastScan;
   final String? scanningRoot;
@@ -334,6 +339,8 @@ class MangaScanState {
     return MangaScanState(
       running: running ?? this.running,
       error: identical(error, _stateUnset) ? this.error : error as String?,
+      failureReasons: failureReasons,
+      skippedItem: skippedItem,
       warnings: List<String>.unmodifiable(warnings ?? this.warnings),
       lastScan: identical(lastScan, _stateUnset)
           ? this.lastScan
@@ -487,21 +494,24 @@ enum _RootScanStatus { completed, cancelled, failed }
 class _RootScanOutcome {
   _RootScanOutcome.completed(this.result, this.mangas)
     : status = _RootScanStatus.completed,
+      reason = null,
       error = null;
 
   _RootScanOutcome.cancelled()
     : status = _RootScanStatus.cancelled,
+      reason = null,
       result = null,
       mangas = const [],
       error = null;
 
-  _RootScanOutcome.failed(String message)
+  _RootScanOutcome.failed(String message, this.reason)
     : status = _RootScanStatus.failed,
       result = null,
       mangas = const [],
       error = message;
 
   final _RootScanStatus status;
+  final FailureReason? reason;
   final MangaScanResult? result;
   final List<Manga> mangas;
   final String? error;
@@ -549,6 +559,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   bool _disposed = false;
   _ScanOperation? _activeScan;
   _RootScanTarget? _failedTarget;
+  final _failedRescanRoots = <String>[];
   bool Function()? _maintenanceBlocked;
 
   bool get isBusy => _coordinator.isBusy;
@@ -856,14 +867,15 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     );
   }
 
-  Future<void> rescanAll() {
+  Future<void> rescanAll() => _rescan(List.of(_folders.state));
+
+  Future<void> _rescan(List<String> roots) {
     if (!_alive ||
         _coordinator.isBusy ||
         state.running ||
         (_maintenanceBlocked?.call() ?? false)) {
       return Future<void>.value();
     }
-    final roots = List<String>.from(_folders.state);
     if (roots.isEmpty) return Future<void>.value();
     return _coordinator.run<void>(
       (lease) async {
@@ -886,12 +898,13 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
   );
 
   /// Retries the target that failed, preserving add intent across failures
-  /// before the first saved-root write. Multi-root rescans fall back to a
-  /// normal rescan.
+  /// before the first saved-root write. A batch retry only scans roots that
+  /// failed or returned incomplete results and are still in the library.
   Future<void> retryFailed() {
+    if (state.error == null) return Future.value();
     final failed = _failedTarget;
     if (failed != null) return _runRootTarget(failed);
-    return rescanAll();
+    return _rescan(_failedRescanRoots.where(_folders.state.contains).toList());
   }
 
   Future<void> _runRootTarget(_RootScanTarget target) {
@@ -1038,7 +1051,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         stackTrace: stack,
       );
       if (!_alive) return _RootScanOutcome.cancelled();
-      return _RootScanOutcome.failed(_message(error));
+      return _RootScanOutcome.failed(_message(error), failure.reason);
     }
   }
 
@@ -1080,6 +1093,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             lastScan: DateTime.now(),
             warnings: List<String>.unmodifiable(_nonFailureWarnings(result)),
             error: partial ? failures : null,
+            skippedItem: result.failures.firstOrNull?.relativePath,
             failedRoot: partial ? root : null,
             duplicateHintVisible: _shouldShowHint(outcome.mangas),
             attempted: 1,
@@ -1102,6 +1116,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             lastScan: DateTime.now(),
             warnings: List<String>.unmodifiable(state.warnings),
             error: outcome.error,
+            failureReasons: {outcome.reason!},
             failedRoot: root,
             attempted: 1,
             failed: 1,
@@ -1122,8 +1137,11 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     final operation = _ScanOperation()..lease = lease;
     _activeScan = operation;
     _failedTarget = null;
+    _failedRescanRoots.clear();
     final warnings = <String>[];
     final errors = <String>[];
+    final reasons = <FailureReason>{};
+    String? skippedItem;
     var hasDuplicates = false;
     var cancelled = false;
     var completedAny = false;
@@ -1168,10 +1186,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             final result = outcome.result!;
             if (_hasDuplicates(outcome.mangas)) hasDuplicates = true;
             warnings.addAll(_nonFailureWarnings(result));
+            skippedItem ??= result.failures.firstOrNull?.relativePath;
             for (final failure in result.failures) {
               errors.add('${_displayName(root)}: ${failure.message}');
             }
-            if (result.failures.isNotEmpty) failed++;
+            if (result.failures.isNotEmpty) {
+              _failedRescanRoots.add(root);
+              failed++;
+            }
             committed++;
             completedAny = true;
             operation.committing = false;
@@ -1181,7 +1203,9 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             skipped += roots.length - (index + 1);
           case _RootScanStatus.failed:
             operation.committing = false;
+            _failedRescanRoots.add(root);
             failed++;
+            reasons.add(outcome.reason!);
             errors.add('${_displayName(root)}: ${outcome.error}');
         }
         if (cancelled) break;
@@ -1196,6 +1220,8 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             : DateTime.now(),
         warnings: List<String>.unmodifiable(warnings),
         error: errors.isEmpty ? null : errors.join('\n'),
+        failureReasons: Set.unmodifiable(reasons),
+        skippedItem: skippedItem,
         duplicateHintVisible: showHint,
         cancelled: cancelled,
         attempted: attempted,

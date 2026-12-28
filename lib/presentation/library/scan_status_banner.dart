@@ -5,16 +5,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../core/localization/metadata_messages.dart';
+import '../../core/localization/scan_messages.dart';
 import '../../providers/scan_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 
-String scanOutcomeMessage(BuildContext context, ScanOutcome outcome) {
-  return switch (outcome) {
+String scanOutcomeMessage(BuildContext context, ScanState scan) {
+  return switch (scan.outcome) {
     ScanOutcome.running => context.l10n.libraryScanningFolder,
     ScanOutcome.stopping => context.l10n.libraryScanStopping,
     ScanOutcome.cancelled => context.l10n.libraryScanCancelled,
-    ScanOutcome.failed => context.l10n.libraryScanError,
+    ScanOutcome.failed => context.l10n.scanProblem(
+      scan.failureReasons,
+      partial: scan.committed > 0,
+    ),
+    ScanOutcome.warning when scan.unclassified > 0 =>
+      context.l10n.libraryUnclassified(scan.unclassified),
+    ScanOutcome.warning when scan.metadataIssues.length == 1 =>
+      context.l10n.metadataMessage(scan.metadataIssues.keys.single),
     ScanOutcome.warning => context.l10n.libraryMetadataWarning,
     ScanOutcome.completed => context.l10n.settingsScanCompleted,
     ScanOutcome.idle => '',
@@ -25,18 +33,19 @@ String scanOutcomeMessage(BuildContext context, ScanOutcome outcome) {
 ///
 /// The widest action ("Try again") is reserved when measuring the text so
 /// failure copy wraps instead of clipping at 320 dp with 1.3 text scale.
-double scanStatusBannerExtent(BuildContext context, ScanOutcome outcome) {
+double scanStatusBannerExtent(BuildContext context, ScanState scan) {
+  final outcome = scan.outcome;
   if (outcome == ScanOutcome.idle) return 0;
   final style = Theme.of(context).textTheme.bodySmall!.copyWith(height: 1.3);
   final width = MediaQuery.sizeOf(context).width;
   final textWidth = math.max(80.0, width - 32 - 18 - 16 - 8 - 110);
   final painter = TextPainter(
-    text: TextSpan(text: scanOutcomeMessage(context, outcome), style: style),
+    text: TextSpan(text: scanOutcomeMessage(context, scan), style: style),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
     maxLines: 3,
   )..layout(maxWidth: textWidth);
-  final rowHeight = math.max(36.0, painter.height);
+  final rowHeight = math.max(48.0, painter.height);
   final busy =
       outcome == ScanOutcome.running || outcome == ScanOutcome.stopping;
   return rowHeight + 12 + (busy ? 2 : 0) + 8;
@@ -60,13 +69,7 @@ class ScanStatusBanner extends ConsumerWidget {
 
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
-    final message = switch (outcome) {
-      ScanOutcome.warning when scan.unclassified > 0 =>
-        context.l10n.libraryUnclassified(scan.unclassified),
-      ScanOutcome.warning when scan.metadataIssues.length == 1 =>
-        context.l10n.metadataMessage(scan.metadataIssues.keys.single),
-      _ => scanOutcomeMessage(context, outcome),
-    };
+    final message = scanOutcomeMessage(context, scan);
     final (Color accent, Widget leading) = switch (outcome) {
       ScanOutcome.running || ScanOutcome.stopping => (
         scheme.primary,
@@ -79,8 +82,12 @@ class ScanStatusBanner extends ConsumerWidget {
         ),
       ),
       ScanOutcome.failed => (
-        tokens.danger,
-        Icon(Icons.error_outline_rounded, size: 18, color: tokens.danger),
+        scan.committed > 0 ? tokens.warning : tokens.danger,
+        Icon(
+          Icons.error_outline_rounded,
+          size: 18,
+          color: scan.committed > 0 ? tokens.warning : tokens.danger,
+        ),
       ),
       ScanOutcome.cancelled => (
         tokens.textMuted,
@@ -98,9 +105,9 @@ class ScanStatusBanner extends ConsumerWidget {
     };
     final actionStyle = TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      minimumSize: const Size(0, 36),
+      minimumSize: const Size(48, 48),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       foregroundColor: tokens.textPrimary,
     );
     final Widget? action = switch (outcome) {
@@ -122,10 +129,10 @@ class ScanStatusBanner extends ConsumerWidget {
         key: const ValueKey('scan-dismiss'),
         tooltip: context.l10n.dialogClose,
         style: IconButton.styleFrom(
-          minimumSize: const Size(36, 36),
+          minimumSize: const Size(48, 48),
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
+          visualDensity: VisualDensity.standard,
           foregroundColor: tokens.textMuted,
         ),
         onPressed: () => ref.read(scanProvider.notifier).dismissResult(),

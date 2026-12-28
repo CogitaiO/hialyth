@@ -276,10 +276,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(scanProvider).errors, ['/second']);
     expect(container.read(savedFoldersProvider), ['/first', '/second']);
+    expect(
+      find.text('Scan incomplete. Imported titles are kept.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(scanner.calls, ['/first', '/second', '/second']);
     expect(container.read(scanProvider).errors, isEmpty);
+  });
+
+  testWidgets('a denied folder prompts reconnection and hides provider text', (
+    tester,
+  ) async {
+    final scanner = _Scanner();
+    final gate = scanner.gateFor('/private');
+    final container = await mount(tester, scanner);
+    final pending = container.read(scanProvider.notifier).addFolder('/private');
+    gate.completeError(
+      PlatformException(code: 'access_denied', message: 'content://private'),
+    );
+    await pending;
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Folder access denied. Select the folder again to reconnect.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private'), findsNothing);
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
   });
 
   testWidgets('cancelling refresh does not scan the next saved folder', (

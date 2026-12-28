@@ -9,7 +9,7 @@ import '../../widgets/escapable.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/anime_artwork.dart';
 import '../../theme/app_theme_extension.dart';
-import '../../core/localization/l10n.dart';
+import '../library/library_load_state.dart';
 import 'widgets/ambient_background.dart';
 import 'widgets/left_control_panel.dart';
 import 'widgets/right_info_panel.dart';
@@ -37,28 +37,12 @@ class AnimeDetailsScreen extends ConsumerWidget {
             children: [
               const CustomTitleBar(),
               Expanded(
-                child: animeSync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (error, _) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(context.l10n.detailsTitleNotFound),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(animeDetailsProvider(animeId)),
-                          child: Text(context.l10n.commonRetry),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: buildLibraryView(
+                  context,
+                  animeSync,
+                  details: true,
+                  retry: () => ref.invalidate(animeDetailsProvider(animeId)),
                   data: (anime) {
-                    if (anime == null) {
-                      return Center(
-                        child: Text(context.l10n.detailsTitleNotFound),
-                      );
-                    }
                     final cachedAmbient = anime.ambientColorValue;
                     final Color? ambient;
                     if (cachedAmbient != null) {
