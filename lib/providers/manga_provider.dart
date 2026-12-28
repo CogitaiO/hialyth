@@ -7,6 +7,7 @@ import '../core/logger.dart';
 import '../core/operation.dart';
 import '../core/persisted_value.dart';
 import '../data/repositories/manga_repository.dart';
+import '../data/services/direct_storage.dart';
 import '../data/services/manga_content_hash.dart';
 import '../data/services/manga_cover_cache.dart';
 import '../data/services/manga_duplicates.dart';
@@ -522,10 +523,12 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     required this._repository,
     required this._scanner,
     required this._folders,
+    DirectStorage directStorage = const DirectStorage(),
     this._preferences,
     this._coverDirectory,
     this._onPolicyChanged,
   }) {
+    _directStorage = directStorage;
     initDetached(const MangaScanState());
   }
 
@@ -533,6 +536,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
 
   late MangaRepository _repository;
   late MangaScanner _scanner;
+  DirectStorage _directStorage = const DirectStorage();
   late MangaFoldersNotifier _folders;
   MangaPreferences? _preferences;
   Directory? _coverDirectory;
@@ -1038,6 +1042,8 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       var options = _scanOptions();
       final cachedLibrary = await _loadCachedLibrary();
       _throwIfCancelled(operation);
+      await _directStorage.requireRoot(root);
+      _throwIfCancelled(operation);
       final result = await _scanner.scan(
         root,
         options: options,
@@ -1045,6 +1051,7 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
         isCancelled: () => !_alive || operation.cancelRequested,
         cancellation: operation.cancellation.future,
       );
+      await _directStorage.requireRoot(root);
       _throwIfCancelled(operation);
       if (!_alive) return _RootScanOutcome.cancelled();
       // Safe non-cancellable commit boundary: once entered, a scan result is

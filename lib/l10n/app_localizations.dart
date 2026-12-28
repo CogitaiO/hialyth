@@ -1405,6 +1405,60 @@ abstract class AppLocalizations {
   /// **'Remove from sources'**
   String get settingsRemoveFolder;
 
+  /// No description provided for @settingsDirectAccessSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access'**
+  String get settingsDirectAccessSection;
+
+  /// No description provided for @settingsDirectAccessRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all files access'**
+  String get settingsDirectAccessRestore;
+
+  /// No description provided for @settingsDirectAccessRestoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Android revoked all files access for saved folders that use direct access. Restore it to scan and play them again without adding them again.'**
+  String get settingsDirectAccessRestoreDescription;
+
+  /// No description provided for @settingsDirectAccessRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'All files access restored. Rescan folders to refresh the library.'**
+  String get settingsDirectAccessRestored;
+
+  /// No description provided for @settingsDirectAccessFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t restore all files access. Try again.'**
+  String get settingsDirectAccessFailed;
+
+  /// No description provided for @directAccessDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all files access?'**
+  String get directAccessDialogTitle;
+
+  /// No description provided for @directAccessDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Hialyth read your selected folders directly for faster scans and external subtitles and audio playback. Android grants access to all files, but Hialyth only scans and plays folders you add. You can stay with system folder access instead.'**
+  String get directAccessDialogBody;
+
+  /// No description provided for @directAccessOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get directAccessOpenSettings;
+
+  /// No description provided for @directAccessStayWithSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay with system access'**
+  String get directAccessStayWithSystem;
+
   /// No description provided for @settingsLastScan.
   ///
   /// In en, this message translates to:

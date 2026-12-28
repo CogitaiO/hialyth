@@ -733,6 +733,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRemoveFolder => 'Remove from sources';
 
   @override
+  String get settingsDirectAccessSection => 'Storage access';
+
+  @override
+  String get settingsDirectAccessRestore => 'Restore all files access';
+
+  @override
+  String get settingsDirectAccessRestoreDescription =>
+      'Android revoked all files access for saved folders that use direct access. Restore it to scan and play them again without adding them again.';
+
+  @override
+  String get settingsDirectAccessRestored =>
+      'All files access restored. Rescan folders to refresh the library.';
+
+  @override
+  String get settingsDirectAccessFailed =>
+      'Couldn’t restore all files access. Try again.';
+
+  @override
+  String get directAccessDialogTitle => 'Allow all files access?';
+
+  @override
+  String get directAccessDialogBody =>
+      'Let Hialyth read your selected folders directly for faster scans and external subtitles and audio playback. Android grants access to all files, but Hialyth only scans and plays folders you add. You can stay with system folder access instead.';
+
+  @override
+  String get directAccessOpenSettings => 'Open settings';
+
+  @override
+  String get directAccessStayWithSystem => 'Stay with system access';
+
+  @override
   String settingsLastScan(Object time) {
     return 'Last scan: $time';
   }

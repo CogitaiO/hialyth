@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/logger.dart';
 import '../../core/operation.dart';
 import '../../utils/media_label_formatter.dart';
+import 'direct_storage.dart';
 import 'document_access.dart';
 
 class AndroidDocuments {
@@ -43,6 +44,7 @@ class AndroidDocuments {
     Future<void>? cancellation,
     OperationAttempt? retryOf,
     bool logFailure = true,
+    DirectStorage directStorage = const DirectStorage(),
   }) async {
     final attempt = OperationAttempt('probe', retryOf: retryOf);
     OperationFailure? failure;
@@ -56,7 +58,7 @@ class AndroidDocuments {
             cancellation: cancellation,
           )
         else
-          _openLocal(path),
+          _openLocal(path, directStorage),
         if (cancellation != null)
           cancellation.then((_) => const Cancelled<void>()),
       ]);
@@ -105,10 +107,33 @@ class AndroidDocuments {
     return failure;
   }
 
-  static Future<bool> _openLocal(String path) async {
-    final handle = File(path).openSync();
-    handle.closeSync();
-    return true;
+  static Future<bool> _openLocal(String path, DirectStorage storage) async {
+    final file = File(path);
+    try {
+      final handle = await file.open();
+      await handle.close();
+      return true;
+    } on PathNotFoundException {
+      if (!storage.isAndroid) rethrow;
+      // Android can report ENOENT after a grant is revoked or a removable
+      // volume disappears. Only a readable parent can confirm deletion.
+      if (await storage.status() != 'granted') {
+        throw PlatformException(code: 'access_denied');
+      }
+      try {
+        final present = await file.parent
+            .list(followLinks: false)
+            .any((entry) => entry.path == path)
+            .timeout(DocumentAccess.probeLimit);
+        if (present) return false;
+      } on FileSystemException {
+        return false;
+      }
+      if (await storage.status() != 'granted') {
+        throw PlatformException(code: 'access_denied');
+      }
+      rethrow;
+    }
   }
 
   static String displayName(String path) =>

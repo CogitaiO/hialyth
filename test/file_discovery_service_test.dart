@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
+import 'package:nekaido_pre/data/services/direct_storage.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
@@ -78,6 +79,49 @@ void stalledWorker((String, SendPort) request) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Android rejects loss of direct access before committing an empty scan',
+    () async {
+      final directory = Directory.systemTemp.createTempSync('direct-anime');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      const channel = MethodChannel('hialyth/direct_storage');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var checks = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'validate');
+        expect(call.arguments['path'], directory.path);
+        return ++checks == 2 ? 'access_denied' : 'available';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repository = ScanRepository();
+      final scanner = FileDiscoveryService(
+        repository,
+        directStorage: const DirectStorage(android: true),
+      );
+      await expectLater(
+        scanner.scanAndGroupFiles(directory.path),
+        throwsA(
+          isA<PlatformException>().having(
+            (e) => e.code,
+            'code',
+            'access_denied',
+          ),
+        ),
+      );
+      expect(repository.reconciliations, 0);
+
+      final episode = File('${directory.path}/Orbit - 01.mkv')..createSync();
+      File('${directory.path}/Orbit - 01.mka').createSync();
+      File('${directory.path}/Orbit - 01.ass').createSync();
+      final result = await scanner.scanAndGroupFiles(directory.path);
+      expect(result.committed, isTrue);
+      expect(repository.grouped, {
+        'Orbit': [episode.path],
+      });
+      expect(checks, 4);
+    },
+  );
   test('Android document scan groups names and keeps document URIs', () async {
     const channel = MethodChannel('hialyth/android_documents');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
