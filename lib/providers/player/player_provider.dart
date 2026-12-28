@@ -1409,10 +1409,18 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     int generation,
   ) async {
     ExternalMedia? media;
+    final abort = _loadAbort;
     try {
-      media = await _awaitLoad(_externalMedia.discover(videoPath), generation);
+      media = await _awaitLoad(
+        _externalMedia.discover(videoPath, cancellation: abort?.future),
+        generation,
+      );
     } catch (error, stack) {
-      if (error is _LoadCancelled || !_current(generation)) return {};
+      if (error is _LoadCancelled ||
+          error is ReleaseMediaDiscoveryCancelled ||
+          !_current(generation)) {
+        return {};
+      }
       AppLog.warning(
         'Failed to auto-detect external media.',
         event: 'player.external.media.discovery.failed',
