@@ -1228,9 +1228,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       _acceptTrackEvents = true;
       _restoreTrackPreferences();
       stage = 'duration';
-      final duration = savedSeconds > 0
-          ? await _waitForDuration(generation)
-          : await _awaitLoad(_engine.currentDuration, generation);
+      final duration = await _waitForDuration(generation);
       if (!_current(generation) || duration == null) return;
       if (savedSeconds > 0) {
         stage = 'seek';

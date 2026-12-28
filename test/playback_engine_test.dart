@@ -421,6 +421,36 @@ void main() {
   );
 
   testWidgets(
+    'a file without a saved position still waits for a real duration',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.playbackPositions = [];
+      final notifier = await fixture.createNotifier();
+      final load = notifier.loadVideo(1, _one);
+      await tester.pump();
+      expect(fixture.native.commands, ['open $_one']);
+      await tester.pump(const Duration(milliseconds: 4999));
+      expect(notifier.state.isLoading, isTrue);
+      await tester.pump(const Duration(milliseconds: 1));
+      await load;
+      expect(notifier.state.isLoading, isFalse);
+      expect(notifier.state.errorCode, 'load');
+      expect(fixture.native.commands, ['open $_one']);
+
+      final retry = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await retry;
+      expect(fixture.native.commands, ['open $_one', 'open $_one', 'play']);
+      expect(notifier.state.errorCode, isNull);
+      expect(notifier.state.isPlaying, isTrue);
+      notifier.dispose();
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
     'Back cancels a resume wait while the player route still exists',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 720);
