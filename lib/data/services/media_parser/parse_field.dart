@@ -1,7 +1,7 @@
 /// Bump the affected component independently when its output changes.
 abstract final class ParserRuleVersions {
   static const normalization = 1;
-  static const filename = 1;
+  static const filename = 2;
   static const label = 1;
   static const matching = 1;
   static const selection = 1;
@@ -23,7 +23,16 @@ enum EvidenceSource { filename, directory, adjacentFiles, metadata, label }
 /// Tie each rule to its source so that repeating it can never supply an
 /// independent vote, even if it is applied at several points in the parser.
 enum EvidenceReason implements ParseReason {
+  titleText('titleText', EvidenceSource.filename),
+  explicitSeasonMarker('explicitSeasonMarker', EvidenceSource.filename),
   explicitEpisodeMarker('explicitEpisodeMarker', EvidenceSource.filename),
+  delimitedEpisode('delimitedEpisode', EvidenceSource.filename),
+  episodeRange('episodeRange', EvidenceSource.filename),
+  specialMarker('specialMarker', EvidenceSource.filename),
+  releaseYear('releaseYear', EvidenceSource.filename),
+  revisionMarker('revisionMarker', EvidenceSource.filename),
+  leadingGroup('leadingGroup', EvidenceSource.filename),
+  resolutionMarker('resolutionMarker', EvidenceSource.filename),
   numericSuffix('numericSuffix', EvidenceSource.filename),
   adjacentEpisodes('adjacentEpisodes', EvidenceSource.adjacentFiles),
   languageFromMetadata('languageFromMetadata', EvidenceSource.metadata),
@@ -37,7 +46,12 @@ enum EvidenceReason implements ParseReason {
 }
 
 enum ConflictReason implements ParseReason {
+  ambiguousSeason('ambiguousSeason'),
   ambiguousEpisode('ambiguousEpisode'),
+  ambiguousSpecial('ambiguousSpecial'),
+  ambiguousYear('ambiguousYear'),
+  ambiguousRevision('ambiguousRevision'),
+  ambiguousResolution('ambiguousResolution'),
   conflictingLanguage('conflictingLanguage');
 
   const ConflictReason(this.code);
@@ -71,6 +85,15 @@ final class ParseField<T extends Object> {
   /// Only a strong or independently corroborated result is actionable.
   T? get value => confidence == ParseConfidence.high ? candidate : null;
 
+  factory ParseField.unknown() =>
+      ParseField._(null, ParseConfidence.unknown, {ParseReason.noEvidence});
+
+  factory ParseField.high(T value, EvidenceReason reason) =>
+      ParseField._(value, ParseConfidence.high, {reason});
+
+  factory ParseField.medium(T value, EvidenceReason reason) =>
+      ParseField._(value, ParseConfidence.medium, {reason});
+
   factory ParseField.ambiguous(ConflictReason reason) =>
       ParseField._(null, ParseConfidence.ambiguous, {reason});
 
@@ -91,9 +114,7 @@ final class ParseField<T extends Object> {
       reasons.add(hint.reason);
     }
     if (candidate == null) {
-      return ParseField._(null, ParseConfidence.unknown, {
-        ParseReason.noEvidence,
-      });
+      return ParseField.unknown();
     }
     if (disagrees) {
       return ParseField._(

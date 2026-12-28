@@ -59,7 +59,7 @@ Future<Map<String, List<String>>> _groupAndroidFilesInIsolate(
 Map<String, List<String>> _groupAndroidFiles(List<Map<String, String>> files) {
   final grouped = <String, List<String>>{};
   for (final file in files) {
-    final title = AnimeFilenameParser.parseTitle(file['name']!);
+    final title = AnimeFilenameParser.legacyScanTitle(file['name']!);
     grouped.putIfAbsent(title, () => []).add(file['uri']!);
   }
   return grouped;
@@ -253,7 +253,7 @@ class FileDiscoveryService {
           ).hasMatch(entity.path)) {
         continue;
       }
-      final title = AnimeFilenameParser.parseTitle(
+      final title = AnimeFilenameParser.legacyScanTitle(
         entity.uri.pathSegments.last,
       );
       grouped.putIfAbsent(title, () => []).add(entity.path);

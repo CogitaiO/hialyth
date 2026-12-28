@@ -185,6 +185,21 @@ void main() {
     expect(repo.reconciliations, 0);
   });
 
+  test(
+    'structured episode parsing does not change existing scan keys',
+    () async {
+      final repo = ScanRepository();
+      final directory = await Directory.systemTemp.createTemp('hialyth-scan-');
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/Orbit.S02E03.mkv';
+      await File(path).create();
+      await FileDiscoveryService(repo).scanAndGroupFiles(directory.path);
+      expect(repo.grouped, {
+        'Orbit S02E03': [path],
+      });
+    },
+  );
+
   test('scans actual media and reports unavailable folders', () async {
     final repo = ScanRepository();
     final scanner = FileDiscoveryService(repo);
