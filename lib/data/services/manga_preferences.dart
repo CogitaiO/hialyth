@@ -484,6 +484,43 @@ class MangaPreferences {
     return prefs.remove(key);
   }
 
+  /// Removes progress mirrors whose manga id is not in [liveIds]. Corrupt
+  /// stale values are quarantined first, matching [removeProgress]. Only keys
+  /// under [progressPrefix] are touched. Returns false when the preference
+  /// store reports that a removal was rejected.
+  Future<bool> pruneProgress(Set<int> liveIds) async {
+    final List<String> keys;
+    try {
+      keys = [
+        for (final key in prefs.getKeys())
+          if (key.startsWith(progressPrefix)) key,
+      ];
+    } catch (_) {
+      return false;
+    }
+    for (final key in keys) {
+      final suffix = key.substring(progressPrefix.length);
+      final id = int.tryParse(suffix);
+      if (id != null && liveIds.contains(id)) continue;
+      try {
+        final bool removed;
+        if (id != null && key == progressKey(id)) {
+          removed = await removeProgress(id);
+        } else {
+          if (id != null) {
+            final state = _parseProgress(_raw(key));
+            if (state.isCorrupt) await _quarantineRaw(key, state.raw);
+          }
+          removed = await prefs.remove(key);
+        }
+        if (!removed) return false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   PreferenceRead<MangaProgress?> _parseProgress(Object? raw) {
     if (raw == null) {
       return const PreferenceRead(null, PreferenceReadStatus.absent);

@@ -269,6 +269,13 @@ void mergeTitleInto(Manga target, Manga other) {
       ..metadataUpdatedAt = other.metadataUpdatedAt;
   }
 
+  if ((target.coverCachePath ?? '').trim().isEmpty &&
+      (other.coverCachePath ?? '').trim().isNotEmpty) {
+    target
+      ..coverCachePath = other.coverCachePath
+      ..coverSourceKey = other.coverSourceKey;
+  }
+
   final targetProgress = target.hasReadingProgress
       ? target.lastReadAt ?? DateTime.fromMillisecondsSinceEpoch(0)
       : null;

@@ -728,6 +728,55 @@ void main() {
   );
 
   test(
+    'removing a different chapter keeps an unresolved key and raw page',
+    () async {
+      final root = databaseDirectory.path;
+      final seeded = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a1.jpg'],
+            ['b1.jpg', 'b2.jpg', 'b3.jpg'],
+            ['c1.jpg'],
+          ],
+        ),
+      ])).single;
+      await repository.saveProgressByKey(seeded.id, 'chapter-2', 2);
+
+      final withoutCurrent = (await repository.removeChapter(
+        seeded.id,
+        'chapter-2',
+      ))!;
+      expect(withoutCurrent.currentChapterKey, 'chapter-2');
+      expect(withoutCurrent.currentPage, 2);
+      expect(withoutCurrent.isProgressUnresolved, isTrue);
+
+      final removedOther = (await repository.removeChapter(
+        seeded.id,
+        'chapter-3',
+      ))!;
+      expect(removedOther.chapters.map((chapter) => chapter.stableKey), [
+        'chapter-1',
+      ]);
+      expect(removedOther.currentChapterKey, 'chapter-2');
+      expect(removedOther.currentPage, 2);
+      expect(removedOther.isProgressUnresolved, isTrue);
+      expect(
+        MangaRepository.progressFor(removedOther),
+        const MangaProgress(
+          chapterKey: 'chapter-2',
+          chapter: 0,
+          page: 2,
+          unresolved: true,
+        ),
+      );
+      expect((await repository.getMangaById(seeded.id))!.currentPage, 2);
+    },
+  );
+
+  test(
     'empty archive replacement preserves manga identity and saved progress',
     () async {
       final root = Directory('${databaseDirectory.path}/library')..createSync();
@@ -786,6 +835,182 @@ void main() {
       expect(restored.currentPage, 1);
     },
   );
+
+  test('two failed scans around reopen preserve identity, progress, cover and metadata', () async {
+    final root = Directory('${databaseDirectory.path}/library')..createSync();
+    final archive = File('${root.path}/Series/Volume 01.cbz')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(
+        buildCbz({
+          '001.jpg': [1],
+          '002.jpg': [2],
+        }),
+      );
+    final covers = Directory('${databaseDirectory.path}/covers');
+    final scanner = MangaScanner(
+      coverCache: MangaCoverCache(covers),
+      background: false,
+    );
+    final firstScan = await scanner.scan(root.path);
+    final seeded = (await repository.reconcileScan(
+      root.path,
+      firstScan.mangas,
+      failedLocations: firstScan.failedLocations,
+    )).single;
+    final chapterKey = seeded.chapters.single.stableKey;
+    await repository.saveProgressByKey(seeded.id, chapterKey, 1);
+    final manualCover = File('${databaseDirectory.path}/manual-cover.png')
+      ..writeAsBytesSync([9]);
+    await repository.setManualCover(
+      seeded.id,
+      manualCover.path,
+      focus: MangaCoverFocus.right,
+    );
+    final metadataUpdatedAt = DateTime(2026, 2, 3, 4, 5, 6);
+    await repository.updateMetadata(
+      seeded.id,
+      description: 'Preserved synopsis',
+      genres: const ['Action', 'Adventure'],
+      alternativeTitles: const ['Alt Title'],
+      author: 'Preserved Author',
+      status: 'ongoing',
+      year: 2025,
+      metadataSource: 'shikimori',
+      externalId: '12345',
+      metadataCoverUrl: 'https://example.test/cover.jpg',
+      metadataCoverCachePath: '${databaseDirectory.path}/metadata.jpg',
+      metadataUpdatedAt: metadataUpdatedAt,
+    );
+
+    Future<Manga> failedScan() async {
+      archive.writeAsBytesSync(
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+      final scan = await scanner.scan(root.path);
+      expect(scan.mangas, isEmpty);
+      expect(scan.failedLocations, contains(archive.path));
+      expect(scan.warnings.single, contains('Volume 01.cbz'));
+      return (await repository.reconcileScan(
+        root.path,
+        scan.mangas,
+        failedLocations: scan.failedLocations,
+      )).single;
+    }
+
+    void expectPreserved(Manga manga) {
+      expect(manga.id, seeded.id);
+      expect(manga.currentChapterKey, chapterKey);
+      expect(manga.currentPage, 1);
+      expect(manga.coverSourceKey, 'manual:right');
+      expect(manga.coverCachePath, manualCover.path);
+      expect(manga.description, 'Preserved synopsis');
+      expect(manga.genres, ['Action', 'Adventure']);
+      expect(manga.alternativeTitles, ['Alt Title']);
+      expect(manga.author, 'Preserved Author');
+      expect(manga.status, 'ongoing');
+      expect(manga.year, 2025);
+      expect(manga.metadataSource, 'shikimori');
+      expect(manga.externalId, '12345');
+      expect(manga.metadataCoverUrl, 'https://example.test/cover.jpg');
+      expect(
+        manga.metadataCoverCachePath,
+        '${databaseDirectory.path}/metadata.jpg',
+      );
+      expect(manga.metadataUpdatedAt, metadataUpdatedAt);
+    }
+
+    expectPreserved(await failedScan());
+
+    await isar.close();
+    isar = await Isar.open(
+      [MangaSchema],
+      name: 'manga',
+      directory: databaseDirectory.path,
+      inspector: false,
+    );
+    repository = MangaRepository(isar);
+
+    expectPreserved(await failedScan());
+    expect((await repository.getAllMangas()).single.id, seeded.id);
+
+    archive.writeAsBytesSync(
+      buildCbz({
+        '001.jpg': [1],
+        '002.jpg': [2],
+      }),
+    );
+    final repairedScan = await scanner.scan(root.path);
+    expect(repairedScan.failedLocations, isEmpty);
+    final restored = (await repository.reconcileScan(
+      root.path,
+      repairedScan.mangas,
+      failedLocations: repairedScan.failedLocations,
+    )).single;
+    expectPreserved(restored);
+    expect(restored.resolvedChapterIndex, 0);
+    expect(restored.isProgressUnresolved, isFalse);
+  });
+
+  test('repeated empty archive scans warn and keep the record until the file is removed', () async {
+    final root = Directory('${databaseDirectory.path}/library')..createSync();
+    final archive = File('${root.path}/Series/Volume 01.cbz')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(
+        buildCbz({
+          '001.jpg': [1],
+          '002.jpg': [2],
+        }),
+      );
+    final scanner = MangaScanner(
+      coverCache: MangaCoverCache(
+        Directory('${databaseDirectory.path}/covers'),
+      ),
+      background: false,
+    );
+    final firstScan = await scanner.scan(root.path);
+    final seeded = (await repository.reconcileScan(
+      root.path,
+      firstScan.mangas,
+      failedLocations: firstScan.failedLocations,
+    )).single;
+    final chapterKey = seeded.chapters.single.stableKey;
+    await repository.saveProgressByKey(seeded.id, chapterKey, 1);
+
+    archive.writeAsBytesSync(
+      buildCbz({
+        'notes.txt': [1, 2, 3],
+      }),
+    );
+    for (var pass = 0; pass < 2; pass++) {
+      final scan = await scanner.scan(root.path);
+      expect(scan.mangas, isEmpty);
+      expect(scan.failedLocations, contains(archive.path));
+      expect(scan.warnings.single, contains('Volume 01.cbz'));
+      final kept = (await repository.reconcileScan(
+        root.path,
+        scan.mangas,
+        failedLocations: scan.failedLocations,
+      )).single;
+      expect(kept.id, seeded.id);
+      expect(kept.currentChapterKey, chapterKey);
+      expect(kept.currentPage, 1);
+    }
+
+    archive.deleteSync();
+    final removedScan = await scanner.scan(root.path);
+    expect(removedScan.mangas, isEmpty);
+    expect(removedScan.failedLocations, isEmpty);
+    expect(removedScan.warnings, isEmpty);
+    final afterRemoval = await repository.reconcileScan(
+      root.path,
+      removedScan.mangas,
+      failedLocations: removedScan.failedLocations,
+    );
+    expect(afterRemoval, isEmpty);
+    expect(await repository.getMangaById(seeded.id), isNull);
+  });
 
   test(
     'failed archive scan keeps the previous chapter, manga and progress',
@@ -1582,6 +1807,222 @@ void main() {
     expect(await repository.getMangaById(seeded.id), isNull);
     expect(await repository.getAllMangas(), isEmpty);
   });
+
+  test('merged chapter progress resolves through mergedSourceKeys and split rescan', () async {
+    final root = databaseDirectory.path;
+    Manga splitChapters() {
+      final manga = _manga(
+        root: root,
+        relativePath: 'Merged',
+        title: 'Merged',
+        chapters: [
+          ['a1.jpg', 'a2.jpg'],
+          ['b1.jpg', 'b2.jpg'],
+        ],
+      );
+      for (final chapter in manga.chapters) {
+        chapter
+          ..duplicateGroup = 'chapter:merge-hash'
+          ..contentHash = 'merge-hash';
+      }
+      return manga;
+    }
+
+    final seeded = (await repository.reconcileScan(root, [
+      splitChapters(),
+    ])).single;
+    await repository.saveProgressByKey(seeded.id, 'chapter-2', 1);
+    final merged = (await repository.mergeChapters(
+      seeded.id,
+      'chapter:merge-hash',
+      contentHash: 'merge-hash',
+    ))!;
+    expect(merged.chapters, hasLength(1));
+    final primary = merged.chapters.single;
+    expect(primary.stableKey, 'chapter-1');
+    expect(primary.mergedSourceKeys, containsAll(['chapter-1', 'chapter-2']));
+    expect(
+      await repository.getProgress(seeded.id),
+      const MangaProgress(chapterKey: 'chapter-2', chapter: 0, page: 1),
+    );
+
+    final rescanned = (await repository.reconcileScan(root, [
+      splitChapters(),
+    ])).single;
+    expect(rescanned.id, seeded.id);
+    expect(rescanned.chapters.map((chapter) => chapter.stableKey), [
+      'chapter-1',
+      'chapter-2',
+    ]);
+    expect(rescanned.currentChapterKey, 'chapter-2');
+    expect(rescanned.resolvedChapterIndex, 1);
+    expect(rescanned.currentPage, 1);
+    expect(rescanned.isProgressUnresolved, isFalse);
+  });
+
+  test(
+    'progress on the pre-collision key resolves via alias after suffixing',
+    () async {
+      final root = databaseDirectory.path;
+      final oldChapter = MangaChapter.from(
+        title: 'Chapter 2',
+        source: '$root/Title/1',
+        stableKey: 'chapter-2',
+        pages: [
+          MangaPage.image(source: '$root/Title/1/b1.jpg', size: 4),
+          MangaPage.image(source: '$root/Title/1/b2.jpg', size: 7),
+        ],
+      );
+      applyMangaChapterFingerprints(oldChapter);
+      final oldManga = Manga()
+        ..sourceKey = '$root::Title'
+        ..title = 'Title'
+        ..rootPath = root
+        ..relativePath = 'Title'
+        ..folderPath = '$root/Title'
+        ..chapters = [oldChapter];
+      final seeded = (await repository.reconcileScan(root, [oldManga])).single;
+      await repository.saveProgressByKey(seeded.id, 'chapter-2', 1);
+
+      Manga collidingScan() {
+        final other = MangaChapter.from(
+          title: 'New Chapter',
+          source: '$root/Title/new',
+          stableKey: 'dup',
+          pages: [MangaPage.image(source: '$root/Title/new/1.jpg', size: 9)],
+        );
+        applyMangaChapterFingerprints(other);
+        final original = MangaChapter.from(
+          title: 'Chapter 2',
+          source: '$root/Title/1',
+          stableKey: 'dup',
+          pages: [
+            MangaPage.image(source: '$root/Title/1/b1.jpg', size: 4),
+            MangaPage.image(source: '$root/Title/1/b2.jpg', size: 7),
+          ],
+        );
+        applyMangaChapterFingerprints(original);
+        return Manga()
+          ..sourceKey = '$root::Title'
+          ..title = 'Title'
+          ..rootPath = root
+          ..relativePath = 'Title'
+          ..folderPath = '$root/Title'
+          ..chapters = [other, original];
+      }
+
+      final rescanned = (await repository.reconcileScan(root, [
+        collidingScan(),
+      ])).single;
+      expect(rescanned.chapters.map((chapter) => chapter.stableKey), [
+        'dup',
+        'dup#1',
+      ]);
+      expect(rescanned.chapters[1].mergedSourceKeys, contains('chapter-2'));
+      expect(rescanned.currentChapterKey, 'dup#1');
+      expect(rescanned.resolvedChapterIndex, 1);
+      expect(rescanned.currentPage, 1);
+      expect(rescanned.isProgressUnresolved, isFalse);
+      expect(rescanned.chapterIndexByKey('chapter-2'), 1);
+      expect(
+        await repository.getProgress(seeded.id),
+        const MangaProgress(chapterKey: 'dup#1', chapter: 1, page: 1),
+      );
+
+      final savedByAlias = await repository.saveProgressByKey(
+        seeded.id,
+        'chapter-2',
+        1,
+      );
+      expect(
+        savedByAlias,
+        const MangaProgress(chapterKey: 'chapter-2', chapter: 1, page: 1),
+      );
+      final afterAliasSave = (await repository.reconcileScan(root, [
+        collidingScan(),
+      ])).single;
+      expect(
+        afterAliasSave.chapters[1].mergedSourceKeys,
+        contains('chapter-2'),
+      );
+      expect(afterAliasSave.currentChapterKey, 'dup#1');
+      expect(afterAliasSave.resolvedChapterIndex, 1);
+      expect(afterAliasSave.currentPage, 1);
+    },
+  );
+
+  test(
+    'resolved chapter key clamps a page beyond the shrunk page list',
+    () async {
+      final root = databaseDirectory.path;
+      final seeded = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b1.jpg', 'b2.jpg', 'b3.jpg'],
+          ],
+        ),
+      ])).single;
+      await repository.saveProgressByKey(seeded.id, 'chapter-2', 2);
+
+      final rescanned = (await repository.reconcileScan(root, [
+        _manga(
+          root: root,
+          relativePath: 'Title',
+          title: 'Title',
+          chapters: [
+            ['a.jpg'],
+            ['b1.jpg'],
+          ],
+        ),
+      ])).single;
+      expect(rescanned.currentChapterKey, 'chapter-2');
+      expect(rescanned.resolvedChapterIndex, 1);
+      expect(rescanned.currentPage, 0);
+      expect(rescanned.isProgressUnresolved, isFalse);
+      expect(
+        await repository.getProgress(seeded.id),
+        const MangaProgress(chapterKey: 'chapter-2', chapter: 1, page: 0),
+      );
+    },
+  );
+
+  test(
+    'stale zero-chapter record is retained when its folder scan fails',
+    () async {
+      final root = databaseDirectory.path;
+      final folderPath = '$root/Missing Folder';
+      final stale = Manga()
+        ..sourceKey = '$root::Missing Folder'
+        ..title = 'Missing Folder'
+        ..rootPath = root
+        ..relativePath = 'Missing Folder'
+        ..folderPath = folderPath
+        ..currentChapterKey = 'chapter-1'
+        ..currentPage = 2
+        ..lastReadAt = DateTime(2026, 1, 1);
+      await isar.writeTxn(() => isar.mangas.put(stale));
+
+      final retained = await repository.reconcileScan(
+        root,
+        const [],
+        failedLocations: {folderPath},
+      );
+      expect(retained, hasLength(1));
+      expect(retained.single.sourceKey, stale.sourceKey);
+      expect(retained.single.chapters, isEmpty);
+      expect(retained.single.currentChapterKey, 'chapter-1');
+      expect(retained.single.currentPage, 2);
+      expect(await repository.getMangaById(stale.id), isNotNull);
+
+      final removed = await repository.reconcileScan(root, const []);
+      expect(removed, isEmpty);
+      expect(await repository.getMangaById(stale.id), isNull);
+    },
+  );
 
   test('persists manga progress, chapters and metadata across actual Isar close and disk reopen', () async {
     final root = databaseDirectory.path;

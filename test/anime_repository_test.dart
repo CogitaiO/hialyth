@@ -49,6 +49,7 @@ void main() {
       );
       repository = AnimeRepository(isar);
       final original = (await repository.getAnimeByTitle('Custom'))!;
+      expect(original.manualCover, isFalse);
       expect(original.genres, isEmpty);
       expect(original.metadataSource, isNull);
       expect(original.boundSource, 'shikimori');

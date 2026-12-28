@@ -64,6 +64,10 @@ void main() {
         'discord.presence.update.failed': {'reason': 'timeout'},
         'discord.presence.clear.failed': {'reason': 'unavailable'},
         'discord.rpc.shutdown.failed': {'reason': 'unknown'},
+        'startup.migration.marker.failed': {
+          'stage': 'file',
+          'reason': 'writeRejected',
+        },
         'showcase.presets.add.failed': {'reason': 'writeRejected'},
         'showcase.marker.failed': {'reason': 'writeRejected'},
         'showcase.anime.add.failed': {'reason': 'writeRejected'},
@@ -94,6 +98,21 @@ void main() {
           'operation': 'openChapter',
           'stage': 'prepare',
           'reason': 'unknown',
+        },
+        'manga.ignore.rollback.failed': {
+          'operation': 'mutation',
+          'stage': 'rollbackIgnore',
+          'reason': 'writeRejected',
+        },
+        'manga.progress.rollback.failed': {
+          'operation': 'mutation',
+          'stage': 'rollbackProgress',
+          'reason': 'writeRejected',
+        },
+        'manga.merge.progress.rollback.failed': {
+          'operation': 'mutation',
+          'stage': 'rollbackProgress',
+          'reason': 'writeRejected',
         },
         'anime.scan.failed': {
           'operation': 'scan',

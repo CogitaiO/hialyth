@@ -7,6 +7,7 @@ const _events = {
   'app.startup.waiting',
   'storage.probe.failed',
   'storage.probe.recovered',
+  'startup.migration.marker.failed',
   'anime.scan.failed',
   'anime.mutation.failed',
   'manga.scan.failed',
@@ -20,6 +21,7 @@ const _events = {
   'manga.scan.timings',
   'manga.ignore.rollback.failed',
   'manga.progress.rollback.failed',
+  'manga.merge.progress.rollback.failed',
   'manga.page.failed',
   'manga.progress.persist.failed',
   'manga.progress.complete.failed',
@@ -186,6 +188,16 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
       allow('operation', const {'completeManga'});
       allow('stage', const {'commit', 'preferences', 'reload'});
       allow('reason', _reasons);
+    case 'manga.ignore.rollback.failed' ||
+        'manga.progress.rollback.failed' ||
+        'manga.merge.progress.rollback.failed':
+      allow('operation', const {'mutation'});
+      allow('stage', const {
+        'rollbackIgnore',
+        'rollbackProgress',
+        'rollbackMergeDecision',
+      });
+      allow('reason', _reasons);
     case 'manga.reader.load.failed':
       allow('operation', const {'openReader'});
       allow('stage', const {'load'});
@@ -222,6 +234,9 @@ void _operationFields(String event, Map data, Map<String, Object> output) {
         allow('stage', const {'probe'});
         allow('reason', _reasons);
       }
+    case 'startup.migration.marker.failed':
+      allow('stage', const {'preferences', 'file'});
+      allow('reason', _reasons);
     case 'app.startup.started' ||
         'app.startup.completed' ||
         'app.startup.error' ||

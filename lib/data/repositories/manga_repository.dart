@@ -1641,18 +1641,52 @@ class MangaRepository {
             manga.metadataUpdatedAt != expected.metadataUpdatedAt)) {
       return null;
     }
-    manga
-      ..description = description
-      ..genres = genres
-      ..alternativeTitles = alternativeTitles
-      ..author = author
-      ..status = status
-      ..year = year
-      ..metadataSource = metadataSource
-      ..externalId = externalId
-      ..metadataCoverUrl = metadataCoverUrl
-      ..metadataCoverCachePath = metadataCoverCachePath
-      ..metadataUpdatedAt = metadataUpdatedAt;
+    // A sparse refresh from the same binding preserves previously resolved
+    // metadata instead of clearing it. A binding change replaces every
+    // source-owned field so old-source metadata cannot leak to the new source.
+    final sameBinding =
+        manga.metadataSource == metadataSource &&
+        manga.externalId == externalId;
+    if (sameBinding) {
+      if (description != null && description.trim().isNotEmpty) {
+        manga.description = description;
+      }
+      if (genres.isNotEmpty) manga.genres = genres;
+      if (alternativeTitles.isNotEmpty) {
+        manga.alternativeTitles = alternativeTitles;
+      }
+      if (author.trim().isNotEmpty) manga.author = author;
+      if (status != null && status.trim().isNotEmpty) manga.status = status;
+      if (year != null) manga.year = year;
+      final incomingCoverUrl = metadataCoverUrl;
+      if (incomingCoverUrl != null && incomingCoverUrl.trim().isNotEmpty) {
+        final sameCoverUrl = incomingCoverUrl == manga.metadataCoverUrl;
+        manga.metadataCoverUrl = incomingCoverUrl;
+        if (metadataCoverCachePath != null) {
+          manga.metadataCoverCachePath = metadataCoverCachePath;
+        } else if (!sameCoverUrl) {
+          // A new URL without downloaded bytes must not reuse stale artwork.
+          manga.metadataCoverCachePath = null;
+        }
+      }
+      manga
+        ..metadataSource = metadataSource
+        ..externalId = externalId
+        ..metadataUpdatedAt = metadataUpdatedAt;
+    } else {
+      manga
+        ..description = description
+        ..genres = genres
+        ..alternativeTitles = alternativeTitles
+        ..author = author
+        ..status = status
+        ..year = year
+        ..metadataSource = metadataSource
+        ..externalId = externalId
+        ..metadataCoverUrl = metadataCoverUrl
+        ..metadataCoverCachePath = metadataCoverCachePath
+        ..metadataUpdatedAt = metadataUpdatedAt;
+    }
     await db.mangas.put(manga);
     return manga;
   });
