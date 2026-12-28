@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/player_screen.dart';
@@ -70,6 +71,7 @@ class _NativePlayback extends Fake implements NativePlayer {
   final commands = <String>[];
   Duration _fileDuration = Duration.zero;
   Completer<void>? seekGate;
+  bool failProperties = false;
 
   // Widget tests mount the real player without creating a native texture.
   @override
@@ -93,8 +95,7 @@ class _NativePlayback extends Fake implements NativePlayer {
 
   void publishPosition(Duration position) => _events.publishPosition(position);
   void publishPlaying(bool playing) => _events.publishPlaying(playing);
-  void publishCompleted(bool completed) =>
-      _events.publishCompleted(completed);
+  void publishCompleted(bool completed) => _events.publishCompleted(completed);
   void publishTracks(Tracks tracks) => _events.publishTracks(tracks);
   void publishTrack(Track track) => _events.publishTrack(track);
   void publishLog(PlayerLog event) => _events.publishLog(event);
@@ -116,7 +117,11 @@ class _NativePlayback extends Fake implements NativePlayer {
     String property,
     String value, {
     bool waitForInitialization = true,
-  }) async {}
+  }) async {
+    if (failProperties) {
+      throw PlatformException(code: 'unavailable');
+    }
+  }
 
   @override
   Future<void> setVolume(double volume, {bool synchronized = true}) async {}
@@ -204,6 +209,8 @@ void main() {
     await tester.pump(); // No elapsed test time and no additional event.
     expect(received, _duration);
     await wait;
+    // Let the non-replaying initial track notification finish.
+    await tester.pump();
   });
 
   testWidgets(
@@ -279,6 +286,31 @@ void main() {
       expect(engine.currentSubtitleLines, ['Hello', 'World']);
     },
   );
+
+  testWidgets('asynchronous property rejection is handled locally', (
+    tester,
+  ) async {
+    final fixture = _PlaybackFixture();
+    final engine = fixture.engine;
+    addTearDown(engine.dispose);
+    fixture.native.failProperties = true;
+
+    engine.configureLanguages(audioLanguage: 'eng', subtitleLanguage: 'rus');
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    final failures = AppLog.recent
+        .where(
+          (record) =>
+              record.event == 'player.operation.failed' &&
+              record.data?['operation'] == 'configureLanguages',
+        )
+        .toList();
+    expect(failures, isNotEmpty);
+    expect(failures.first.data?['stage'], 'property');
+    expect(failures.first.data?['reason'], 'unavailable');
+  });
 
   testWidgets('an unknown duration arrives after 300 ms, then Seek and Play', (
     tester,
@@ -381,6 +413,36 @@ void main() {
         'seek 17',
         'play',
       ]);
+      expect(notifier.state.errorCode, isNull);
+      expect(notifier.state.isPlaying, isTrue);
+      notifier.dispose();
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'a file without a saved position still waits for a real duration',
+    (tester) async {
+      final fixture = _PlaybackFixture();
+      fixture.repository.records[1]!.playbackPositions = [];
+      final notifier = await fixture.createNotifier();
+      final load = notifier.loadVideo(1, _one);
+      await tester.pump();
+      expect(fixture.native.commands, ['open $_one']);
+      await tester.pump(const Duration(milliseconds: 4999));
+      expect(notifier.state.isLoading, isTrue);
+      await tester.pump(const Duration(milliseconds: 1));
+      await load;
+      expect(notifier.state.isLoading, isFalse);
+      expect(notifier.state.errorCode, 'load');
+      expect(fixture.native.commands, ['open $_one']);
+
+      final retry = notifier.loadVideo(1, _one);
+      await tester.pump();
+      fixture.native.publishDuration(_duration);
+      await tester.pump();
+      await retry;
+      expect(fixture.native.commands, ['open $_one', 'open $_one', 'play']);
       expect(notifier.state.errorCode, isNull);
       expect(notifier.state.isPlaying, isTrue);
       notifier.dispose();
@@ -549,10 +611,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
 
-      expect(
-        fixture.repository.savedPositions,
-        contains((1, _one, 27)),
-      );
+      expect(fixture.repository.savedPositions, contains((1, _one, 27)));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     },

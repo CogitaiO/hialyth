@@ -68,6 +68,9 @@ class SavedFoldersNotifier extends StandaloneNotifier<List<String>> {
     return _folders.set([...state, path]);
   }
 
+  /// Stops following an anime source. Imported anime rows, saved progress and
+  /// shared storage grants are intentionally preserved; deletion-policy change
+  /// is separate. A scan already running may still commit rows.
   Future<bool> removeFolder(String path) {
     if (!state.contains(path)) return Future.value(true);
     return _folders.set([

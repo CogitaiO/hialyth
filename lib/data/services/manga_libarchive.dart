@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'manga_archive_types.dart';
+import 'manga_image_limits.dart';
 
 /// Native RAR decoder contract. Implementations must be safe for archives they
 /// cannot open and report a [MangaArchiveException] instead of crashing.
@@ -31,7 +32,7 @@ class LibArchive implements MangaRarNative {
   static const _archiveOk = 0;
   static const _archiveEof = 1;
   static const _regularFileType = 0x8000; // AE_IFREG
-  static const _maxEntryBytes = 256 * 1024 * 1024;
+  static const _maxEntryBytes = maxMangaImageBytes;
 
   _LibArchiveBindings _open() {
     final existing = _bindings;
@@ -267,6 +268,9 @@ class LibArchive implements MangaRarNative {
         if (rawName == null || normalizeArchivePath(rawName) != target) {
           continue;
         }
+        if (bindings.entrySize(entry) > _maxEntryBytes) {
+          throw const MangaEntryTooLarge();
+        }
         final builder = BytesBuilder(copy: true);
         var total = 0;
         while (true) {
@@ -280,9 +284,7 @@ class LibArchive implements MangaRarNative {
           }
           total += read;
           if (total > _maxEntryBytes) {
-            throw MangaArchiveException(
-              'Archive entry "$entryName" is too large to open.',
-            );
+            throw const MangaEntryTooLarge();
           }
           builder.add(buffer.asTypedList(read));
         }

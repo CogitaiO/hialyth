@@ -17,13 +17,29 @@ class ScanResult {
     this.metadataIssues = const {},
     this.warnings = const [],
     this.cancelled = false,
+    this.committed = false,
+    this.metadataAttempted = 0,
+    this.metadataCompleted = 0,
   });
   final int titles;
   final int files;
   final int unclassified;
   final Map<MetadataReason, int> metadataIssues;
   final List<String> warnings;
+
+  /// True when cancellation stopped the scan at any phase. Check [committed]
+  /// and [enrichmentCancelled] to tell pre-commit from post-commit stopping.
   final bool cancelled;
+
+  /// True once the local library transaction acknowledged the imported rows.
+  /// Enrichment may still be cancelled or fail after this point.
+  final bool committed;
+  final int metadataAttempted;
+  final int metadataCompleted;
+
+  /// Cancellation after the local import finished but while optional metadata
+  /// enrichment was still running.
+  bool get enrichmentCancelled => cancelled && committed;
 }
 
 typedef MetadataLookup = Future<MetadataDetails?> Function(
@@ -99,13 +115,6 @@ class FileDiscoveryService {
     // preserved by transactional field updates in the repository.
     final unclassified = grouped[''] ?? const <String>[];
     final titles = {...grouped}..remove('');
-    final affected = await _repository.reconcileScan(
-      root,
-      titles,
-      unclassified: unclassified.toSet(),
-    );
-    final warnings = <String>[];
-    final issues = <MetadataReason, int>{};
     MetadataRequest? active;
     var stopped = false;
     cancellation?.then((_) {
@@ -113,6 +122,15 @@ class FileDiscoveryService {
       active?.cancel();
     });
     bool cancelled() => stopped || isCancelled?.call() == true;
+    final affected = await _repository.reconcileScan(
+      root,
+      titles,
+      unclassified: unclassified.toSet(),
+    );
+    final warnings = <String>[];
+    final issues = <MetadataReason, int>{};
+    var metadataAttempted = 0;
+    var metadataCompleted = 0;
     for (final anime in affected) {
       if (cancelled()) break;
       if (anime.isHidden ||
@@ -121,6 +139,7 @@ class FileDiscoveryService {
           !titles.containsKey(anime.scanTitle ?? anime.title)) {
         continue;
       }
+      metadataAttempted++;
       try {
         final title = anime.scanTitle ?? anime.title;
         if (!RegExp(r'\p{L}', unicode: true).hasMatch(title)) {
@@ -141,6 +160,7 @@ class FileDiscoveryService {
             onlyIfMissing: true,
           ),
         );
+        metadataCompleted++;
       } catch (error) {
         final reason = metadataFailure(error).reason;
         if (cancelled() || reason == MetadataReason.cancelled) break;
@@ -157,6 +177,9 @@ class FileDiscoveryService {
       metadataIssues: issues,
       warnings: warnings,
       cancelled: cancelled(),
+      committed: true,
+      metadataAttempted: metadataAttempted,
+      metadataCompleted: metadataCompleted,
     );
   }
 

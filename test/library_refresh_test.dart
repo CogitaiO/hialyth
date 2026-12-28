@@ -50,6 +50,7 @@ class _Scanner extends Fake implements FileDiscoveryService {
       return gate.future;
     }
     return ScanResult(
+      committed: true,
       warnings: warnings.contains(folderPath)
           ? const ['Metadata unavailable']
           : const [],
@@ -275,10 +276,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(scanProvider).errors, ['/second']);
     expect(container.read(savedFoldersProvider), ['/first', '/second']);
+    expect(
+      find.text('Scan incomplete. Imported titles are kept.'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(scanner.calls, ['/first', '/second', '/second']);
     expect(container.read(scanProvider).errors, isEmpty);
+  });
+
+  testWidgets('a denied folder prompts reconnection and hides provider text', (
+    tester,
+  ) async {
+    final scanner = _Scanner();
+    final gate = scanner.gateFor('/private');
+    final container = await mount(tester, scanner);
+    final pending = container.read(scanProvider.notifier).addFolder('/private');
+    gate.completeError(
+      PlatformException(code: 'access_denied', message: 'content://private'),
+    );
+    await pending;
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Folder access denied. Select the folder again to reconnect.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private'), findsNothing);
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
   });
 
   testWidgets('cancelling refresh does not scan the next saved folder', (
@@ -292,6 +317,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(scanner.calls, ['/first']);
     expect(container.read(scanProvider).cancelled, isTrue);
+    expect(container.read(scanProvider).attempted, 1);
+    expect(container.read(scanProvider).committed, 0);
+    expect(container.read(scanProvider).skipped, 1);
     await openDrawer(tester);
     expect(drawerRescanInk(tester).onTap, isNotNull);
   });
@@ -583,4 +611,221 @@ void main() {
     expect(retryRect.right, lessThanOrEqualTo(320));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'retrying a failed new folder with no saved roots saves it once',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+      final scanner = _Scanner()..failures.add('/new');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      final first = await container
+          .read(scanProvider.notifier)
+          .addFolder('/new');
+      await tester.pumpAndSettle();
+
+      expect(first.errors, ['/new']);
+      expect(first.attempted, 1);
+      expect(first.committed, 0);
+      expect(first.failed, 1);
+      expect(scanner.calls, ['/new']);
+      expect(container.read(savedFoldersProvider), isEmpty);
+      expect(find.text('Try again').hitTestable(), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+
+      expect(scanner.calls, ['/new', '/new']);
+      expect(container.read(scanProvider).errors, isEmpty);
+      expect(container.read(scanProvider).committed, 1);
+      expect(container.read(savedFoldersProvider), ['/new']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('library_folders'), ['/new']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'retrying a failed new folder with one saved root targets only it and survives restart',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'has_seen_vpn_warning': true,
+        'library_folders': ['/existing'],
+      });
+      final scanner = _Scanner()..failures.add('/new');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      final first = await container
+          .read(scanProvider.notifier)
+          .addFolder('/new');
+      await tester.pumpAndSettle();
+      expect(first.errors, ['/new']);
+      expect(scanner.calls, ['/new']);
+      expect(container.read(savedFoldersProvider), ['/existing']);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(scanner.calls, ['/new', '/new']);
+      expect(container.read(savedFoldersProvider), ['/existing', '/new']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('library_folders'), ['/existing', '/new']);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      final restartedScanner = _Scanner();
+      final restarted = await mount(
+        tester,
+        restartedScanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      expect(restarted.read(savedFoldersProvider), ['/existing', '/new']);
+      await restarted
+          .read(scanProvider.notifier)
+          .scan(restarted.read(savedFoldersProvider));
+      expect(restartedScanner.calls, ['/existing', '/new']);
+      expect(prefs.getStringList('library_folders'), ['/existing', '/new']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cancelling enrichment after local commit still saves the new root',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+      final scanner = _Scanner()..honorCancellation = false;
+      final gate = scanner.gateFor('/new');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      final pending = container.read(scanProvider.notifier).addFolder('/new');
+      await tester.pump();
+      expect(scanner.calls, ['/new']);
+      container.read(scanProvider.notifier).cancel();
+      expect(container.read(scanProvider).stopping, isTrue);
+      gate.complete(const ScanResult(committed: true, cancelled: true));
+      await pending;
+      await tester.pumpAndSettle();
+
+      expect(container.read(scanProvider).cancelled, isTrue);
+      expect(container.read(scanProvider).committed, 1);
+      expect(container.read(savedFoldersProvider), ['/new']);
+      expect(
+        (await SharedPreferences.getInstance()).getStringList(
+          'library_folders',
+        ),
+        ['/new'],
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'cancelling before local commit keeps a failed new root unsaved',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'has_seen_vpn_warning': true});
+      final scanner = _Scanner()..honorCancellation = false;
+      final gate = scanner.gateFor('/new');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      final pending = container.read(scanProvider.notifier).addFolder('/new');
+      await tester.pump();
+      container.read(scanProvider.notifier).cancel();
+      gate.complete(const ScanResult(cancelled: true));
+      await pending;
+      await tester.pumpAndSettle();
+
+      expect(container.read(scanProvider).cancelled, isTrue);
+      expect(container.read(scanProvider).committed, 0);
+      expect(container.read(savedFoldersProvider), isEmpty);
+      expect(
+        (await SharedPreferences.getInstance()).getStringList(
+          'library_folders',
+        ),
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'removing an anime source during scan updates roots only and keeps shared manga source',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'has_seen_vpn_warning': true,
+        'library_folders': ['/shared'],
+        'manga_folders': ['/shared'],
+      });
+      final scanner = _Scanner();
+      final gate = scanner.gateFor('/shared');
+      final container = await mount(
+        tester,
+        scanner,
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      await openSettingsLibrary(tester);
+      final rescan = find.widgetWithText(ElevatedButton, 'Rescan Library');
+      await tester.ensureVisible(rescan);
+      await tester.pumpAndSettle();
+      await tester.tap(rescan);
+      await tester.pump();
+      expect(container.read(scanProvider).running, isTrue);
+
+      final remove = find.byTooltip('Remove from sources');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+
+      expect(container.read(savedFoldersProvider), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('library_folders'), isEmpty);
+      expect(prefs.getStringList('manga_folders'), ['/shared']);
+      expect(container.read(scanProvider).running, isTrue);
+
+      gate.complete(const ScanResult(committed: true));
+      await tester.pumpAndSettle();
+      expect(container.read(scanProvider).committed, 1);
+      expect(container.read(scanProvider).errors, isEmpty);
+      expect(scanner.calls, ['/shared']);
+
+      expect(
+        await container
+            .read(savedFoldersProvider.notifier)
+            .addFolder('/shared'),
+        isTrue,
+      );
+      expect(container.read(savedFoldersProvider), ['/shared']);
+      expect(prefs.getStringList('library_folders'), ['/shared']);
+      expect(prefs.getStringList('manga_folders'), ['/shared']);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      final restarted = await mount(
+        tester,
+        _Scanner(),
+        size: const Size(390, 800),
+        animes: _library(1),
+      );
+      expect(restarted.read(savedFoldersProvider), ['/shared']);
+      expect(prefs.getStringList('manga_folders'), ['/shared']);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

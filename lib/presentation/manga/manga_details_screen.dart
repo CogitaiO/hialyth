@@ -31,6 +31,7 @@ import '../../widgets/metadata_search_dialog.dart';
 import '../../widgets/metadata_tags.dart';
 import '../../widgets/primary_action_button.dart';
 import '../anime_details/widgets/ambient_background.dart';
+import '../library/library_load_state.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
 import 'remove_manga_dialog.dart';
@@ -282,25 +283,30 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   ) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final errorMessage = context.l10n.mangaCoverError;
+    final loadErrorMessage = context.l10n.mangaCoverError;
+    final saveErrorMessage = context.l10n.mangaCoverSaveFailed;
     final coverDirectory = ref.read(mangaCoverDirectoryProvider);
     final repository = ref.read(mangaRepoProvider);
     MangaPageLoader? loader;
     String? message;
     try {
       loader = MangaPageLoader();
-      final bytes = await loader.load(page);
-      final coverCache = MangaCoverCache(coverDirectory);
-      final key =
-          'manual|${manga.sourceKey}|${chapter.stableKey}|$pageIndex|'
-          '${page.archiveEntry ?? page.source}|${focus.name}';
-      final path = await coverCache.store(key, bytes);
-      if (path == null) {
-        throw StateError('Could not cache cover');
+      final bytes = await loader.prepareChapter([page], page);
+      try {
+        final coverCache = MangaCoverCache(coverDirectory);
+        final key =
+            'manual|${manga.sourceKey}|${chapter.stableKey}|$pageIndex|'
+            '${page.archiveEntry ?? page.source}|${focus.name}';
+        final path = await coverCache.store(key, bytes);
+        if (path == null) {
+          throw StateError('Could not cache cover');
+        }
+        await repository.setManualCover(manga.id, path, focus: focus);
+      } catch (_) {
+        message = saveErrorMessage;
       }
-      await repository.setManualCover(manga.id, path, focus: focus);
     } catch (_) {
-      message = errorMessage;
+      message = loadErrorMessage;
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -313,7 +319,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   Future<void> _resetManualCover(Manga manga) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final errorMessage = context.l10n.mangaCoverError;
+    final errorMessage = context.l10n.mangaCoverSaveFailed;
     String? message;
     try {
       await ref.read(mangaRepoProvider).setManualCover(manga.id, null);
@@ -389,26 +395,16 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final stream = ref.watch(mangaByIdProvider(widget.mangaId));
     return Scaffold(
       backgroundColor: context.appTheme.pageSurface,
       body: SafeArea(
-        child: stream.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Text(l10n.detailsError('$error')),
-            ),
-          ),
+        child: buildLibraryView(
+          context,
+          stream,
+          details: true,
+          retry: () => ref.invalidate(mangaByIdProvider(widget.mangaId)),
           data: (manga) {
-            if (manga == null) {
-              return _DetailsError(
-                message: l10n.detailsTitleNotFound,
-                onBack: () => Navigator.of(context).maybePop(),
-              );
-            }
             final metadataRegistry = ref.watch(metadataRegistryProvider);
             final coverState = MangaCoverCache.resolveState(manga);
             final coverPath = coverState.isError ? null : coverState.path;
@@ -1075,33 +1071,6 @@ class _DuplicateTile extends StatelessWidget {
   }
 }
 
-class _DetailsError extends StatelessWidget {
-  const _DetailsError({required this.message, required this.onBack});
-
-  final String message;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppBackButton(onPressed: onBack),
-        ),
-        Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Text(message, textAlign: TextAlign.center),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _MangaCoverSelection {
   const _MangaCoverSelection({
     required this.chapter,
@@ -1172,14 +1141,14 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
   void _submit() {
     final l10n = context.l10n;
     final chapters = widget.manga.chapters;
-    if (chapters.isEmpty) {
-      setState(() => _error = l10n.mangaCoverError);
+    if (chapters.isEmpty || chapters[_chapterIndex].pages.isEmpty) {
+      setState(() => _error = l10n.mangaCoverNoPages);
       return;
     }
     final chapter = chapters[_chapterIndex];
     final page = int.tryParse(_pageController.text.trim());
     if (page == null || page < 1 || page > chapter.pages.length) {
-      setState(() => _error = l10n.mangaCoverError);
+      setState(() => _error = l10n.mangaCoverInvalidPage);
       return;
     }
     Navigator.of(context).pop(
@@ -1249,8 +1218,12 @@ class _MangaCoverDialogState extends State<_MangaCoverDialog> {
                     : null,
                 suffixText: pageCount > 0 ? '/ $pageCount' : null,
                 errorText: _error,
+                errorMaxLines: 3,
                 errorStyle: TextStyle(color: tokens.danger),
               ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: AppSpacing.md),

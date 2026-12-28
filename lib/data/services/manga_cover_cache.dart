@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../domain/manga.dart';
 import 'manga_archive_types.dart';
 import 'manga_image_dimensions.dart';
+import 'manga_image_limits.dart';
 
 /// Lifecycle of a manga cover from the UI's point of view. Exactly one state
 /// is active at a time; [error] is deliberately distinct from [missing].
@@ -127,6 +128,9 @@ class MangaCoverCache {
   bool has(String key) => File(pathFor(key)).existsSync();
 
   Future<String?> store(String key, Uint8List bytes) async {
+    if (bytes.isEmpty || bytes.length > maxMangaImageBytes) return null;
+    final dimensions = MangaImageDimensions.parse(bytes);
+    if (dimensions != null && !safeMangaDimensions(dimensions)) return null;
     try {
       await directory.create(recursive: true);
       final target = File(pathFor(key));
@@ -167,8 +171,10 @@ class MangaCoverCache {
     final handle = File(path).openSync();
     try {
       final length = handle.lengthSync();
+      if (length > maxMangaImageBytes) return null;
       final count = length < _probeBytes ? length : _probeBytes;
-      return MangaImageDimensions.parse(handle.readSync(count));
+      final size = MangaImageDimensions.parse(handle.readSync(count));
+      return size != null && safeMangaDimensions(size) ? size : null;
     } finally {
       handle.closeSync();
     }
@@ -181,6 +187,7 @@ class MangaCoverCache {
   static Future<MangaImageDimensions?> probeDimensionsAsync(String path) async {
     final file = File(path);
     final stat = await file.stat();
+    if (stat.size > maxMangaImageBytes) return null;
     if (stat.type == FileSystemEntityType.notFound) {
       throw FileSystemException('Cannot open file', path);
     }
@@ -197,7 +204,8 @@ class MangaCoverCache {
     final MangaImageDimensions? dimensions;
     try {
       final bytes = await handle.read(_probeBytes);
-      dimensions = MangaImageDimensions.parse(bytes);
+      final size = MangaImageDimensions.parse(bytes);
+      dimensions = size != null && safeMangaDimensions(size) ? size : null;
     } finally {
       await handle.close();
     }

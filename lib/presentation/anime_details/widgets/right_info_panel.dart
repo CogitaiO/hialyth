@@ -56,6 +56,14 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     }
   }
 
+  Future<void> _openFolder(String? path, TargetPlatform platform) async {
+    final opened = await OSUtils.openFolder(path, platform: platform);
+    if (opened || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
+    );
+  }
+
   Future<OperationOutcome<void>?> _openEpisode(String path) async {
     final route = ModalRoute.of(context);
     if (_checkingEpisode || route == null || !route.isCurrent) return null;
@@ -150,10 +158,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                       ),
                       backgroundColor: tokens.detailsChipSurface,
                       label: Text(context.l10n.detailsOpenFolder),
-                      onPressed: () => OSUtils.openFolder(
-                        anime.folderPath,
-                        platform: platform,
-                      ),
+                      onPressed: () => _openFolder(anime.folderPath, platform),
                     ),
                 ],
               ),
@@ -323,6 +328,14 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
     }
   }
 
+  Future<void> _openFolder(String path, TargetPlatform platform) async {
+    final opened = await OSUtils.openFolder(path, platform: platform);
+    if (opened || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
+    );
+  }
+
   Future<void> _toggleWatched(bool watched) async {
     if (_updatingWatched) return;
     setState(() => _updatingWatched = true);
@@ -484,7 +497,7 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                 onSelected: (value) {
                   if (value == 'folder') {
                     if (locationPath != null) {
-                      OSUtils.openFolder(locationPath, platform: platform);
+                      _openFolder(locationPath, platform);
                     }
                     return;
                   }

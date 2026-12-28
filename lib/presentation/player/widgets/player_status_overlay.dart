@@ -36,6 +36,7 @@ class PlayerStatusOverlay extends StatelessWidget {
             'accessDenied' => l10n.detailsFileAccessDenied,
             'unavailable' || 'timeout' => l10n.playerUnavailableTitle,
             'incomplete' => l10n.playerIncompleteTitle,
+            'playback' || 'output' => l10n.playerErrorDecode,
             _ => l10n.playerLoadFailed,
           };
     final body = switch (errorCode) {
@@ -43,6 +44,7 @@ class PlayerStatusOverlay extends StatelessWidget {
       'accessDenied' => l10n.playerAccessDeniedBody,
       'unavailable' || 'timeout' => l10n.playerUnavailableBody,
       'incomplete' => l10n.playerIncompleteBody,
+      'playback' || 'output' => l10n.playerLoadFailedBody,
       _ => l10n.playerLoadFailedBody,
     };
     return ColoredBox(

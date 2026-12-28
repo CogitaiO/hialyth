@@ -1226,6 +1226,9 @@ class _LibrarySettings extends ConsumerWidget {
                     ),
                     trailing: IconButton(
                       icon: Icon(AppIcons.close, color: tokens.textSubtle),
+                      // Anime source detachment only forgets the saved root.
+                      // Imported rows, shared grants and any in-flight scan are
+                      // preserved; deletion-policy change is separate.
                       onPressed: () async {
                         final removed = await ref
                             .read(savedFoldersProvider.notifier)

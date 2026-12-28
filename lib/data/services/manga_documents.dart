@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/operation.dart';
 import 'document_access.dart';
 import 'manga_archive_types.dart';
+import 'manga_image_limits.dart';
 import 'manga_scan_metrics.dart';
 import 'manga_source.dart';
 
@@ -13,10 +14,9 @@ class MangaDocumentsException extends MangaSourceException
     implements ClassifiedFailure {
   const MangaDocumentsException(
     super.message, {
-    this.cause,
+    super.cause,
     this.reason = FailureReason.unavailable,
   });
-  final Object? cause;
   @override
   final FailureReason reason;
 
@@ -145,6 +145,12 @@ class MangaDocuments {
     } on MangaDocumentsException {
       rethrow;
     } catch (error, stack) {
+      if (error is PlatformException && error.code == 'image_too_large') {
+        Error.throwWithStackTrace(
+          MangaImageException(MangaImageFailure.tooLarge, cause: error),
+          stack,
+        );
+      }
       if (error is PlatformException && error.code == 'cancelled') {
         throw const MangaDocumentsException('Document read cancelled');
       }
@@ -181,9 +187,13 @@ class MangaDocuments {
 /// delegated to [LocalMangaSourceAccess] so one code path serves mixed input.
 class AndroidMangaSourceAccess implements MangaSourceAccess {
   AndroidMangaSourceAccess([MangaDocuments? documents])
-    : _documents = documents ?? const MangaDocuments();
+    : _documents = documents ?? const MangaDocuments(),
+      _refresh = false;
+
+  AndroidMangaSourceAccess.refresh(this._documents) : _refresh = true;
 
   final MangaDocuments _documents;
+  final bool _refresh;
   static const _local = LocalMangaSourceAccess();
 
   @override
@@ -214,7 +224,11 @@ class AndroidMangaSourceAccess implements MangaSourceAccess {
     }
     return measureMangaScanStage(
       MangaScanStage.materialize,
-      () => _documents.materialize(location, cacheKey: cacheKey),
+      () => _documents.materialize(
+        location,
+        cacheKey: cacheKey,
+        overwrite: _refresh,
+      ),
     );
   }
 }

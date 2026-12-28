@@ -5,9 +5,49 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../../core/logger.dart';
+import '../../core/operation.dart';
 import 'playback_backend.dart';
 import 'playback_types.dart';
 import 'playback_video.dart';
+
+void _logPlaybackPropertyFailure(
+  String operation,
+  String stage,
+  Object error,
+  StackTrace stack,
+) {
+  final reason = error is PlaybackException
+      ? error.failure.name
+      : failureReason(error).name;
+  AppLog.warning(
+    'Playback property update failed.',
+    event: 'player.operation.failed',
+    source: 'playback_engine',
+    data: {
+      ...OperationAttempt(operation).fields,
+      'stage': stage,
+      'reason': reason,
+    },
+    error: error,
+    stackTrace: stack,
+  );
+}
+
+void _runPlatformFuture(
+  String operation,
+  Future<void> future, {
+  String stage = 'command',
+}) {
+  unawaited(
+    future.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        _logPlaybackPropertyFailure(operation, stage, error, stack);
+      },
+    ),
+  );
+}
 
 /// media_kit implementation of [PlaybackBackend].
 ///
@@ -16,10 +56,19 @@ import 'playback_video.dart';
 /// types and named playback operations.
 class PlaybackEngine implements PlaybackBackend {
   PlaybackEngine({Player? player, this.videoOutputFactory})
-    : _player = player ?? Player();
+    : _player = player ?? Player() {
+    _tracksSubscription = _player.stream.tracks.listen((tracks) {
+      if (!_tracksController.isClosed) {
+        _tracksController.add(_mapTracks(tracks));
+      }
+    });
+  }
 
   final Player _player;
   final PlaybackVideoOutputFactory? videoOutputFactory;
+  final _tracksController = StreamController<PlaybackTracks>.broadcast();
+  StreamSubscription<Tracks>? _tracksSubscription;
+  Timer? _initialTracksTimer;
 
   @override
   Stream<Duration> get positionStream => _player.stream.position;
@@ -53,8 +102,7 @@ class PlaybackEngine implements PlaybackBackend {
   Stream<double> get volumeStream => _player.stream.volume;
 
   @override
-  Stream<PlaybackTracks> get tracksStream =>
-      _player.stream.tracks.map(_mapTracks);
+  Stream<PlaybackTracks> get tracksStream => _tracksController.stream;
 
   @override
   Stream<PlaybackTrackSelection> get trackStream =>
@@ -84,15 +132,15 @@ class PlaybackEngine implements PlaybackBackend {
     required String audioLanguages,
     required String subtitleLanguages,
   }) {
-    unawaited(_player.setVolume(volume));
-    _setMpvProperty('sub-ass', 'yes');
-    _setMpvProperty('sub-ass-override', 'scale');
-    _setMpvProperty('sub-pos', '90');
-    _setMpvProperty('alang', audioLanguages);
-    _setMpvProperty('slang', subtitleLanguages);
-    _setMpvProperty('cache', 'yes');
-    _setMpvProperty('cache-on-disk', 'no');
-    _setMpvProperty('demuxer-max-bytes', '150M');
+    _runPlatformFuture('initialize', _player.setVolume(volume));
+    _setMpvProperty('sub-ass', 'yes', 'initialize');
+    _setMpvProperty('sub-ass-override', 'scale', 'initialize');
+    _setMpvProperty('sub-pos', '90', 'initialize');
+    _setMpvProperty('alang', audioLanguages, 'initialize');
+    _setMpvProperty('slang', subtitleLanguages, 'initialize');
+    _setMpvProperty('cache', 'yes', 'initialize');
+    _setMpvProperty('cache-on-disk', 'no', 'initialize');
+    _setMpvProperty('demuxer-max-bytes', '150M', 'initialize');
   }
 
   @override
@@ -100,15 +148,15 @@ class PlaybackEngine implements PlaybackBackend {
     required String audioLanguage,
     required String subtitleLanguage,
   }) {
-    _setMpvProperty('alang', audioLanguage);
-    _setMpvProperty('slang', subtitleLanguage);
+    _setMpvProperty('alang', audioLanguage, 'configureLanguages');
+    _setMpvProperty('slang', subtitleLanguage, 'configureLanguages');
   }
 
   @override
   void resetTrackSelection() {
     // Do not let mpv carry another title's explicit track IDs into this file.
-    _setMpvProperty('aid', 'auto');
-    _setMpvProperty('sid', 'auto');
+    _setMpvProperty('aid', 'auto', 'resetTrackSelection');
+    _setMpvProperty('sid', 'auto', 'resetTrackSelection');
   }
 
   @override
@@ -118,16 +166,32 @@ class PlaybackEngine implements PlaybackBackend {
     String? fontsDirectory,
   }) {
     final separator = Platform.isWindows ? ';' : ':';
-    _setMpvProperty('sub-auto', 'fuzzy');
-    _setMpvProperty('audio-file-auto', 'fuzzy');
-    _setMpvProperty('audio-file-paths', audioDirectories.join(separator));
-    _setMpvProperty('sub-file-paths', subtitleDirectories.join(separator));
-    _setMpvProperty('sub-fonts-dir', fontsDirectory ?? '');
+    _setMpvProperty('sub-auto', 'fuzzy', 'configureExternalMedia');
+    _setMpvProperty('audio-file-auto', 'fuzzy', 'configureExternalMedia');
+    _setMpvProperty(
+      'audio-file-paths',
+      audioDirectories.join(separator),
+      'configureExternalMedia',
+    );
+    _setMpvProperty(
+      'sub-file-paths',
+      subtitleDirectories.join(separator),
+      'configureExternalMedia',
+    );
+    _setMpvProperty(
+      'sub-fonts-dir',
+      fontsDirectory ?? '',
+      'configureExternalMedia',
+    );
   }
 
   @override
   void setSubtitlesPosition({required bool controlsVisible}) {
-    _setMpvProperty('sub-pos', controlsVisible ? '88' : '100');
+    _setMpvProperty(
+      'sub-pos',
+      controlsVisible ? '88' : '100',
+      'setSubtitlesPosition',
+    );
   }
 
   @override
@@ -141,6 +205,14 @@ class PlaybackEngine implements PlaybackBackend {
   Future<void> open(String path) async {
     try {
       await _player.open(Media(path), play: false);
+      final tracks = _mapTracks(_player.state.tracks);
+      _initialTracksTimer?.cancel();
+      _initialTracksTimer = Timer(Duration.zero, () {
+        _initialTracksTimer = null;
+        if (!_tracksController.isClosed) {
+          _tracksController.add(tracks);
+        }
+      });
     } catch (error, stack) {
       Error.throwWithStackTrace(
         PlaybackException(
@@ -218,12 +290,30 @@ class PlaybackEngine implements PlaybackBackend {
   }
 
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    _initialTracksTimer?.cancel();
+    _initialTracksTimer = null;
+    await _tracksSubscription?.cancel();
+    _tracksSubscription = null;
+    if (!_tracksController.isClosed) await _tracksController.close();
+    await _player.dispose();
+  }
 
-  void _setMpvProperty(String key, String value) {
+  void _setMpvProperty(String key, String value, String operation) {
     final platform = _player.platform;
     if (platform == null) return;
-    (platform as dynamic).setProperty(key, value);
+    try {
+      final result = (platform as dynamic).setProperty(key, value);
+      if (result is Future) {
+        _runPlatformFuture(
+          operation,
+          result.then<void>((_) {}),
+          stage: 'property',
+        );
+      }
+    } catch (error, stack) {
+      _logPlaybackPropertyFailure(operation, 'property', error, stack);
+    }
   }
 
   AudioTrack _resolveAudioTrack(PlaybackAudioTrack track) {
@@ -326,7 +416,26 @@ class MediaKitVideoOutput implements PlaybackVideoOutput {
     );
     final platform = _player.platform;
     if (platform != null) {
-      (platform as dynamic).setProperty('hwdec', config.hardwareDecoderProfile);
+      try {
+        final result = (platform as dynamic).setProperty(
+          'hwdec',
+          config.hardwareDecoderProfile,
+        );
+        if (result is Future) {
+          _runPlatformFuture(
+            'createVideoOutput',
+            result.then<void>((_) {}),
+            stage: 'property',
+          );
+        }
+      } catch (error, stack) {
+        _logPlaybackPropertyFailure(
+          'createVideoOutput',
+          'property',
+          error,
+          stack,
+        );
+      }
     }
   }
 

@@ -2,11 +2,23 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import '../../core/logger.dart';
+import '../../core/operation.dart';
 import '../../domain/manga.dart';
 import 'manga_archive_reader.dart';
 import 'manga_documents.dart';
+import 'manga_image_limits.dart';
 import 'manga_libarchive.dart';
 import 'manga_source.dart';
+
+String mangaPageFailureReason(Object error) => switch (error) {
+  CorruptMangaEntry() => 'corruptEntry',
+  MangaEntryTooLarge() => 'tooLarge',
+  MangaImageException(:final reason) => reason.name,
+  MangaArchiveException(:final cause) ||
+  MangaSourceException(:final cause) => failureReason(cause ?? error).name,
+  _ => failureReason(error).name,
+};
 
 /// Loads page bytes from local images, SAF content URIs or archive entries
 /// with a bounded LRU cache. Failed loads are evicted so the reader's Retry
@@ -29,10 +41,24 @@ class MangaPageLoader {
   final LinkedHashMap<String, Uint8List> _cache =
       LinkedHashMap<String, Uint8List>();
   final Map<String, Future<Uint8List>> _inFlight = {};
+  final _failures = <String, OperationAttempt>{};
+  final _decodeRejected = <String>{};
+  final _servedVariants = <String, String>{};
+  final _rejectedVariants = <String, Set<String>>{};
+  final _rejectedContent = <String, Set<String>>{};
+  final _lastServedContent = <String, String>{};
   int _cachedBytes = 0;
   int _generation = 0;
   bool _disposed = false;
-  List<String> _pinnedKeys = const [];
+  // Android exposes one pin set for the whole process. Order replacements
+  // across readers so a late dispose cannot unpin a newly opened chapter.
+  static Future<void> _pinQueue = Future.value();
+  static Object? _pinOwner;
+  static List<String> _currentPins = const [];
+  final Object _owner = Object();
+  Future<void>? _closing;
+  int _reading = 0;
+  final _waiting = Queue<Completer<void>>();
   int _prefetchToken = 0;
   int _nextChapterToken = 0;
   String? _nextChapterKey;
@@ -52,38 +78,136 @@ class MangaPageLoader {
   String _cacheKey(MangaPage page) =>
       page.isArchiveEntry ? '${page.source}#${page.archiveEntry}' : page.source;
 
-  Future<Uint8List> load(MangaPage page) {
+  Future<Uint8List> load(MangaPage page) => _read(page, refresh: false);
+
+  Future<Uint8List> retry(MangaPage page) => _read(page, refresh: true);
+
+  void reject(MangaPage page, Uint8List bytes) {
+    if (_disposed) return;
+    final key = _cacheKey(page);
+    if (_decodeRejected.contains(key)) return;
+    final content = _contentKey(bytes);
+    final cached = _cache[key];
+    if (cached == null) {
+      if (_lastServedContent[key] != content) return;
+    } else {
+      if (!identical(cached, bytes) && _contentKey(cached) != content) return;
+      _cachedBytes -= _cache.remove(key)!.length;
+    }
+    _decodeRejected.add(key);
+    _lastServedContent[key] = content;
+    (_rejectedContent[key] ??= <String>{}).add(content);
+    final variant = _servedVariants[key];
+    if (variant != null) {
+      (_rejectedVariants[key] ??= <String>{}).add(variant);
+    }
+    _report(key, 'decode', 'malformed', retry: true);
+  }
+
+  static String _contentKey(Uint8List bytes) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < bytes.length; i++) {
+      hash = ((hash ^ bytes[i]) * 0x01000193) & 0xffffffff;
+    }
+    return '${bytes.length}:$hash';
+  }
+
+  static String _variantKey(MangaPageSource variant) =>
+      '${variant.source}#${variant.archiveEntry ?? ''}';
+
+  void _forget(String key) {
+    _decodeRejected.remove(key);
+    _failures.remove(key);
+    _servedVariants.remove(key);
+    _rejectedVariants.remove(key);
+    _rejectedContent.remove(key);
+    _lastServedContent.remove(key);
+  }
+
+  void _report(String key, String stage, String reason, {required bool retry}) {
+    final previous = _failures[key];
+    if (!retry && previous != null) return;
+    final attempt = OperationAttempt('readPage', retryOf: previous);
+    _failures[key] = attempt;
+    if (_failures.length > 64) {
+      _forget(_failures.keys.first);
+    }
+    AppLog.warning(
+      'Reader page unavailable.',
+      event: 'manga.page.failed',
+      source: 'reader',
+      data: {...attempt.fields, 'stage': stage, 'reason': reason},
+    );
+  }
+
+  Future<Uint8List> _read(MangaPage page, {required bool refresh}) {
     if (_disposed) {
       return Future<Uint8List>.error(
         const MangaSourceException('Reader was closed'),
       );
     }
     final key = _cacheKey(page);
+    final effectiveRefresh = refresh || _decodeRejected.contains(key);
     final cached = _cache.remove(key);
-    if (cached != null) {
+    if (cached != null && !effectiveRefresh) {
       _cache[key] = cached;
       return Future.value(cached);
+    }
+    if (cached != null) _cachedBytes -= cached.length;
+    if (effectiveRefresh) {
+      _inFlight.remove(key);
+      if (_nextChapterKey == key || _nextChapterLoadingKey == key) {
+        _nextChapterToken++;
+        _nextChapterLoadingKey = null;
+        _nextChapterKey = null;
+        _nextChapterBytes = null;
+      }
     }
     final existing = _inFlight[key];
     if (existing != null) return existing;
     final generation = _generation;
-    final future = _load(page);
+    final future = _load(page, refresh: effectiveRefresh);
     _inFlight[key] = future;
     future.then<void>(
       (bytes) {
-        if (identical(_inFlight[key], future)) _inFlight.remove(key);
+        if (!identical(_inFlight[key], future)) return;
+        _inFlight.remove(key);
         if (_disposed || generation != _generation) return;
-        _store(key, bytes);
+        final rejectedContent = _rejectedContent[key];
+        final content = rejectedContent == null || rejectedContent.isEmpty
+            ? null
+            : _contentKey(bytes);
+        final knownBad =
+            content != null &&
+            rejectedContent != null &&
+            rejectedContent.contains(content);
+        _decodeRejected.remove(key);
+        if (knownBad) {
+          _lastServedContent[key] = content;
+        } else {
+          _lastServedContent.remove(key);
+          _failures.remove(key);
+          _store(key, bytes);
+        }
       },
-      onError: (Object _, StackTrace _) {
-        if (identical(_inFlight[key], future)) _inFlight.remove(key);
+      onError: (Object error, StackTrace _) {
+        if (!identical(_inFlight[key], future)) return;
+        _inFlight.remove(key);
+        _report(
+          key,
+          'read',
+          mangaPageFailureReason(error),
+          retry: effectiveRefresh,
+        );
       },
     );
     return future;
   }
 
-  Future<Uint8List> _loadVariant(MangaPageSource variant) {
-    final source = mangaSourceFor(variant.source);
+  Future<Uint8List> _loadVariant(MangaPageSource variant, bool refresh) {
+    final source = refresh
+        ? AndroidMangaSourceAccess.refresh(_documents)
+        : AndroidMangaSourceAccess(_documents);
     if (variant.isArchiveEntry) {
       final registry = MangaArchiveRegistry(source, native: _native);
       return registry.readEntry(
@@ -98,7 +222,36 @@ class MangaPageLoader {
     );
   }
 
-  Future<Uint8List> _load(MangaPage page) async {
+  Future<Uint8List> _load(MangaPage page, {bool refresh = false}) async {
+    // Visible pages, neighbors and next-chapter prefetch share two slots.
+    final generation = _generation;
+    if (_reading >= 2) {
+      final waiter = Completer<void>();
+      _waiting.add(waiter);
+      await waiter.future;
+    } else {
+      _reading++;
+    }
+    try {
+      if (_disposed || generation != _generation) {
+        throw const MangaSourceException('Reader chapter changed');
+      }
+      return await _loadVariants(page, refresh, generation);
+    } finally {
+      if (_waiting.isEmpty) {
+        _reading--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+
+  Future<Uint8List> _loadVariants(
+    MangaPage page,
+    bool refresh,
+    int generation,
+  ) async {
+    final pageKey = _cacheKey(page);
     final variants = <MangaPageSource>[
       MangaPageSource.from(
         source: page.source,
@@ -106,15 +259,35 @@ class MangaPageLoader {
       ),
       ...page.alternatives,
     ];
+    // A plausible header can still fail at the platform decoder. Try copies
+    // that have not failed decoding before retrying rejected variants.
+    final rejected = _rejectedVariants[pageKey];
+    if (refresh && rejected != null && rejected.isNotEmpty) {
+      final fresh = <MangaPageSource>[];
+      final retried = <MangaPageSource>[];
+      for (final variant in variants) {
+        (rejected.contains(_variantKey(variant)) ? retried : fresh).add(
+          variant,
+        );
+      }
+      variants
+        ..clear()
+        ..addAll(fresh)
+        ..addAll(retried);
+    }
     Object? lastError;
     StackTrace? lastStack;
     final seen = <String>{};
     for (final variant in variants) {
-      final key = '${variant.source}#${variant.archiveEntry ?? ''}';
+      final key = _variantKey(variant);
       if (!seen.add(key)) continue;
       try {
-        return await _loadVariant(variant);
+        final bytes = await _loadVariant(variant, refresh);
+        checkMangaImage(bytes);
+        _servedVariants[pageKey] = key;
+        return bytes;
       } catch (error, stack) {
+        if (_disposed || _generation != generation) rethrow;
         lastError = error;
         lastStack = stack;
       }
@@ -155,6 +328,12 @@ class MangaPageLoader {
     _cache.clear();
     _cachedBytes = 0;
     _inFlight.clear();
+    _failures.clear();
+    _decodeRejected.clear();
+    _servedVariants.clear();
+    _rejectedVariants.clear();
+    _rejectedContent.clear();
+    _lastServedContent.clear();
   }
 
   /// Prefetches pages in the provided order (usually forward neighbors first)
@@ -219,6 +398,7 @@ class MangaPageLoader {
   /// are switched to the new chapter and the disk cache is trimmed. A
   /// prefetched first page for the new chapter is promoted into the cache.
   Future<void> beginChapter(List<MangaPage> pages) async {
+    if (_disposed) return;
     final preservedKey = _nextChapterKey;
     final preservedBytes = _nextChapterBytes;
     final pageKeys = {for (final page in pages) _cacheKey(page)};
@@ -231,6 +411,12 @@ class MangaPageLoader {
     _cache.clear();
     _cachedBytes = 0;
     _inFlight.clear();
+    _failures.clear();
+    _decodeRejected.clear();
+    _servedVariants.clear();
+    _rejectedVariants.clear();
+    _rejectedContent.clear();
+    _lastServedContent.clear();
     if (preservedKey != null &&
         preservedBytes != null &&
         pageKeys.contains(preservedKey)) {
@@ -248,8 +434,19 @@ class MangaPageLoader {
         }
       }
     }
-    await _setPins(keys.toList(growable: false));
-    await _trimCache();
+    final keyList = keys.toList(growable: false);
+    if (keyList.isEmpty && _pinOwner == null && _currentPins.isEmpty) {
+      return;
+    }
+    final generation = _generation;
+    _pinOwner = _owner;
+    await (_pinQueue = _pinQueue.then((_) async {
+      if (_disposed || _generation != generation || _pinOwner != _owner) return;
+      if (await _setPins(keyList)) _currentPins = keyList;
+      if (!_disposed && _generation == generation && _pinOwner == _owner) {
+        await _trimCache();
+      }
+    }));
   }
 
   /// Validates the next chapter by loading its first page before switching.
@@ -257,27 +454,32 @@ class MangaPageLoader {
     List<MangaPage> pages,
     MangaPage firstPage,
   ) async {
-    await beginChapter(pages);
-    return load(firstPage);
+    final preparation = beginChapter(pages);
+    final generation = _generation;
+    await preparation;
+    if (_disposed ||
+        generation != _generation ||
+        (_pinOwner != null && _pinOwner != _owner)) {
+      throw const MangaSourceException('Reader chapter changed');
+    }
+    final bytes = await load(firstPage);
+    if (_disposed ||
+        generation != _generation ||
+        (_pinOwner != null && _pinOwner != _owner)) {
+      throw const MangaSourceException('Reader chapter changed');
+    }
+    return bytes;
   }
 
-  Future<void> _setPins(List<String> keys) async {
-    if (_sameKeys(keys, _pinnedKeys)) return;
+  Future<bool> _setPins(List<String> keys) async {
     try {
       await _documents.setCachePins(keys);
-      _pinnedKeys = keys;
+      return true;
     } catch (_) {
       // Cache pinning is best effort in tests/desktop and must not break
       // reading if the platform channel is unavailable.
+      return false;
     }
-  }
-
-  static bool _sameKeys(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 
   Future<void> _trimCache() async {
@@ -289,11 +491,21 @@ class MangaPageLoader {
   }
 
   /// Releases bytes and active cache pins. Safe to call more than once.
-  Future<void> dispose() async {
-    if (_disposed) return;
+  Future<void> dispose() => _closing ??= _close();
+
+  Future<void> _close() async {
     _disposed = true;
     clear();
-    await _setPins(const []);
-    await _trimCache();
+    if (_pinOwner != _owner) {
+      await _trimCache();
+      return;
+    }
+    await (_pinQueue = _pinQueue.then((_) async {
+      if (_pinOwner == _owner) {
+        _pinOwner = null;
+        if (await _setPins(const [])) _currentPins = const [];
+      }
+      await _trimCache();
+    }));
   }
 }

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_cover_cache.dart';
+import '../data/services/manga_image_limits.dart';
 import '../data/services/manga_metadata_service.dart';
 import '../data/services/metadata_source.dart';
 import '../data/services/metadata_request.dart';
@@ -181,10 +182,12 @@ class MangaMetadataController {
         manga.externalId == metadata.externalId &&
         File(previous).parent.path == _coverCache.directory.path) {
       try {
-        if (await _decodes(await File(previous).readAsBytes())) {
+        if (await _decodes(await readMangaFile(File(previous)))) {
           cachedCoverPath = previous;
           url = manga.metadataCoverUrl;
         }
+      } on MangaImageException {
+        // A previous cache entry may predate the current byte limit.
       } on FileSystemException {
         // A missing old cache file cannot be used as a fallback.
       }
@@ -219,8 +222,8 @@ class MangaMetadataController {
   }
 
   Future<bool> _decodes(Uint8List bytes) async {
-    if (bytes.isEmpty) return false;
     try {
+      checkMangaImage(bytes);
       final codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: 1,

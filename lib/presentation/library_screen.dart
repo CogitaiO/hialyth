@@ -6,6 +6,7 @@ import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
 import 'library/library_folder_actions.dart';
+import 'library/library_load_state.dart';
 import 'library/library_toolbar.dart';
 import 'library/scan_status_banner.dart';
 
@@ -572,20 +573,14 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final compact = width < AppBreakpoints.compact;
-    final scanOutcome = ref.watch(
-      scanProvider.select((state) => state.outcome),
-    );
+    final scan = ref.watch(scanProvider);
     final drawerOpen = ref.watch(libraryDrawerOpenProvider);
-    final showScanBanner = !drawerOpen && scanOutcome != ScanOutcome.idle;
+    final showScanBanner = !drawerOpen && scan.outcome != ScanOutcome.idle;
     final libraryAsync = ref.watch(libraryProvider);
-    return libraryAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, stack) => Center(
-        child: Text(
-          context.l10n.libraryDatabaseError(err.toString()),
-          style: TextStyle(color: context.appTheme.textPrimary),
-        ),
-      ),
+    return buildLibraryView(
+      context,
+      libraryAsync,
+      retry: () => ref.invalidate(libraryProvider),
       data: (allAnimes) {
         final filteredList = ref.watch(filteredAnimeProvider);
         final slivers = <Widget>[
@@ -593,7 +588,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             SliverPersistentHeader(
               pinned: true,
               delegate: ScanBannerHeaderDelegate(
-                extent: scanStatusBannerExtent(context, scanOutcome),
+                extent: scanStatusBannerExtent(context, scan),
                 child: const ScanStatusBanner(
                   margin: EdgeInsets.fromLTRB(16, 0, 16, 8),
                 ),

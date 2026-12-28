@@ -4,6 +4,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/logger.dart';
+import '../../core/operation.dart';
 import '../../demo/showcase_fixtures.dart';
 import '../../domain/anime.dart';
 import '../../providers/library_provider.dart';
@@ -28,6 +30,8 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
   AnimeStatus _status = AnimeStatus.watching;
   String? _cover = 'asset:${ShowcaseFixtures.posterAssets.first}';
   bool _saving = false;
+  bool _addingPresetSet = false;
+  bool _clearing = false;
 
   @override
   void dispose() {
@@ -38,15 +42,31 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
   }
 
   Future<void> _addPresetSet() async {
-    final added = await ShowcaseFixtures.addPresetSet(
-      ref.read(animeRepoProvider),
-    );
-    if (!mounted) return;
-    _message(
-      added == 0
-          ? 'All preset titles are already in the Showcase library.'
-          : 'Added $added sample anime.',
-    );
+    if (_addingPresetSet) return;
+    setState(() => _addingPresetSet = true);
+    try {
+      final added = await ShowcaseFixtures.addPresetSet(
+        ref.read(animeRepoProvider),
+      );
+      if (!mounted) return;
+      _message(
+        added == 0
+            ? 'All preset titles are already in the Showcase library.'
+            : 'Added $added sample anime.',
+      );
+    } catch (error, stack) {
+      AppLog.warning(
+        'Could not add showcase preset anime.',
+        event: 'showcase.presets.add.failed',
+        source: 'showcase_console',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) _message('Could not add sample anime.');
+    } finally {
+      if (mounted) setState(() => _addingPresetSet = false);
+    }
   }
 
   Future<void> _addCustomAnime() async {
@@ -73,42 +93,114 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
           );
       _titleController.clear();
       if (mounted) _message('Added "$title" to the Showcase library.');
-    } catch (error) {
-      if (mounted) _message('Could not add anime: $error');
+    } catch (error, stack) {
+      AppLog.warning(
+        'Could not add showcase anime.',
+        event: 'showcase.anime.add.failed',
+        source: 'showcase_console',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) _message('Could not add anime.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _chooseLocalCover() async {
-    final result = await FilePicker.pickFile(type: FileType.image);
-    if (result?.path == null || !mounted) return;
-    setState(() => _cover = result!.path);
+    try {
+      final result = await FilePicker.pickFile(type: FileType.image);
+      if (result?.path == null || !mounted) return;
+      setState(() => _cover = result!.path);
+    } catch (error, stack) {
+      AppLog.warning(
+        'Could not choose showcase cover.',
+        event: 'showcase.cover.pick.failed',
+        source: 'showcase_console',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) _message('Could not choose a local image.');
+    }
   }
 
   Future<void> _clearShowcaseLibrary() async {
-    final clear = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear Showcase library?'),
-        content: const Text(
-          'This removes the sample records from the isolated Showcase database. Your regular library is not used by this build.',
+    if (_clearing) return;
+    try {
+      final clear = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Clear Showcase library?'),
+          content: const Text(
+            'This removes the sample records from the isolated Showcase database. Your regular library is not used by this build.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Clear demo data'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear demo data'),
-          ),
-        ],
-      ),
+      );
+      if (clear != true || !mounted) return;
+      setState(() => _clearing = true);
+      await ref.read(animeRepoProvider).clearAll();
+      if (mounted) _message('Showcase library cleared.');
+    } catch (error, stack) {
+      AppLog.warning(
+        'Could not clear showcase library.',
+        event: 'showcase.library.clear.failed',
+        source: 'showcase_console',
+        data: {'reason': failureReason(error).name},
+        error: error,
+        stackTrace: stack,
+      );
+      if (mounted) _message('Could not clear the Showcase library.');
+    } finally {
+      if (_clearing && mounted) setState(() => _clearing = false);
+    }
+  }
+
+  Future<void> _deleteAnime(Anime anime) async {
+    try {
+      final outcome = await ref.read(animeRepoProvider).deleteAnime(anime.id);
+      if (outcome is OperationFailure) {
+        _logRemoveFailure(
+          anime.id,
+          outcome.reason,
+          outcome.cause,
+          outcome.stack,
+          stage: outcome.stage,
+        );
+        if (mounted) _message('Could not remove demo title.');
+      }
+    } catch (error, stack) {
+      _logRemoveFailure(anime.id, failureReason(error), error, stack);
+      if (mounted) _message('Could not remove demo title.');
+    }
+  }
+
+  void _logRemoveFailure(
+    int animeId,
+    FailureReason reason,
+    Object error,
+    StackTrace stack, {
+    String? stage,
+  }) {
+    AppLog.warning(
+      'Could not remove showcase anime.',
+      event: 'showcase.anime.remove.failed',
+      source: 'showcase_console',
+      data: {'reason': reason.name, 'stage': ?stage, 'animeId': animeId},
+      error: error,
+      stackTrace: stack,
     );
-    if (clear != true || !mounted) return;
-    await ref.read(animeRepoProvider).clearAll();
-    if (mounted) _message('Showcase library cleared.');
   }
 
   void _message(String message) {
@@ -174,12 +266,12 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
                       runSpacing: AppSpacing.sm,
                       children: [
                         FilledButton.icon(
-                          onPressed: _addPresetSet,
+                          onPressed: _addingPresetSet ? null : _addPresetSet,
                           icon: const Icon(AppIcons.add),
                           label: const Text('Add sample set'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: library.isEmpty
+                          onPressed: library.isEmpty || _clearing
                               ? null
                               : _clearShowcaseLibrary,
                           icon: const Icon(AppIcons.delete),
@@ -319,7 +411,9 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
                             Align(
                               alignment: Alignment.centerRight,
                               child: FilledButton.icon(
-                                onPressed: _saving ? null : _addCustomAnime,
+                                onPressed: _saving || _clearing
+                                    ? null
+                                    : _addCustomAnime,
                                 icon: const Icon(AppIcons.add),
                                 label: const Text('Add to demo library'),
                               ),
@@ -354,8 +448,7 @@ class _ShowcaseConsoleScreenState extends ConsumerState<ShowcaseConsoleScreen> {
                         trailing: IconButton(
                           tooltip: 'Remove demo title',
                           icon: const Icon(AppIcons.delete),
-                          onPressed: () =>
-                              ref.read(animeRepoProvider).deleteAnime(anime.id),
+                          onPressed: () => _deleteAnime(anime),
                         ),
                       ),
                   ],

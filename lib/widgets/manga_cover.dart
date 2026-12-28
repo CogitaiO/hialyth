@@ -97,14 +97,16 @@ class _MangaCoverState extends State<MangaCover> {
     if (!mounted || signature != _resolvedSignature) return;
     final current = _state;
     if (current.path != path || !current.isLoading) return;
+    if (dimensions == null) {
+      _handleImageStatus(path, CoverLoadStatus.error);
+      return;
+    }
     setState(() {
       _probeInFlight = false;
       _dimensions = dimensions;
-      if (dimensions != null) {
-        _state = current.copyWith(dimensions: dimensions);
-      }
+      _state = current.copyWith(dimensions: dimensions);
     });
-    if (dimensions != null) _notify();
+    _notify();
   }
 
   void _notify() {

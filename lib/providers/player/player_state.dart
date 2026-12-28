@@ -16,6 +16,8 @@ class PlayerPlaybackState {
     this.duration = Duration.zero,
     this.playbackSpeed = 1.0,
     this.isVideoCompleted = false,
+    this.isPlaybackConfirmed = false,
+    this.progressSaveFailed = false,
     this.skipIntervals = const [],
     this.activeSkip,
   });
@@ -32,6 +34,8 @@ class PlayerPlaybackState {
   final Duration duration;
   final double playbackSpeed;
   final bool isVideoCompleted;
+  final bool isPlaybackConfirmed;
+  final bool progressSaveFailed;
   final List<SkipInterval> skipIntervals;
   final SkipInterval? activeSkip;
 
@@ -49,6 +53,8 @@ class PlayerPlaybackState {
     Duration? duration,
     double? playbackSpeed,
     bool? isVideoCompleted,
+    bool? isPlaybackConfirmed,
+    bool? progressSaveFailed,
     List<SkipInterval>? skipIntervals,
     SkipInterval? activeSkip,
     bool clearActiveSkip = false,
@@ -66,6 +72,8 @@ class PlayerPlaybackState {
       duration: duration ?? this.duration,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       isVideoCompleted: isVideoCompleted ?? this.isVideoCompleted,
+      isPlaybackConfirmed: isPlaybackConfirmed ?? this.isPlaybackConfirmed,
+      progressSaveFailed: progressSaveFailed ?? this.progressSaveFailed,
       skipIntervals: skipIntervals ?? this.skipIntervals,
       activeSkip: clearActiveSkip ? null : (activeSkip ?? this.activeSkip),
     );
@@ -366,6 +374,8 @@ class AppPlayerState {
   Duration get duration => playback.duration;
   double get playbackSpeed => playback.playbackSpeed;
   bool get isVideoCompleted => playback.isVideoCompleted;
+  bool get isPlaybackConfirmed => playback.isPlaybackConfirmed;
+  bool get progressSaveFailed => playback.progressSaveFailed;
   List<SkipInterval> get skipIntervals => playback.skipIntervals;
   SkipInterval? get activeSkip => playback.activeSkip;
 

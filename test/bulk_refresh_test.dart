@@ -469,6 +469,7 @@ class _FakeBulkService extends Fake implements BulkMetadataRefreshService {
     required bool Function() isCancelled,
     required void Function(BulkRefreshProgress) onProgress,
     void Function(MetadataRequest)? onRequest,
+    BulkRefreshCheckpoint? checkpoint,
   }) {
     scopeSeen = scope;
     modeSeen = mode;

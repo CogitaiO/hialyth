@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_progress_saver.dart';
@@ -131,6 +132,17 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountManga(
   );
   await tester.pumpAndSettle();
   return (container: container, prefs: prefs);
+}
+
+class _FlakyCompleteRepository extends MemoryMangaRepository {
+  Object? completeError;
+
+  @override
+  Future<MangaProgress?> completeManga(Id id) async {
+    final error = completeError;
+    if (error != null) throw error;
+    return super.completeManga(id);
+  }
 }
 
 void main() {
@@ -327,11 +339,12 @@ void main() {
     await _pumpUntil(
       tester,
       () => find
-          .text('Unable to scan the manga folder. Check access and try again.')
+          .text('Folder temporarily unavailable. Try again later.')
           .evaluate()
           .isNotEmpty,
     );
-    expect(find.textContaining('unavailable'), findsOneWidget);
+    expect(find.textContaining(temp.path), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
     expect(
       mounted.prefs.getStringList('manga_folders'),
       anyOf(isNull, isEmpty),
@@ -461,42 +474,49 @@ void main() {
     expect(find.text('Your manga library is empty'), findsOneWidget);
   });
 
-  testWidgets('rescan adds new titles, keeps progress and shows warnings', (
-    tester,
-  ) async {
-    final root = _makeSeriesLibrary();
-    _write('${root.path}/Series/broken.cbr', [1, 2, 3, 4]);
-    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
-    addTearDown(() async {
-      await root.delete(recursive: true);
-      await coverDir.delete(recursive: true);
-    });
-    final repository = MemoryMangaRepository();
-    await _seedFolder(tester, repository, coverDir, root);
-    final manga = repository.mangasForTest.single;
-    await repository.saveProgress(manga.id, 0, 1);
-    await _mountManga(
-      tester,
-      repository,
-      coverDir,
-      prefValues: {
-        'manga_folders': [MangaRepository.normalizeRoot(root.path)],
-      },
-    );
-    expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+  testWidgets(
+    'rescan adds new titles, keeps progress and shows skipped failure',
+    (tester) async {
+      final root = _makeSeriesLibrary();
+      _write('${root.path}/Series/broken.cbr', [1, 2, 3, 4]);
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      await repository.saveProgress(manga.id, 0, 1);
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+        },
+      );
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
 
-    _write('${root.path}/Second/Ch 1/01.png');
-    await _tapMangaRescan(tester);
-    await _pumpUntil(
-      tester,
-      () =>
-          find.text('Second').evaluate().isNotEmpty &&
-          find.textContaining('warning during scan').evaluate().isNotEmpty,
-    );
-    expect(find.text('Series'), findsOneWidget);
-    expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
-    expect(find.text('1 warning during scan'), findsOneWidget);
-  });
+      _write('${root.path}/Second/Ch 1/01.png');
+      await _tapMangaRescan(tester);
+      await _pumpUntil(
+        tester,
+        () =>
+            find.text('Second').evaluate().isNotEmpty &&
+            find.text('Skipped: broken.cbr').evaluate().isNotEmpty,
+      );
+      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(
+        find.text('Scan incomplete. Imported titles are kept.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unable to scan'), findsNothing);
+      expect(find.textContaining(root.path), findsNothing);
+      expect(find.textContaining('warning during scan'), findsNothing);
+    },
+  );
 
   for (final size in const [Size(320, 640), Size(390, 800), Size(800, 360)]) {
     testWidgets(
@@ -1112,9 +1132,12 @@ void main() {
       await _tapMangaRescan(tester);
       await _pumpUntil(
         tester,
-        () => find.textContaining('Skipped archive').evaluate().isNotEmpty,
+        () => find.text('Skipped: Ch 1.cbz').evaluate().isNotEmpty,
       );
-      expect(find.textContaining('Skipped archive'), findsWidgets);
+      expect(
+        find.text('Scan incomplete. Imported titles are kept.'),
+        findsOneWidget,
+      );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
@@ -1132,7 +1155,7 @@ void main() {
         tester,
         () =>
             find.byType(LinearProgressIndicator).evaluate().isEmpty &&
-            find.textContaining('Skipped archive').evaluate().isEmpty,
+            find.text('Skipped: Ch 1.cbz').evaluate().isEmpty,
       );
       expect(find.text('Series'), findsOneWidget);
       expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
@@ -1319,6 +1342,137 @@ void main() {
       find.byKey(const ValueKey('manga-genre-filter-badge')),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'removing an earlier chapter while reading keeps the explicit chapter key',
+    (tester) async {
+      final root = Directory.systemTemp.createTempSync(
+        'hialyth_reader_remove_',
+      );
+      final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+      addTearDown(() async {
+        await root.delete(recursive: true);
+        await coverDir.delete(recursive: true);
+      });
+      _write('${root.path}/Series/Ch 1/01.png');
+      _write('${root.path}/Series/Ch 2/01.png');
+      _write('${root.path}/Series/Ch 3/01.png');
+      _write('${root.path}/Series/Ch 3/02.png');
+      _write('${root.path}/Series/Ch 4/01.png');
+      final repository = MemoryMangaRepository();
+      await _seedFolder(tester, repository, coverDir, root);
+      final manga = repository.mangasForTest.single;
+      await _mountManga(
+        tester,
+        repository,
+        coverDir,
+        prefValues: {
+          'manga_folders': [MangaRepository.normalizeRoot(root.path)],
+        },
+      );
+      await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ch 3'));
+      await _pumpUntil(
+        tester,
+        () =>
+            find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+            find.text('1 / 2').evaluate().isNotEmpty,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('reader-chapters-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('manga-chapter-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('manga-chapter-remove-action-0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('manga-chapter-confirm-action')),
+      );
+      await _pumpUntil(
+        tester,
+        () =>
+            find.byType(MangaReaderScreen).evaluate().isNotEmpty &&
+            find.text('Chapter 2 of 3').evaluate().isNotEmpty,
+      );
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(repository.mangasForTest.single.chapters.map((c) => c.stableKey), [
+        'folder:Series/Ch 2',
+        'folder:Series/Ch 3',
+        'folder:Series/Ch 4',
+      ]);
+      final progress = await repository.getProgress(manga.id);
+      expect(progress!.chapterKey, 'folder:Series/Ch 3');
+      expect(progress.page, 1);
+
+      await tester.tap(find.byType(AppBackButton));
+      await tester.pumpAndSettle();
+      await _pumpUntil(
+        tester,
+        () => find.text('Continue: Ch. 2 · p. 2').evaluate().isNotEmpty,
+      );
+      expect(find.text('Continue: Ch. 2 · p. 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets('failed finish keeps the reader open and can be retried', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('hialyth_finish_retry_');
+    final coverDir = Directory.systemTemp.createTempSync('hialyth_cover_');
+    addTearDown(() async {
+      await root.delete(recursive: true);
+      await coverDir.delete(recursive: true);
+    });
+    _write('${root.path}/Series/Ch 1/01.png');
+    final repository = _FlakyCompleteRepository()
+      ..completeError = StateError('storage busy');
+    await _seedFolder(tester, repository, coverDir, root);
+    final folders = [MangaRepository.normalizeRoot(root.path)];
+    await _mountManga(
+      tester,
+      repository,
+      coverDir,
+      prefValues: {'manga_folders': folders},
+    );
+    final manga = repository.mangasForTest.single;
+
+    await tester.tap(find.text('Series'));
+    await _pumpUntil(tester, () => find.text('1 / 1').evaluate().isNotEmpty);
+    await tester.tap(find.text('Finish'));
+    await _pumpUntil(
+      tester,
+      () => find
+          .text('Couldn’t mark this manga as finished. Try again.')
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(manga.completed, isFalse);
+    expect(find.text('Finish'), findsOneWidget);
+
+    repository.completeError = null;
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Try again'));
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byKey(const ValueKey('reader-completed')).evaluate().isNotEmpty,
+    );
+    expect(manga.completed, isTrue);
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('reader-completed')),
+    );
+    expect(button.onPressed, isNull);
     expect(tester.takeException(), isNull);
   });
 }

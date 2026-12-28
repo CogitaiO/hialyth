@@ -178,14 +178,12 @@ class PlayerSidebar extends ConsumerWidget {
 
     return animeAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => Center(
-        child: Text(
-          context.l10n.playerLoadingError,
-          style: TextStyle(color: tokens.textSecondary),
-        ),
-      ),
+      error: (_, _) =>
+          Center(child: SingleChildScrollView(child: _TitleReadError(animeId))),
       data: (anime) {
-        if (anime == null) return const SizedBox.shrink();
+        if (anime == null) {
+          return Center(child: Text(context.l10n.detailsTitleNotFound));
+        }
         final labels = MediaLabelFormatter.fileLabels(playlist);
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
@@ -263,6 +261,27 @@ class PlayerSidebar extends ConsumerWidget {
       },
     );
   }
+}
+
+class _TitleReadError extends ConsumerWidget {
+  const _TitleReadError(this.animeId);
+
+  final int animeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(context.l10n.detailsLoadFailed, textAlign: TextAlign.center),
+        TextButton(
+          onPressed: () => ref.invalidate(animeDetailsProvider(animeId)),
+          child: Text(context.l10n.commonRetry),
+        ),
+      ],
+    ),
+  );
 }
 
 class _EpisodeNoteTab extends ConsumerStatefulWidget {
@@ -590,19 +609,17 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
               ),
             ),
           ],
-          error: (e, _) => [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  l10n.playerErrorDetail(e.toString()),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            ),
+          error: (_, _) => [
+            SliverToBoxAdapter(child: _TitleReadError(animeId)),
           ],
           data: (anime) {
-            if (anime == null) return const <Widget>[];
+            if (anime == null) {
+              return [
+                SliverToBoxAdapter(
+                  child: Center(child: Text(l10n.detailsTitleNotFound)),
+                ),
+              ];
+            }
             final episodeNotes =
                 anime.notes.where((n) => n.episodePath == currentPath).toList()
                   ..sort(

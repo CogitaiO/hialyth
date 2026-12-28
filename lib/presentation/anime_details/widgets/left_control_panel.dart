@@ -352,10 +352,17 @@ class _MoreMenu extends ConsumerWidget {
         switch (value) {
           case 'folder':
             if (canOpenFolder) {
-              await AnimeDialogs.openFolderInOs(
+              final opened = await AnimeDialogs.openFolderInOs(
                 anime.folderPath,
                 platform: platform,
               );
+              if (!opened && context.mounted) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    content: Text(context.l10n.detailsOpenFolderFailed),
+                  ),
+                );
+              }
             }
           case 'edit':
             AnimeDialogs.showEditDialog(context, ref, anime, tokens.accent);

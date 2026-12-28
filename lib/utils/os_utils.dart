@@ -5,13 +5,23 @@ import 'package:flutter/foundation.dart';
 import '../data/services/android_documents.dart';
 
 typedef FolderLauncher = Future<void> Function(String path);
+typedef FolderProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
 
 class OSUtils {
   static FolderLauncher? _launcherOverride;
+  static FolderProcessRunner? _processRunnerOverride;
 
   @visibleForTesting
   static void setLauncherForTest(FolderLauncher? launcher) {
     _launcherOverride = launcher;
+  }
+
+  @visibleForTesting
+  static void setProcessRunnerForTest(FolderProcessRunner? runner) {
+    _processRunnerOverride = runner;
   }
 
   static bool supportsOpenFolderForPlatform(TargetPlatform platform) =>
@@ -50,23 +60,34 @@ class OSUtils {
     TargetPlatform? platform,
   }) => fileLocationPath(filePath, platform: platform) != null;
 
-  static Future<void> openFolder(
+  static Future<bool> openFolder(
     String? path, {
     TargetPlatform? platform,
   }) async {
-    if (!canOpenFolder(path, platform: platform)) return;
+    if (!canOpenFolder(path, platform: platform)) return false;
     final target = path!.trim();
-    final override = _launcherOverride;
-    if (override != null) {
-      await override(target);
-      return;
-    }
-    if (Platform.isWindows) {
-      await Process.run('explorer', [target]);
-    } else if (Platform.isMacOS) {
-      await Process.run('open', [target]);
-    } else if (Platform.isLinux) {
-      await Process.run('xdg-open', [target]);
+    try {
+      final override = _launcherOverride;
+      if (override != null) {
+        await override(target);
+        return true;
+      }
+      final command = switch (platform ?? defaultTargetPlatform) {
+        TargetPlatform.windows => 'explorer',
+        TargetPlatform.macOS => 'open',
+        TargetPlatform.linux => 'xdg-open',
+        _ => null,
+      };
+      if (command == null) return false;
+      final runner = _processRunnerOverride;
+      final result = runner != null
+          ? await runner(command, [target])
+          : await Process.run(command, [target]);
+      // Explorer can hand off to the existing shell and exit with code 1.
+      return result.exitCode == 0 ||
+          (command == 'explorer' && result.exitCode == 1);
+    } catch (_) {
+      return false;
     }
   }
 }

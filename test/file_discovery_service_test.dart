@@ -4,9 +4,11 @@ import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/file_discovery_service.dart';
+import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/providers/scan_provider.dart';
 
@@ -23,6 +25,50 @@ class ScanRepository extends Fake implements AnimeRepository {
     reconciliations++;
     this.grouped = grouped;
     return [];
+  }
+}
+
+class _PhaseRepository extends ScanRepository {
+  Anime? affected;
+  Completer<void>? reconcileGate;
+  Completer<void>? reconcileStarted;
+
+  @override
+  Future<List<Anime>> reconcileScan(
+    String folder,
+    Map<String, List<String>> grouped, {
+    Set<String> unclassified = const {},
+  }) async {
+    reconciliations++;
+    this.grouped = grouped;
+    if (reconcileStarted != null && !reconcileStarted!.isCompleted) {
+      reconcileStarted!.complete();
+    }
+    if (reconcileGate != null) await reconcileGate!.future;
+    return affected == null ? const [] : [affected!];
+  }
+
+  @override
+  Future<bool> applyMetadata(
+    Id id,
+    MetadataDetails details, {
+    Anime? expected,
+    bool onlyIfMissing = false,
+    bool replaceCover = false,
+  }) async => true;
+}
+
+class _CancelFailureScanner extends Fake implements FileDiscoveryService {
+  final gate = Completer<void>();
+
+  @override
+  Future<ScanResult> scanAndGroupFiles(
+    String folderPath, {
+    bool Function()? isCancelled,
+    Future<void>? cancellation,
+  }) async {
+    await gate.future;
+    throw StateError('Storage failed concurrently');
   }
 }
 
@@ -75,6 +121,8 @@ void main() {
       cancellation.complete();
       final result = await pending.timeout(const Duration(seconds: 2));
       expect(result.cancelled, isTrue);
+      expect(result.committed, isFalse);
+      expect(result.metadataAttempted, 0);
       expect(repo.reconciliations, 0);
     },
   );
@@ -139,7 +187,116 @@ void main() {
     expect(event.data.toString(), isNot(contains(missing)));
     expect(result.completed, 2);
     expect(result.total, 2);
+    expect(result.attempted, 2);
+    expect(result.committed, 1);
+    expect(result.failed, 1);
+    expect(result.skipped, 0);
     expect(repo.reconciliations, 1);
     expect(repo.grouped!['Show'], ['$valid/Show - 01.mkv']);
+  });
+
+  test(
+    'cancel during the local commit finishes the commit and reports phases',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'hialyth-scan-commit-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      await File('${directory.path}/Orbit - 01.mkv').create();
+      final repo = _PhaseRepository()
+        ..affected = (Anime()
+          ..id = 1
+          ..title = 'Orbit'
+          ..episodePaths = ['${directory.path}/Orbit - 01.mkv'])
+        ..reconcileGate = Completer<void>()
+        ..reconcileStarted = Completer<void>();
+      final cancellation = Completer<void>();
+      final scanner = FileDiscoveryService(repo);
+
+      final pending = scanner.scanAndGroupFiles(
+        directory.path,
+        cancellation: cancellation.future,
+      );
+      await repo.reconcileStarted!.future;
+      cancellation.complete();
+      repo.reconcileGate!.complete();
+      final result = await pending;
+
+      expect(result.committed, isTrue);
+      expect(result.cancelled, isTrue);
+      expect(result.enrichmentCancelled, isTrue);
+      expect(result.metadataAttempted, 0);
+      expect(repo.reconciliations, 1);
+    },
+  );
+
+  test(
+    'cancel after local commit stops enrichment but keeps committed rows',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'hialyth-scan-enrichment-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      await File('${directory.path}/Orbit - 01.mkv').create();
+      final repo = _PhaseRepository()
+        ..affected = (Anime()
+          ..id = 1
+          ..title = 'Orbit'
+          ..episodePaths = ['${directory.path}/Orbit - 01.mkv']);
+      final lookupStarted = Completer<void>();
+      final lookupRelease = Completer<void>();
+      final cancellation = Completer<void>();
+      final scanner = FileDiscoveryService(
+        repo,
+        metadataLookup: (title, request) async {
+          if (!lookupStarted.isCompleted) lookupStarted.complete();
+          await lookupRelease.future;
+          return null;
+        },
+      );
+
+      final pending = scanner.scanAndGroupFiles(
+        directory.path,
+        cancellation: cancellation.future,
+      );
+      await lookupStarted.future;
+      cancellation.complete();
+      lookupRelease.complete();
+      final result = await pending;
+
+      expect(result.committed, isTrue);
+      expect(result.cancelled, isTrue);
+      expect(result.enrichmentCancelled, isTrue);
+      expect(result.metadataAttempted, 1);
+      expect(result.metadataCompleted, 0);
+      expect(result.warnings, isEmpty);
+      expect(repo.reconciliations, 1);
+    },
+  );
+
+  test('cancel does not hide a concurrent folder failure', () async {
+    final scanner = _CancelFailureScanner();
+    final controller = ScanController(scanner);
+    addTearDown(AppLog.resetForTests);
+    addTearDown(controller.dispose);
+
+    final pending = controller.scan(['/root']);
+    await Future<void>.delayed(Duration.zero);
+    controller.cancel();
+    scanner.gate.complete();
+    final result = await pending;
+
+    expect(result.errors, ['/root']);
+    expect(result.cancelled, isTrue);
+    expect(result.outcome, ScanOutcome.failed);
+    expect(result.attempted, 1);
+    expect(result.committed, 0);
+    expect(result.failed, 1);
+    await AppLog.flush();
+    final event = AppLog.recent.singleWhere(
+      (record) => record.event == 'anime.scan.failed',
+    );
+    expect(event.data?['stage'], 'discovery');
+    expect(event.data.toString(), isNot(contains('/root')));
   });
 }
