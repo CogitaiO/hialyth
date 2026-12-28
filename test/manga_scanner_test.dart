@@ -5,8 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/data/services/manga_source.dart';
+import 'package:nekaido_pre/domain/manga.dart';
 
 import 'manga_test_support.dart';
 
@@ -329,6 +331,50 @@ void main() {
       expect(result.failedLocations, contains(archivePath));
       expect(result.warnings.single, contains('Volume 01.cbz'));
       expect(result.failures.single.location, archivePath);
+    },
+  );
+
+  test(
+    'cached archive with empty pages is re-listed and reported as failed',
+    () async {
+      final root = Directory('${temp.path}/CachedEmpty')..createSync();
+      final archivePath = '${root.path}/Series/Volume 01.cbz';
+      final archive = _write(
+        archivePath,
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+      final stat = archive.statSync();
+      final stamp = mangaArchiveSourceStamp(
+        size: stat.size,
+        lastModified: stat.modified.millisecondsSinceEpoch,
+      );
+      expect(stamp, isNotNull);
+      final cachedChapter = MangaChapter.from(
+        title: 'Volume 01',
+        source: archivePath,
+        isArchive: true,
+        stableKey: 'archive:Series/Volume 01.cbz',
+        pages: [],
+      )..sourceStamp = stamp;
+      applyMangaChapterFingerprints(cachedChapter);
+      final cachedManga = Manga()
+        ..sourceKey = '${root.path}::Series'
+        ..title = 'Series'
+        ..rootPath = root.path
+        ..relativePath = 'Series'
+        ..folderPath = '${root.path}/Series'
+        ..chapters = [cachedChapter];
+
+      final result = await scanner.scan(
+        root.path,
+        cachedLibrary: [cachedManga],
+      );
+      expect(result.mangas, isEmpty);
+      expect(result.failedLocations, contains(archivePath));
+      expect(result.failures.single.location, archivePath);
+      expect(result.warnings.single, contains('Volume 01.cbz'));
     },
   );
 

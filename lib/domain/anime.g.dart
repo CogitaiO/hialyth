@@ -63,61 +63,66 @@ const AnimeSchema = CollectionSchema(
       name: r'lastWatchedAt',
       type: IsarType.dateTime,
     ),
-    r'metadataExternalId': PropertySchema(
+    r'manualCover': PropertySchema(
       id: 10,
+      name: r'manualCover',
+      type: IsarType.bool,
+    ),
+    r'metadataExternalId': PropertySchema(
+      id: 11,
       name: r'metadataExternalId',
       type: IsarType.string,
     ),
     r'metadataSource': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'metadataSource',
       type: IsarType.string,
     ),
     r'notes': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'notes',
       type: IsarType.objectList,
 
       target: r'EpisodeNote',
     ),
     r'playbackPositions': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'playbackPositions',
       type: IsarType.objectList,
 
       target: r'PlaybackEntry',
     ),
     r'scanTitle': PropertySchema(
-      id: 14,
+      id: 15,
       name: r'scanTitle',
       type: IsarType.string,
     ),
     r'shikimoriId': PropertySchema(
-      id: 15,
+      id: 16,
       name: r'shikimoriId',
       type: IsarType.long,
     ),
     r'skipData': PropertySchema(
-      id: 16,
+      id: 17,
       name: r'skipData',
       type: IsarType.objectList,
 
       target: r'EpisodeSkipData',
     ),
     r'sourceFolders': PropertySchema(
-      id: 17,
+      id: 18,
       name: r'sourceFolders',
       type: IsarType.stringList,
     ),
     r'status': PropertySchema(
-      id: 18,
+      id: 19,
       name: r'status',
       type: IsarType.byte,
       enumMap: _AnimestatusEnumValueMap,
     ),
-    r'title': PropertySchema(id: 19, name: r'title', type: IsarType.string),
+    r'title': PropertySchema(id: 20, name: r'title', type: IsarType.string),
     r'watchedEpisodes': PropertySchema(
-      id: 20,
+      id: 21,
       name: r'watchedEpisodes',
       type: IsarType.stringList,
     ),
@@ -286,32 +291,33 @@ void _animeSerialize(
   writer.writeStringList(offsets[7], object.genres);
   writer.writeBool(offsets[8], object.isHidden);
   writer.writeDateTime(offsets[9], object.lastWatchedAt);
-  writer.writeString(offsets[10], object.metadataExternalId);
-  writer.writeString(offsets[11], object.metadataSource);
+  writer.writeBool(offsets[10], object.manualCover);
+  writer.writeString(offsets[11], object.metadataExternalId);
+  writer.writeString(offsets[12], object.metadataSource);
   writer.writeObjectList<EpisodeNote>(
-    offsets[12],
+    offsets[13],
     allOffsets,
     EpisodeNoteSchema.serialize,
     object.notes,
   );
   writer.writeObjectList<PlaybackEntry>(
-    offsets[13],
+    offsets[14],
     allOffsets,
     PlaybackEntrySchema.serialize,
     object.playbackPositions,
   );
-  writer.writeString(offsets[14], object.scanTitle);
-  writer.writeLong(offsets[15], object.shikimoriId);
+  writer.writeString(offsets[15], object.scanTitle);
+  writer.writeLong(offsets[16], object.shikimoriId);
   writer.writeObjectList<EpisodeSkipData>(
-    offsets[16],
+    offsets[17],
     allOffsets,
     EpisodeSkipDataSchema.serialize,
     object.skipData,
   );
-  writer.writeStringList(offsets[17], object.sourceFolders);
-  writer.writeByte(offsets[18], object.status.index);
-  writer.writeString(offsets[19], object.title);
-  writer.writeStringList(offsets[20], object.watchedEpisodes);
+  writer.writeStringList(offsets[18], object.sourceFolders);
+  writer.writeByte(offsets[19], object.status.index);
+  writer.writeString(offsets[20], object.title);
+  writer.writeStringList(offsets[21], object.watchedEpisodes);
 }
 
 Anime _animeDeserialize(
@@ -332,11 +338,12 @@ Anime _animeDeserialize(
   object.id = id;
   object.isHidden = reader.readBool(offsets[8]);
   object.lastWatchedAt = reader.readDateTimeOrNull(offsets[9]);
-  object.metadataExternalId = reader.readStringOrNull(offsets[10]);
-  object.metadataSource = reader.readStringOrNull(offsets[11]);
+  object.manualCover = reader.readBool(offsets[10]);
+  object.metadataExternalId = reader.readStringOrNull(offsets[11]);
+  object.metadataSource = reader.readStringOrNull(offsets[12]);
   object.notes =
       reader.readObjectList<EpisodeNote>(
-        offsets[12],
+        offsets[13],
         EpisodeNoteSchema.deserialize,
         allOffsets,
         EpisodeNote(),
@@ -344,28 +351,28 @@ Anime _animeDeserialize(
       [];
   object.playbackPositions =
       reader.readObjectList<PlaybackEntry>(
-        offsets[13],
+        offsets[14],
         PlaybackEntrySchema.deserialize,
         allOffsets,
         PlaybackEntry(),
       ) ??
       [];
-  object.scanTitle = reader.readStringOrNull(offsets[14]);
-  object.shikimoriId = reader.readLongOrNull(offsets[15]);
+  object.scanTitle = reader.readStringOrNull(offsets[15]);
+  object.shikimoriId = reader.readLongOrNull(offsets[16]);
   object.skipData =
       reader.readObjectList<EpisodeSkipData>(
-        offsets[16],
+        offsets[17],
         EpisodeSkipDataSchema.deserialize,
         allOffsets,
         EpisodeSkipData(),
       ) ??
       [];
-  object.sourceFolders = reader.readStringList(offsets[17]) ?? [];
+  object.sourceFolders = reader.readStringList(offsets[18]) ?? [];
   object.status =
-      _AnimestatusValueEnumMap[reader.readByteOrNull(offsets[18])] ??
+      _AnimestatusValueEnumMap[reader.readByteOrNull(offsets[19])] ??
       AnimeStatus.planned;
-  object.title = reader.readString(offsets[19]);
-  object.watchedEpisodes = reader.readStringList(offsets[20]) ?? [];
+  object.title = reader.readString(offsets[20]);
+  object.watchedEpisodes = reader.readStringList(offsets[21]) ?? [];
   return object;
 }
 
@@ -397,10 +404,12 @@ P _animeDeserializeProp<P>(
     case 9:
       return (reader.readDateTimeOrNull(offset)) as P;
     case 10:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 11:
       return (reader.readStringOrNull(offset)) as P;
     case 12:
+      return (reader.readStringOrNull(offset)) as P;
+    case 13:
       return (reader.readObjectList<EpisodeNote>(
                 offset,
                 EpisodeNoteSchema.deserialize,
@@ -409,7 +418,7 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 13:
+    case 14:
       return (reader.readObjectList<PlaybackEntry>(
                 offset,
                 PlaybackEntrySchema.deserialize,
@@ -418,11 +427,11 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 14:
-      return (reader.readStringOrNull(offset)) as P;
     case 15:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 16:
+      return (reader.readLongOrNull(offset)) as P;
+    case 17:
       return (reader.readObjectList<EpisodeSkipData>(
                 offset,
                 EpisodeSkipDataSchema.deserialize,
@@ -431,15 +440,15 @@ P _animeDeserializeProp<P>(
               ) ??
               [])
           as P;
-    case 17:
-      return (reader.readStringList(offset) ?? []) as P;
     case 18:
+      return (reader.readStringList(offset) ?? []) as P;
+    case 19:
       return (_AnimestatusValueEnumMap[reader.readByteOrNull(offset)] ??
               AnimeStatus.planned)
           as P;
-    case 19:
-      return (reader.readString(offset)) as P;
     case 20:
+      return (reader.readString(offset)) as P;
+    case 21:
       return (reader.readStringList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -2018,6 +2027,16 @@ extension AnimeQueryFilter on QueryBuilder<Anime, Anime, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterFilterCondition> manualCoverEqualTo(
+    bool value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'manualCover', value: value),
+      );
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterFilterCondition> metadataExternalIdIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -3464,6 +3483,18 @@ extension AnimeQuerySortBy on QueryBuilder<Anime, Anime, QSortBy> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByManualCover() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'manualCover', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> sortByManualCoverDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'manualCover', Sort.desc);
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterSortBy> sortByMetadataExternalId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'metadataExternalId', Sort.asc);
@@ -3634,6 +3665,18 @@ extension AnimeQuerySortThenBy on QueryBuilder<Anime, Anime, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByManualCover() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'manualCover', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Anime, Anime, QAfterSortBy> thenByManualCoverDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'manualCover', Sort.desc);
+    });
+  }
+
   QueryBuilder<Anime, Anime, QAfterSortBy> thenByMetadataExternalId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'metadataExternalId', Sort.asc);
@@ -3774,6 +3817,12 @@ extension AnimeQueryWhereDistinct on QueryBuilder<Anime, Anime, QDistinct> {
     });
   }
 
+  QueryBuilder<Anime, Anime, QDistinct> distinctByManualCover() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'manualCover');
+    });
+  }
+
   QueryBuilder<Anime, Anime, QDistinct> distinctByMetadataExternalId({
     bool caseSensitive = true,
   }) {
@@ -3902,6 +3951,12 @@ extension AnimeQueryProperty on QueryBuilder<Anime, Anime, QQueryProperty> {
   QueryBuilder<Anime, DateTime?, QQueryOperations> lastWatchedAtProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'lastWatchedAt');
+    });
+  }
+
+  QueryBuilder<Anime, bool, QQueryOperations> manualCoverProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'manualCover');
     });
   }
 

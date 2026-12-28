@@ -40,6 +40,10 @@ class Anime {
 
   String? folderPath;
   String? coverUrl;
+
+  /// Set when the user explicitly replaces the poster URL; metadata refresh
+  /// must not overwrite that choice.
+  bool manualCover = false;
   String? descripion;
 
   int? ambientColorValue;

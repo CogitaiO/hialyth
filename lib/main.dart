@@ -117,6 +117,7 @@ Startup _createStartup(bool showcaseMode) {
       await migrateLegacyProgressStatusesOnce(
         repository: repository,
         preferences: PreferencesStore(prefs),
+        markerFile: progressStatusMigrationMarkerFile(databaseDirectory),
       );
     },
     StartupStage.mangaDatabase: () async {

@@ -373,7 +373,18 @@ void main() {
     expect(await mangaIsar.mangas.count(), 1);
     expect(store.prefs.getKeys(), isEmpty);
 
-    final retry = await service.resetApplicationData(steps: progress.remaining);
+    // Retry through fresh service/repository wrappers as after a restart.
+    final retryService = AppDataResetService(
+      animeRepository: AnimeRepository(animeIsar),
+      mangaRepository: _FailingMangaRepository(mangaIsar),
+      preferences: PreferencesStore(store.prefs),
+      mangaCoverDirectory: coverDirectory,
+      archiveCacheCleaner: archiveCleaner,
+      clearImageCache: () async => imageCacheClears++,
+    );
+    final retry = await retryService.resetApplicationData(
+      steps: progress.remaining,
+    );
     expect(retry, isA<Applied<ResetProgress>>());
     final retryProgress = (retry as Applied<ResetProgress>).value;
     expect(retryProgress.applied, {ResetStep.mangaLibrary});

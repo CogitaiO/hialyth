@@ -719,6 +719,15 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     MangaScanOptions options, {
     Set<String> failedLocations = const {},
   }) async {
+    // Snapshot the whole library before reconciliation: stale records removed
+    // here and duplicates removed by library-wide auto-merge can come from
+    // roots other than [root].
+    List<Manga>? beforeLibrary;
+    try {
+      beforeLibrary = await _repository.getAllMangas();
+    } catch (_) {
+      // Fall back to the reconciled records if the snapshot is unavailable.
+    }
     final reconciled = await measureMangaScanStage(
       MangaScanStage.reconcile,
       () => _repository.reconcileScan(
@@ -758,6 +767,40 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
             reason: migrated.reason,
           );
         }
+      }
+    }
+    final resolvedIds = {for (final manga in resolved) manga.id};
+    final referencedCoverPaths = _coverPathsOf(resolved);
+    final removedCoverPaths = <String?>[
+      for (final manga in beforeLibrary ?? reconciled)
+        if (!resolvedIds.contains(manga.id)) ...[
+          manga.coverCachePath,
+          manga.metadataCoverCachePath,
+        ],
+    ];
+    if (removedCoverPaths.isNotEmpty) {
+      try {
+        await _deleteCachedCoverPaths(
+          removedCoverPaths,
+          keepPaths: referencedCoverPaths,
+        );
+      } catch (_) {
+        // Cover cache cleanup is best effort and must not fail the scan.
+      }
+    }
+    if (preferences != null) {
+      if (!_alive) return resolved;
+      bool pruned;
+      try {
+        pruned = await preferences.pruneProgress(resolvedIds);
+      } catch (_) {
+        pruned = false;
+      }
+      if (!pruned) {
+        throw const MangaScanException(
+          'Unable to clean up stale manga progress',
+          reason: FailureReason.writeRejected,
+        );
       }
     }
     return resolved;
@@ -1273,18 +1316,35 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
     state = state.copyWith(duplicateHintVisible: show);
   }
 
-  Future<void> _deleteCachedCover(Manga manga) async {
+  Set<String> _coverPathsOf(Iterable<Manga> mangas) {
+    final paths = <String>{};
+    for (final manga in mangas) {
+      for (final path in [manga.coverCachePath, manga.metadataCoverCachePath]) {
+        if (path == null || path.trim().isEmpty) continue;
+        paths.add(File(path).absolute.path);
+      }
+    }
+    return paths;
+  }
+
+  Future<void> _deleteCachedCoverPaths(
+    Iterable<String?> paths, {
+    Set<String> keepPaths = const {},
+  }) async {
     final directory = _coverDirectory;
     if (directory == null) return;
     final cacheRoot = '${directory.absolute.path}${Platform.pathSeparator}';
-    for (final path in [manga.coverCachePath, manga.metadataCoverCachePath]) {
-      if (!_alive) return;
-      if (path == null || path.isEmpty) continue;
+    final kept = <String>{
+      for (final path in keepPaths)
+        if (path.trim().isNotEmpty) File(path).absolute.path,
+    };
+    for (final path in paths) {
+      if (path == null || path.trim().isEmpty) continue;
       try {
         final file = File(path).absolute;
         if (!file.path.startsWith(cacheRoot)) continue;
+        if (kept.contains(file.path)) continue;
         if (await file.exists()) {
-          if (!_alive) return;
           await file.delete();
         }
       } catch (_) {
@@ -1293,6 +1353,14 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       }
     }
   }
+
+  Future<void> _deleteCachedCover(
+    Manga manga, {
+    Set<String> keepPaths = const {},
+  }) => _deleteCachedCoverPaths([
+    manga.coverCachePath,
+    manga.metadataCoverCachePath,
+  ], keepPaths: keepPaths);
 
   Future<OperationFailure?> _restoreMangaPolicy({
     required MangaPreferences preferences,
@@ -1440,7 +1508,16 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       }
       // The database deletion is the commit point; cleanup failures are
       // reported by their own boundaries and never roll back the committed UI.
-      await _deleteCachedCover(manga);
+      Set<String>? keepCoverPaths;
+      try {
+        keepCoverPaths = _coverPathsOf(await _repository.getAllMangas());
+      } catch (_) {
+        // Without the surviving library, skip deletion rather than risking a
+        // shared cover file.
+      }
+      if (keepCoverPaths != null) {
+        await _deleteCachedCover(manga, keepPaths: keepCoverPaths);
+      }
       _onPolicyChanged?.call();
       if (_alive) {
         await _setHintAfterMutation();
@@ -1587,6 +1664,36 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
       StackTrace.current,
       reason: FailureReason.writeRejected,
     );
+  }
+
+  Future<OperationOutcome<void>?> _restoreMergeProgress(
+    MangaPreferences preferences,
+    int mangaId,
+    MangaProgress? previous,
+  ) async {
+    try {
+      final saved = previous == null
+          ? await preferences.removeProgress(mangaId)
+          : await preferences.writeProgress(mangaId, previous);
+      if (!saved) throw const WriteRejected();
+      return null;
+    } catch (error, stack) {
+      final failure = _mutationFailure(
+        'rollbackProgress',
+        error,
+        stack,
+        attempt: OperationAttempt('mutation'),
+      );
+      AppLog.error(
+        'Failed to roll back manga progress after title merge.',
+        event: 'manga.merge.progress.rollback.failed',
+        source: 'manga_provider',
+        data: {...failure.fields, 'mangaId': mangaId},
+        error: error,
+        stackTrace: stack,
+      );
+      return failure;
+    }
   }
 
   Future<OperationOutcome<void>> mergeDuplicateChapters(
@@ -1795,6 +1902,57 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
               const Cancelled<void>();
         }
       }
+      final progressBefore = preferences.readProgress(duplicateCurrent.id);
+      Future<OperationOutcome<void>?> restoreMergedState({
+        required bool restoreProgress,
+      }) async {
+        OperationOutcome<void>? firstFailure;
+        if (restoreProgress) {
+          firstFailure = await _restoreMergeProgress(
+            preferences,
+            duplicateCurrent.id,
+            progressBefore,
+          );
+        }
+        if (groupKey.isNotEmpty) {
+          final decisionFailure = await _restoreMergeDecision(
+            preferences,
+            groupKey,
+            previousDecision,
+          );
+          firstFailure ??= decisionFailure;
+        }
+        return firstFailure;
+      }
+
+      if (!_alive) {
+        return (await restoreMergedState(restoreProgress: false)) ??
+            const Cancelled<void>();
+      }
+      final bool progressRemoved;
+      try {
+        progressRemoved = await preferences.removeProgress(duplicateCurrent.id);
+      } catch (error, stack) {
+        final rollbackFailure = await restoreMergedState(restoreProgress: true);
+        if (rollbackFailure != null) return rollbackFailure;
+        Error.throwWithStackTrace(error, stack);
+      }
+      if (!progressRemoved) {
+        // SharedPreferences may drop its cached entry before reporting a
+        // rejected removal, so restore the previous mirror as well.
+        final rollbackFailure = await restoreMergedState(restoreProgress: true);
+        if (rollbackFailure != null) return rollbackFailure;
+        return _mutationFailure(
+          'mergeCleanup',
+          const WriteRejected(),
+          StackTrace.current,
+          reason: FailureReason.writeRejected,
+        );
+      }
+      if (!_alive) {
+        return (await restoreMergedState(restoreProgress: true)) ??
+            const Cancelled<void>();
+      }
       try {
         final merged = await _repository.mergeTitles(
           primaryCurrent.id,
@@ -1804,32 +1962,29 @@ class MangaScanController extends StandaloneNotifier<MangaScanState> {
           throw StateError('Manga record is missing');
         }
       } catch (error, stack) {
-        if (groupKey.isNotEmpty) {
-          final rollbackFailure = await _restoreMergeDecision(
-            preferences,
-            groupKey,
-            previousDecision,
-          );
-          if (rollbackFailure != null) return rollbackFailure;
-        }
+        final rollbackFailure = await restoreMergedState(restoreProgress: true);
+        if (rollbackFailure != null) return rollbackFailure;
         Error.throwWithStackTrace(error, stack);
       }
       // The database merge is committed. Finish cleanup even if the controller
       // was disposed while waiting for the transaction.
-      final progressRemoved = await preferences.removeProgress(
-        duplicateCurrent.id,
-      );
-      if (!progressRemoved) {
-        final failure = _mutationFailure(
-          'mergeCleanup',
-          const WriteRejected(),
-          StackTrace.current,
-          reason: FailureReason.writeRejected,
-        );
-        _logMutationFailure(failure);
-        return Partial<void>(null, failure);
+      Set<String>? referencedCoverPaths;
+      try {
+        referencedCoverPaths = _coverPathsOf(await _repository.getAllMangas());
+      } catch (_) {
+        // Without the surviving library, skip deletion rather than risking a
+        // shared cover file.
       }
-      await _deleteCachedCover(duplicateCurrent);
+      if (referencedCoverPaths != null) {
+        try {
+          await _deleteCachedCover(
+            duplicateCurrent,
+            keepPaths: referencedCoverPaths,
+          );
+        } catch (_) {
+          // Cover cache cleanup is best effort after the merge commits.
+        }
+      }
       _onPolicyChanged?.call();
       if (_alive) await _setHintAfterMutation();
       return const Applied(null);

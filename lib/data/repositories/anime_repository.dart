@@ -207,8 +207,12 @@ class AnimeRepository implements PlaybackProgressStore {
         }
         anime.scanTitle ??= anime.title;
         anime.title = trimmed;
-        if (anime.coverUrl != cover) anime.ambientColorValue = null;
-        anime.coverUrl = cover.isEmpty ? null : cover;
+        final nextCover = cover.isEmpty ? null : cover;
+        if (anime.coverUrl != nextCover) {
+          anime.ambientColorValue = null;
+          anime.manualCover = nextCover != null;
+        }
+        anime.coverUrl = nextCover;
         await db.animes.put(anime);
       });
   Future<void> updateMetadata(
@@ -251,18 +255,28 @@ class AnimeRepository implements PlaybackProgressStore {
     if (source.isEmpty || externalId.isEmpty || details.title.trim().isEmpty) {
       return false;
     }
+    final bindingChanged =
+        anime.boundSource != source || anime.boundExternalId != externalId;
     _bind(anime, source, externalId, details.malId);
-    anime.genres = details.genres
+    final genres = details.genres
         .map((g) => g.trim())
         .where((g) => g.isNotEmpty)
         .toSet()
         .toList();
+    // A sparse same-binding response must not erase existing genres. A rebind
+    // clears the previous source's genres instead of carrying them over.
+    if (genres.isNotEmpty) {
+      anime.genres = genres;
+    } else if (bindingChanged) {
+      anime.genres = [];
+    }
     final description = MetadataSanitizer.cleanDescription(details.description);
     if (description.isNotEmpty) anime.descripion = description;
     final cover = details.coverUrl?.trim();
     if (cover != null &&
         cover.isNotEmpty &&
         cover != anime.coverUrl &&
+        !anime.manualCover &&
         (expected == null || anime.coverUrl == expected.coverUrl) &&
         (replaceCover || (anime.coverUrl?.isEmpty ?? true))) {
       anime.coverUrl = cover;
