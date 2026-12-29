@@ -129,6 +129,19 @@ class ReleaseMediaIndexBuilder {
   final Map<String, ReleaseMediaFile> _files = {};
   final Set<String> _directories = {};
 
+  /// A provider entry already has a relative display path. The URI is only
+  /// an opaque reference and must never be treated as a filesystem path.
+  void addDocument(String location, String relativePath) {
+    final kind = _kindForName(_baseName(relativePath));
+    if (kind == null) return;
+    _files[location] = ReleaseMediaFile(
+      location: location,
+      relativePath: relativePath,
+      kind: kind,
+    );
+    _addAncestors(relativePath);
+  }
+
   void add(FileSystemEntity entity) {
     final relative = _relativePath(rootPath, entity.path);
     if (relative.isEmpty) return;

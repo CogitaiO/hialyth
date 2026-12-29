@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
+import '../../data/services/document_access.dart';
+import '../../data/services/external_track_matcher.dart';
 import '../../data/services/release_media_index.dart';
+import '../../data/services/track_label_parser.dart';
+import 'playback_types.dart';
 
 class ExternalMedia {
-  const ExternalMedia(
+  ExternalMedia(
     this.audioDirs,
     this.subDirs,
     this.fontsDir,
@@ -20,6 +24,39 @@ class ExternalMedia {
 
   /// Complete release index when discovered through [ExternalMediaDiscovery].
   final ReleaseMediaIndex? index;
+  late final _matcher = ExternalTrackMatcher(index!);
+
+  List<PlaybackExternalTrack> tracksFor(String videoPath) {
+    final video = index
+        ?.ofKind(ReleaseMediaKind.video)
+        .where((file) => file.location == videoPath)
+        .firstOrNull;
+    if (video == null) return const [];
+    final seen = <String>{};
+    return [
+      for (final match in _matcher.match(video).matched)
+        if (seen.add(match.file.location)) _candidate(match),
+    ];
+  }
+
+  PlaybackExternalTrack _candidate(ExternalTrackMatch match) {
+    final label = match.label;
+    final studio = label.studio.value;
+    final title = studio == null
+        ? match.file.name
+        : [
+            studio,
+            if (label.role.value == TrackRole.signsSongs) 'Signs & Songs',
+            if (label.flag(TrackFlag.forced).value == true) 'Forced',
+            if (label.flag(TrackFlag.sdh).value == true) 'SDH',
+          ].join(' · ');
+    return PlaybackExternalTrack(
+      location: match.file.location,
+      audio: match.file.kind == ReleaseMediaKind.audio,
+      title: title,
+      language: label.language.value,
+    );
+  }
 
   factory ExternalMedia.fromIndex(ReleaseMediaIndex index) {
     final audioDirs = <String>{};
@@ -106,8 +143,11 @@ class ExternalMediaDiscovery {
     bool refresh = false,
     Future<void>? cancellation,
   }) async {
-    final directory = File(videoPath).parent;
-    final key = _cacheKey(directory.path);
+    final document = DocumentAccess.isDocumentUri(videoPath);
+    final key = document
+        ? _documentKey(videoPath)
+        : _cacheKey(File(videoPath).parent.path);
+    if (key == null) return ExternalMedia(const [], const [], null, const {});
     final now = DateTime.now();
     final cached = _cache.remove(key);
     if (cached != null) {
@@ -121,12 +161,16 @@ class ExternalMediaDiscovery {
       }
     }
 
-    final index = await _indexDirectory(directory, cancellation);
-    final result = ExternalMedia.fromIndex(index);
+    final index = document
+        ? await _indexDocuments(videoPath, key, cancellation)
+        : await _indexDirectory(File(videoPath).parent, cancellation);
+    final result = document
+        ? ExternalMedia(const [], const [], null, const {}, index: index)
+        : ExternalMedia.fromIndex(index);
     _cache[key] = _CachedExternalMedia(
       result,
       DateTime.now(),
-      _captureStamps(index),
+      document ? const {} : _captureStamps(index),
     );
     while (_cache.length > maxCachedDirectories) {
       _cache.remove(_cache.keys.first);
@@ -140,7 +184,63 @@ class ExternalMediaDiscovery {
       _cache.clear();
       return;
     }
-    _cache.remove(_cacheKey(directoryPath));
+    if (DocumentAccess.isDocumentUri(directoryPath)) {
+      _cache.removeWhere((key, _) => key.startsWith('content:'));
+    } else {
+      _cache.remove(_cacheKey(directoryPath));
+    }
+  }
+
+  // Only Android's external storage provider exposes a hierarchical document
+  // ID. This is a cache key; the provider validates and lists the parent.
+  String? _documentKey(String videoPath) {
+    final uri = Uri.parse(videoPath);
+    final parts = uri.pathSegments;
+    if (uri.authority != 'com.android.externalstorage.documents' ||
+        parts.length != 4 ||
+        parts.first != 'tree' ||
+        parts[2] != 'document') {
+      return null;
+    }
+    final root = parts[1];
+    final doc = parts.last;
+    final prefix = root.endsWith(':') ? root : '$root/';
+    if (!doc.startsWith(prefix) || doc.length <= prefix.length) {
+      return null;
+    }
+    final slash = doc.lastIndexOf('/');
+    final parent = slash >= 0
+        ? doc.substring(0, slash)
+        : doc.substring(0, doc.indexOf(':') + 1);
+    return uri.replace(pathSegments: [...parts.take(3), parent]).toString();
+  }
+
+  Future<ReleaseMediaIndex> _indexDocuments(
+    String video,
+    String key,
+    Future<void>? cancellation,
+  ) async {
+    final entries = await DocumentAccess.scanRelease(
+      video,
+      timeout: timeout,
+      cancellation: cancellation,
+    );
+    final builder = ReleaseMediaIndexBuilder(rootPath: key);
+    for (final entry in entries) {
+      if (entry case {'isDirectory': true}) continue;
+      if (entry
+          case {
+            'isDirectory': false,
+            'relativePath': final String path,
+            'uri': final String uri,
+          }
+          when path.isNotEmpty && DocumentAccess.isDocumentUri(uri)) {
+        builder.addDocument(uri, path);
+      } else {
+        throw const FormatException('Incomplete release listing');
+      }
+    }
+    return builder.build();
   }
 
   Future<ReleaseMediaIndex> _indexDirectory(

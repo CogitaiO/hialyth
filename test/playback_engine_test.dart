@@ -69,9 +69,27 @@ class _PlayerEvents extends PlatformPlayer {
 class _NativePlayback extends Fake implements NativePlayer {
   final _events = _PlayerEvents();
   final commands = <String>[];
+  final properties = <String, String>{};
+  final rawCommands = <List<String>>[];
+  final List<
+    ({
+      String type,
+      String id,
+      String? title,
+      String? lang,
+      String? externalFilename,
+    })
+  >
+  _trackEntries = [];
+  int _nextAudioId = 1;
+  int _nextSubId = 1;
   Duration _fileDuration = Duration.zero;
   Completer<void>? seekGate;
+  Completer<void>? commandGate;
   bool failProperties = false;
+  bool failOpen = false;
+  String? unconfirmedLocation;
+  String? failingLocation;
 
   // Widget tests mount the real player without creating a native texture.
   @override
@@ -106,10 +124,26 @@ class _NativePlayback extends Fake implements NativePlayer {
     String property, {
     bool waitForInitialization = true,
   }) async {
-    if (property != 'duration') throw UnimplementedError(property);
-    return _fileDuration == Duration.zero
-        ? ''
-        : '${_fileDuration.inMicroseconds / Duration.microsecondsPerSecond}';
+    if (property == 'duration') {
+      return _fileDuration == Duration.zero
+          ? ''
+          : '${_fileDuration.inMicroseconds / Duration.microsecondsPerSecond}';
+    }
+    if (property == 'track-list/count') return '${_trackEntries.length}';
+    final match = RegExp(r'^track-list/(\d+)/(type|id|external-filename)$')
+        .firstMatch(property);
+    if (match != null) {
+      final index = int.parse(match[1]!);
+      if (index < 0 || index >= _trackEntries.length) return '';
+      final entry = _trackEntries[index];
+      return switch (match[2]!) {
+        'type' => entry.type,
+        'id' => entry.id,
+        'external-filename' => entry.externalFilename ?? '',
+        _ => '',
+      };
+    }
+    throw UnimplementedError(property);
   }
 
   @override
@@ -120,6 +154,59 @@ class _NativePlayback extends Fake implements NativePlayer {
   }) async {
     if (failProperties) {
       throw PlatformException(code: 'unavailable');
+    }
+    properties[property] = value;
+  }
+
+  @override
+  Future<void> command(
+    List<String> args, {
+    bool waitForInitialization = true,
+  }) async {
+    rawCommands.add(List.of(args));
+    if (commandGate != null) {
+      final gate = commandGate!;
+      commandGate = null;
+      await gate.future;
+    }
+    final op = args.first;
+    if (op == 'audio-add' || op == 'sub-add') {
+      final location = args[1];
+      if (location == failingLocation) {
+        throw PlatformException(code: 'unreadable');
+      }
+      if (location == unconfirmedLocation) return;
+      final isAudio = op == 'audio-add';
+      final id = '${isAudio ? ++_nextAudioId : ++_nextSubId}';
+      _trackEntries.add((
+        type: isAudio ? 'audio' : 'sub',
+        id: id,
+        title: args.length > 3 ? args[3] : null,
+        lang: args.length > 4 ? args[4] : null,
+        externalFilename: location,
+      ));
+      _events.publishTracks(
+        Tracks(
+          audio: [
+            AudioTrack.auto(),
+            AudioTrack.no(),
+            for (final entry in _trackEntries.where((e) => e.type == 'audio'))
+              AudioTrack(entry.id, entry.title, entry.lang),
+          ],
+          subtitle: [
+            SubtitleTrack.auto(),
+            SubtitleTrack.no(),
+            for (final entry in _trackEntries.where((e) => e.type == 'sub'))
+              SubtitleTrack(entry.id, entry.title, entry.lang),
+          ],
+        ),
+      );
+      return;
+    }
+    if (op == 'audio-remove' || op == 'sub-remove') {
+      final type = op == 'audio-remove' ? 'audio' : 'sub';
+      _trackEntries.removeWhere((e) => e.type == type && e.id == args[1]);
+      return;
     }
   }
 
@@ -134,7 +221,21 @@ class _NativePlayback extends Fake implements NativePlayer {
   }) async {
     if (play) throw StateError('The adapter must open paused');
     commands.add('open ${(playable as Media).uri}');
+    if (failOpen) throw StateError('open failed');
+    _trackEntries.clear();
+    _nextAudioId = 1;
+    _nextSubId = 1;
     publishDuration(Duration.zero);
+  }
+
+  @override
+  Future<void> stop({
+    bool open = false,
+    bool notify = true,
+    bool synchronized = true,
+  }) async {
+    commands.add('stop');
+    _trackEntries.clear();
   }
 
   @override
@@ -616,4 +717,138 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets(
+    'PlaybackEngine disables auto-discovery, confirms added tracks and cleans up SAF descriptors',
+    (tester) async {
+      final native = _NativePlayback();
+      var nextId = 10;
+      final openCalls = <String>[];
+      final closedIds = <int>[];
+      final engine = PlaybackEngine(
+        player: Player(platformPlayer: native),
+        videoOutputFactory: (_) => fakes.FakeVideoOutput(),
+        isAndroid: true,
+        openDocument: (uri, {cancellation}) async {
+          openCalls.add(uri);
+          final id = ++nextId;
+          return (id: id, fd: 100 + id);
+        },
+        closeDocument: (id) async => closedIds.add(id),
+      );
+      addTearDown(engine.dispose);
+      PlaybackTracks? latestTracks;
+      final sub = engine.tracksStream.listen((t) => latestTracks = t);
+      addTearDown(sub.cancel);
+
+      engine.configureExternalMedia(fontsDirectory: '/fonts');
+      await engine.open(_one);
+      expect(native.properties['sub-auto'], 'no');
+      expect(native.properties['audio-file-auto'], 'no');
+      expect(native.properties['sub-fonts-dir'], '/fonts');
+      expect(native.commands, ['open fd://111']);
+      expect(openCalls, [_one]);
+      expect(closedIds, isEmpty);
+
+      native.failingLocation = 'fd://112';
+      native.unconfirmedLocation = 'fd://113';
+      await engine.attachExternalTracks([
+        const PlaybackExternalTrack(
+          location: 'content://audit/bad.ass',
+          audio: false,
+          title: 'Bad',
+        ),
+        const PlaybackExternalTrack(
+          location: 'content://audit/empty.ass',
+          audio: false,
+          title: 'Empty',
+        ),
+        const PlaybackExternalTrack(
+          location: 'content://audit/ok.ass',
+          audio: false,
+          title: 'Studio A',
+          language: 'ru',
+        ),
+        const PlaybackExternalTrack(
+          location: 'content://audit/dub.mka',
+          audio: true,
+          title: 'Studio B',
+          language: 'ru',
+        ),
+      ], cancelled: Completer<void>().future);
+      await tester.pump();
+
+      // Failed and unconfirmed leases close immediately; valid ones stay open.
+      expect(closedIds, [12, 13]);
+      expect(
+        latestTracks?.subtitle
+            .where((t) => t.source == PlaybackTrackSource.attached)
+            .single
+            .title,
+        'Studio A',
+      );
+      expect(
+        latestTracks?.audio
+            .where((t) => t.source == PlaybackTrackSource.attached)
+            .single
+            .title,
+        'Studio B',
+      );
+
+      // Episode switch closes prior video and track leases.
+      await engine.open(_two);
+      expect(closedIds, containsAll([11, 12, 13, 14, 15]));
+      expect(native.commands.last, 'open fd://116');
+
+      // A failed open still stops and cleans up prior and failed descriptors.
+      native.failOpen = true;
+      await expectLater(engine.open(_three), throwsA(isA<PlaybackException>()));
+      expect(closedIds, containsAll([16, 17]));
+    },
+  );
+
+  test('cancelling an in-flight attachment awaits command completion, rolls back track and closes descriptor', () async {
+    final native = _NativePlayback();
+    var nextId = 0;
+    final closedIds = <int>[];
+    final engine = PlaybackEngine(
+      player: Player(platformPlayer: native),
+      videoOutputFactory: (_) => fakes.FakeVideoOutput(),
+      isAndroid: true,
+      openDocument: (uri, {cancellation}) async {
+        final id = ++nextId;
+        return (id: id, fd: 200 + id);
+      },
+      closeDocument: (id) async => closedIds.add(id),
+    );
+    addTearDown(engine.dispose);
+
+    await engine.open(_one);
+    final gate = Completer<void>();
+    native.commandGate = gate;
+    final cancel = Completer<void>();
+    final attach = engine.attachExternalTracks([
+      const PlaybackExternalTrack(
+        location: 'content://audit/late.ass',
+        audio: false,
+        title: 'Studio A',
+        language: 'ru',
+      ),
+    ], cancelled: cancel.future);
+    await Future<void>.delayed(Duration.zero);
+    expect(native.rawCommands.single[0], 'sub-add');
+
+    // Cancel while sub-add is still in flight.
+    cancel.complete();
+    await Future<void>.delayed(Duration.zero);
+    // Descriptor must NOT be closed while sub-add is still running.
+    expect(closedIds, isEmpty);
+
+    gate.complete();
+    await attach;
+    await Future<void>.delayed(Duration.zero);
+    expect(native.rawCommands.any((c) => c[0] == 'sub-remove'), isTrue);
+    expect(native.commands, contains('stop'));
+    expect(closedIds, containsAll([1, 2]));
+  });
 }

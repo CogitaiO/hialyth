@@ -1,10 +1,129 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/providers/player/external_media_discovery.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const tree =
+      'content://com.android.externalstorage.documents/tree/primary%3AShows';
+  const channel = MethodChannel('hialyth/android_documents');
+  String document(String path) =>
+      '$tree/document/${Uri.encodeComponent('primary:Shows/$path')}';
+  void mockDocuments(Future<Object?> Function(MethodCall) handler) {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, handler);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  test(
+    'provider tracks retain document identity and cache only the release',
+    () async {
+      var scans = 0;
+      mockDocuments((call) async {
+        expect(call.method, 'scanRelease');
+        scans++;
+        return {
+          'complete': true,
+          'entries': [
+            for (final name in [
+              'Orbit - 01.mkv',
+              'Orbit - 02.mkv',
+              'RUS Subs/Studio A/Orbit - 01.ass',
+              'RUS Sound/Studio A/Orbit - 02.mka',
+            ])
+              {
+                'relativePath': name,
+                'uri': document('Orbit/$name'),
+                'isDirectory': false,
+              },
+          ],
+        };
+      });
+      final discovery = ExternalMediaDiscovery(
+        listDirectory: (_) => throw StateError('unexpected filesystem access'),
+      );
+      final first = document('Orbit/Orbit - 01.mkv');
+      final second = document('Orbit/Orbit - 02.mkv');
+      final media = await discovery.discover(first);
+      expect(
+        media.tracksFor(first).single.location,
+        document('Orbit/RUS Subs/Studio A/Orbit - 01.ass'),
+      );
+      expect(
+        (await discovery.discover(second)).tracksFor(second).single.audio,
+        isTrue,
+      );
+      expect(scans, 1);
+      await discovery.discover(document('Other/Orbit - 02.mkv'));
+      expect(scans, 2);
+      discovery.invalidate(tree);
+      await discovery.discover(first);
+      expect(scans, 3);
+      final opaque = await discovery.discover(
+        'content://provider/tree/a/document/42',
+      );
+      expect(opaque.index, isNull);
+      expect(scans, 3);
+    },
+  );
+
+  test(
+    'tree-root document URIs resolve release parent without trailing slash',
+    () async {
+      const rootTree =
+          'content://com.android.externalstorage.documents/tree/primary%3A';
+      String rootDoc(String path) =>
+          '$rootTree/document/${Uri.encodeComponent('primary:$path')}';
+      final requested = <String>[];
+      mockDocuments((call) async {
+        requested.add(call.arguments['uri'] as String);
+        return {
+          'complete': true,
+          'entries': [
+            {
+              'relativePath': 'Orbit - 01.mkv',
+              'uri': rootDoc('Orbit - 01.mkv'),
+              'isDirectory': false,
+            },
+            {
+              'relativePath': 'RUS Subs/Studio A/Orbit - 01.ass',
+              'uri': rootDoc('RUS Subs/Studio A/Orbit - 01.ass'),
+              'isDirectory': false,
+            },
+          ],
+        };
+      });
+      final discovery = ExternalMediaDiscovery();
+      final video = rootDoc('Orbit - 01.mkv');
+      final media = await discovery.discover(video);
+      expect(
+        media.tracksFor(video).single.location,
+        rootDoc('RUS Subs/Studio A/Orbit - 01.ass'),
+      );
+      expect(requested, [video]);
+    },
+  );
+
+  test('an incomplete provider listing is never used or cached', () async {
+    var scans = 0;
+    mockDocuments((call) async {
+      scans++;
+      return {'complete': false, 'entries': []};
+    });
+    final discovery = ExternalMediaDiscovery();
+    for (var i = 0; i < 2; i++) {
+      await expectLater(
+        discovery.discover(document('Orbit/01.mkv')),
+        throwsA(isA<PlatformException>()),
+      );
+    }
+    expect(scans, 2);
+  });
+
   test(
     'index retains equal subtitle and audio basenames in sibling studios',
     () async {

@@ -40,13 +40,14 @@ abstract interface class PlaybackBackend {
   /// Optional: a backend may throw `PlaybackException.unsupported`.
   void resetTrackSelection();
 
-  /// Configures discovery of external audio/subtitle files and fonts.
-  ///
-  /// Optional: a backend may throw `PlaybackException.unsupported`.
-  void configureExternalMedia({
-    required List<String> audioDirectories,
-    required List<String> subtitleDirectories,
-    String? fontsDirectory,
+  /// Clears the previous font directory if this release has none.
+  void configureExternalMedia({String? fontsDirectory});
+
+  /// Called after the paused file is ready. Only confirmed tracks may appear
+  /// on [tracksStream]. The cancellation signal covers the whole session.
+  Future<void> attachExternalTracks(
+    List<PlaybackExternalTrack> tracks, {
+    required Future<void> cancelled,
   });
 
   /// Adjusts subtitle placement while player chrome is shown or hidden.

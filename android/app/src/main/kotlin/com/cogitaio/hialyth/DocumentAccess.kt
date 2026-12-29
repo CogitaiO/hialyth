@@ -9,6 +9,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.OperationCanceledException
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +35,7 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
     private val main = Handler(Looper.getMainLooper())
     private val activeCacheKeys = mutableSetOf<String>()
     private val requests = ConcurrentHashMap<Int, Request>()
+    private val trackFiles = ConcurrentHashMap<Int, ParcelFileDescriptor>()
     private val closed = AtomicBoolean(false)
     private val nextRequestId = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -166,6 +168,7 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         for (request in pending) {
             request.cancel("unavailable", "Document service is closed")
         }
+        for (id in trackFiles.keys) closeTrack(id)
         queryPool.shutdownNow()
         cachePool.shutdownNow()
     }
@@ -176,6 +179,11 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
             return
         }
         val method = call.method
+        if (method == "closeTrack") {
+            call.argument<Number>("requestId")?.toInt()?.let { closeTrack(it) }
+            result.success(null)
+            return
+        }
         if (method == "cancel") {
             val id = call.argument<Number>("requestId")?.toInt()
             val target = if (id == null) null else requests[id]
@@ -270,6 +278,8 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         return when (method) {
             "scan" -> scanTree(request, uri, videosOnly = true)
             "scanTree" -> scanTree(request, uri, videosOnly = false)
+            "scanRelease" -> scanTree(request, uri, videosOnly = false, release = true)
+            "openTrack" -> openTrack(request, uri)
             "exists" -> documentExists(request, uri)
             "checkPermission" -> hasTreeAccess(uri)
             "releasePermission" -> {
@@ -420,16 +430,83 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                 it.uri == tree && it.isReadPermission
             }
 
-    private fun scanTree(request: Request, tree: Uri, videosOnly: Boolean): Any {
+    private fun isDescendantId(root: String, id: String): Boolean {
+        val prefix = if (root.endsWith(":")) root else "$root/"
+        if (!id.startsWith(prefix) || id.length <= prefix.length) return false
+        val rest = id.substring(prefix.length)
+        return rest.split('/').none { it.isBlank() || it == "." || it == ".." }
+    }
+
+    // Only ExternalStorageProvider has a known hierarchical ID format here.
+    // Keep the original tree grant and query children through the provider.
+    private fun releaseParent(document: Uri): String {
+        if (document.authority != EXTERNAL_STORAGE_AUTHORITY || !DocumentsContract.isTreeUri(document)) {
+            throw DocumentFailure("unsupported", "Unknown document hierarchy")
+        }
+        val root = DocumentsContract.getTreeDocumentId(document)
+            ?: throw DocumentFailure("access_denied", "Missing release folder access")
+        val grant = DocumentsContract.buildTreeDocumentUri(EXTERNAL_STORAGE_AUTHORITY, root)
+        val id = DocumentsContract.getDocumentId(document)
+            ?: throw DocumentFailure("access_denied", "Missing release folder access")
+        if (!hasTreeAccess(grant) || !isDescendantId(root, id)) {
+            throw DocumentFailure("access_denied", "Missing release folder access")
+        }
+        val slash = id.lastIndexOf('/')
+        if (slash >= 0) return id.substring(0, slash)
+        val colon = id.indexOf(':')
+        if (colon < 0) throw DocumentFailure("access_denied", "Missing release folder access")
+        return id.substring(0, colon + 1)
+    }
+
+    private fun closeTrack(id: Int) {
+        trackFiles.remove(id)?.let { runCatching { it.close() } }
+    }
+
+    private fun openTrack(request: Request, uri: Uri): Any {
+        if (!DocumentsContract.isTreeUri(uri)) {
+            throw DocumentFailure("unsupported", "Not a tree document")
+        }
+        val root = DocumentsContract.getTreeDocumentId(uri)
+            ?: throw DocumentFailure("access_denied", "Missing release folder access")
+        val authority = uri.authority
+            ?: throw DocumentFailure("invalid_uri", "Missing document authority")
+        val grant = DocumentsContract.buildTreeDocumentUri(authority, root)
+        if (!hasTreeAccess(grant)) {
+            throw DocumentFailure("access_denied", "Missing release folder access")
+        }
+        if (authority == EXTERNAL_STORAGE_AUTHORITY) {
+            val id = DocumentsContract.getDocumentId(uri)
+                ?: throw DocumentFailure("access_denied", "Missing release folder access")
+            if (!isDescendantId(root, id)) {
+                throw DocumentFailure("access_denied", "Missing release folder access")
+            }
+        }
+        val file = context.contentResolver.openFileDescriptor(uri, "r", request.signal())
+            ?: throw DocumentFailure("unavailable", "Unable to open track")
+        try {
+            if (file.statSize <= 0) throw DocumentFailure("unsupported", "Not a regular track file")
+            request.finish {
+                if (closed.get()) throw RequestStopped("unavailable")
+                trackFiles[request.id] = file
+                file.fd
+            }
+        } catch (error: Throwable) {
+            file.close()
+            throw error
+        }
+        return Finished
+    }
+
+    private fun scanTree(request: Request, tree: Uri, videosOnly: Boolean, release: Boolean = false): Any {
         if (!DocumentsContract.isTreeUri(tree)) {
             throw DocumentFailure("invalid_uri", "Not a folder URI")
         }
-        if (!hasTreeAccess(tree)) {
+        if (!release && !hasTreeAccess(tree)) {
             throw DocumentFailure("access_denied", "Persistent read access to the selected folder was not granted")
         }
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val rootId = if (release) releaseParent(tree) else DocumentsContract.getTreeDocumentId(tree)
             ?: throw IncompleteListingException()
-        val rootName = if (videosOnly) null else queryDisplayName(request, tree, rootId)
+        val rootName = if (videosOnly || release) null else queryDisplayName(request, tree, rootId)
             ?.takeIf { it.isNotBlank() }
             ?: rootId.substringAfterLast('/').substringAfterLast(':')
         val entries = mutableListOf<Map<String, Any>>()
@@ -463,6 +540,11 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
                     val mime = it.getString(2)?.takeIf { value -> value.isNotBlank() }
                         ?: throw IncompleteListingException()
                     val isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    val expectedId = if (parentId.endsWith(":")) "$parentId$name" else "$parentId/$name"
+                    if (release && (entries.size >= 4096 || name.contains('/') ||
+                            name == "." || name == ".." || id != expectedId)) {
+                        throw IncompleteListingException()
+                    }
                     if (videosOnly) {
                         if (isDirectory) {
                             pending.add(id to "")
@@ -744,6 +826,8 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
             .joinToString("") { "%02x".format(it) }
 
     private val SUPPORTED_METHODS = setOf(
+        "scanRelease",
+        "openTrack",
         "scan",
         "scanTree",
         "exists",
@@ -755,6 +839,6 @@ class DocumentAccess(private val context: Context) : MethodChannel.MethodCallHan
         "trimCache",
         "clearCache",
     )
-    private val QUERY_METHODS = setOf("scan", "scanTree", "exists", "checkPermission", "releasePermission")
+    private val QUERY_METHODS = setOf("scan", "scanTree", "scanRelease", "openTrack", "exists", "checkPermission", "releasePermission")
     private val NO_URI_METHODS = setOf("setCachePins", "trimCache", "clearCache")
 }

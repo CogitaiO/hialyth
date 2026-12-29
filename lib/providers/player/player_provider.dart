@@ -9,6 +9,7 @@ import '../../domain/anime.dart';
 import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
+import '../../data/services/media_parser/track_language.dart';
 import '../../data/services/playback_progress_service.dart';
 import '../../data/services/preferences_store.dart';
 import '../../providers/repositories_provider.dart';
@@ -99,6 +100,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   double? _pendingVolume;
   bool _audioRestored = false;
   bool _subtitleRestored = false;
+  bool _audioDefaultApplied = false;
+  bool _subtitleDefaultApplied = false;
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
   bool _mediaOpening = false;
@@ -473,6 +476,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _pendingVolume = null;
     _audioRestored = false;
     _subtitleRestored = false;
+    _audioDefaultApplied = false;
+    _subtitleDefaultApplied = false;
     _acceptTrackEvents = false;
     _mediaOpened = false;
     _mediaOpening = false;
@@ -674,6 +679,23 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             },
           ),
         );
+      } else if (!_audioDefaultApplied &&
+          state.audioTracks.any(
+            (t) => t.source == PlaybackTrackSource.attached,
+          )) {
+        _audioDefaultApplied = true;
+        final preferred = _preferredTrackIndex(
+          state.audioTracks,
+          state.currentAudio,
+          _settings.audioLanguage,
+        );
+        if (preferred != null) {
+          unawaited(
+            _applySavedTrack(
+              () => _engine.setAudioTrack(state.audioTracks[preferred]),
+            ),
+          );
+        }
       }
     }
     if (!_subtitleRestored) {
@@ -691,8 +713,85 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
             },
           ),
         );
+      } else if (!_subtitleDefaultApplied &&
+          state.subtitleTracks.any(
+            (t) => t.source == PlaybackTrackSource.attached,
+          )) {
+        _subtitleDefaultApplied = true;
+        final preferred = _preferredTrackIndex(
+          state.subtitleTracks,
+          state.currentSubtitle,
+          _settings.subLanguage,
+        );
+        if (preferred != null) {
+          unawaited(
+            _applySavedTrack(
+              () => _engine.setSubtitleTrack(state.subtitleTracks[preferred]),
+            ),
+          );
+        }
       }
     }
+  }
+
+  int? _preferredTrackIndex<T>(
+    List<T> tracks,
+    T? current,
+    String languageList,
+  ) {
+    final prefs = <String>[];
+    for (final raw in languageList.split(',')) {
+      final token = raw.trim().toLowerCase();
+      if (token.isEmpty) continue;
+      final canonical = TrackLanguage.canonical(token) ?? token;
+      if (!prefs.contains(canonical)) prefs.add(canonical);
+    }
+    if (prefs.isEmpty) return null;
+
+    int? rankOf(String? language) {
+      final raw = language?.trim().toLowerCase();
+      if (raw == null || raw.isEmpty) return null;
+      final canonical = TrackLanguage.canonical(raw) ?? raw;
+      final index = prefs.indexOf(canonical);
+      return index < 0 ? null : index;
+    }
+
+    String? trackLanguage(T track) => switch (track) {
+      PlaybackAudioTrack t => t.language,
+      PlaybackSubtitleTrack t => t.language,
+      _ => null,
+    };
+    bool isReal(T track) => switch (track) {
+      PlaybackAudioTrack t => !t.isAuto && !t.isOff,
+      PlaybackSubtitleTrack t => !t.isAuto && !t.isOff,
+      _ => false,
+    };
+    bool isAttached(T track) => switch (track) {
+      PlaybackAudioTrack t => t.source == PlaybackTrackSource.attached,
+      PlaybackSubtitleTrack t => t.source == PlaybackTrackSource.attached,
+      _ => false,
+    };
+
+    final currentRank = current != null && isReal(current)
+        ? rankOf(trackLanguage(current))
+        : null;
+
+    int? bestIndex;
+    int? bestRank;
+    for (var i = 0; i < tracks.length; i++) {
+      final track = tracks[i];
+      if (!isReal(track)) continue;
+      final rank = rankOf(trackLanguage(track));
+      if (rank == null) continue;
+      if (bestRank == null || rank < bestRank) {
+        bestRank = rank;
+        bestIndex = i;
+      }
+    }
+    if (bestIndex == null || bestRank == null) return null;
+    if (currentRank != null && currentRank <= bestRank) return null;
+    if (!isAttached(tracks[bestIndex]) && currentRank != null) return null;
+    return bestIndex;
   }
 
   Future<void> _applySavedTrack(
@@ -945,6 +1044,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
     _audioRestored = false;
     _subtitleRestored = false;
+    _audioDefaultApplied = false;
+    _subtitleDefaultApplied = false;
     final previous = state;
     final generation = _loadGeneration;
     _loadAbort = Completer<void>();
@@ -1160,9 +1261,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       if (!_current(generation)) return;
       final savedSeconds = _progress.restore(anime, path);
       stage = 'tracks';
-      final subsMap = AndroidDocuments.isDocumentUri(path)
-          ? <String, List<String>>{}
-          : await _applyExternalMedia(path, generation);
+      final external = await _applyExternalMedia(path, generation);
       if (!_current(generation)) return;
       final cached = anime?.skipData
           .where((s) => s.episodePath == path)
@@ -1190,10 +1289,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           playlist: anime?.sortedEpisodes ?? [],
           skipIntervals: skips,
         ),
-        tracks: PlayerTracksState(
-          volume: state.volume,
-          externalSubsMap: subsMap,
-        ),
+        tracks: PlayerTracksState(volume: state.volume),
       );
       _runOptionalEngineOperation(
         'resetTrackSelection',
@@ -1225,11 +1321,40 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
       if (!_current(generation)) return;
       _mediaOpening = false;
       _mediaOpened = true;
-      _acceptTrackEvents = true;
-      _restoreTrackPreferences();
+      _acceptTrackEvents = external.isEmpty;
+      if (_acceptTrackEvents) _restoreTrackPreferences();
       stage = 'duration';
       final duration = await _waitForDuration(generation);
       if (!_current(generation) || duration == null) return;
+      if (external.isNotEmpty) {
+        stage = 'tracks';
+        _acceptTrackEvents = true;
+        try {
+          _openPending = true;
+          await _awaitLoad(
+            _engine.attachExternalTracks(
+              external,
+              cancelled: _loadAbort!.future,
+            ),
+            generation,
+          ).timeout(const Duration(seconds: 5));
+        } on _LoadCancelled {
+          return;
+        } catch (error, stack) {
+          if (!_current(generation)) return;
+          if (error is TimeoutException) _engineUncertain = true;
+          _logCommandFailure(
+            'configureExternalMedia',
+            error,
+            stack,
+            stage: 'tracks',
+          );
+        } finally {
+          _openPending = false;
+        }
+        if (!_current(generation)) return;
+        _restoreTrackPreferences();
+      }
       if (savedSeconds > 0) {
         stage = 'seek';
         await _awaitLoad(
@@ -1404,22 +1529,25 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
-  Future<Map<String, List<String>>> _applyExternalMedia(
+  Future<List<PlaybackExternalTrack>> _applyExternalMedia(
     String videoPath,
     int generation,
   ) async {
     ExternalMedia? media;
+    var tracks = const <PlaybackExternalTrack>[];
     final abort = _loadAbort;
     try {
-      media = await _awaitLoad(
+      media = await _awaitLoad<ExternalMedia>(
         _externalMedia.discover(videoPath, cancellation: abort?.future),
         generation,
       );
+      if (!_current(generation)) return const [];
+      tracks = media.tracksFor(videoPath);
     } catch (error, stack) {
       if (error is _LoadCancelled ||
           error is ReleaseMediaDiscoveryCancelled ||
           !_current(generation)) {
-        return {};
+        return const [];
       }
       AppLog.warning(
         'Failed to auto-detect external media.',
@@ -1435,16 +1563,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         stackTrace: stack,
       );
     }
-    if (!_current(generation)) return {};
+    if (!_current(generation)) return const [];
     _runOptionalEngineOperation(
       'configureExternalMedia',
-      () => _engine.configureExternalMedia(
-        audioDirectories: media?.audioDirs ?? const [],
-        subtitleDirectories: media?.subDirs ?? const [],
-        fontsDirectory: media?.fontsDir,
-      ),
+      () => _engine.configureExternalMedia(fontsDirectory: media?.fontsDir),
     );
-    return media?.subs ?? {};
+    return tracks;
   }
 
   Future<void> togglePlay() async {

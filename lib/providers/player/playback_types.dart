@@ -1,6 +1,22 @@
 /// Own playback-track types. These types deliberately contain no media_kit
 /// references so state, controls and tests can run without the playback engine.
-enum PlaybackTrackSource { embedded, uri, data }
+enum PlaybackTrackSource { embedded, uri, data, attached }
+
+/// A matched file, not yet a playable track. Only the backend can assign
+/// a selectable ID after inspecting the active media's tracks.
+final class PlaybackExternalTrack {
+  const PlaybackExternalTrack({
+    required this.location,
+    required this.audio,
+    required this.title,
+    this.language,
+  });
+
+  final String location;
+  final bool audio;
+  final String title;
+  final String? language;
+}
 
 enum PlaybackLogLevel { verbose, info, warning, error, fatal }
 
