@@ -120,6 +120,113 @@ final class TrackLabelParser {
   static TrackLabel parse(TrackLabelInput input) =>
       TrackLabelParser._(input)._parse();
 
+  /// Matching requires the entire suffix to be understood. A partial label
+  /// (e.g. "eng" in "Other Show.eng") is insufficient to identify a video.
+  /// Yield longest possible stems first, never splitting a bracket group.
+  static Iterable<String> stemsWithoutTrackSuffix(
+    String stem,
+    TrackKind kind,
+  ) sync* {
+    final tokens = MediaText.parse(stem).tokens;
+    final audio = kind == TrackKind.audio;
+    var end = stem.length;
+    for (var i = tokens.length - 1; i > 0;) {
+      final last = tokens[i];
+      final tag = last.tag;
+      final start = tag?.start ?? last.start;
+      final after = tag?.end ?? last.end;
+      if (stem.substring(after, end).trim().isNotEmpty) break;
+      final lastIndex = i;
+      while (i > 0 && tag != null && tokens[i - 1].tag == tag) {
+        i--;
+      }
+      if (tag == null && i > 1) {
+        final previous = tokens[i - 1];
+        final code = TrackLanguage.canonical(previous.normalized);
+        final gap = stem.substring(previous.end, start);
+        if (previous.tag == null &&
+            (((gap == '-' || gap == '_') &&
+                    _regions[code]?.contains(last.normalized) == true) ||
+                (_studioWords.contains(previous.normalized) &&
+                    _studioName.hasMatch(last.normalized)) ||
+                (audio &&
+                    gap == '.' &&
+                    _channelPair.hasMatch(
+                      '${previous.normalized}.${last.normalized}',
+                    )))) {
+          i--;
+        }
+      }
+      if (i == 0) break;
+      final words = tokens.getRange(i, lastIndex + 1).map((t) => t.normalized);
+      final locale =
+          words.length == 2 &&
+          _regions[TrackLanguage.canonical(words.first)]?.contains(
+                words.last,
+              ) ==
+              true;
+      final studio =
+          _studioWords.contains(words.first) &&
+          words.length == 2 &&
+          _studioName.hasMatch(words.last);
+      final channels =
+          audio &&
+          _channelPair.hasMatch(stem.substring(tokens[i].start, last.end));
+      if (!studio &&
+          !locale &&
+          !channels &&
+          !words.every(
+            (word) =>
+                TrackLanguage.canonical(word) != null ||
+                (audio ? _audioRoles : _subtitleRoles).containsKey(word) ||
+                (!audio && _subtitleFlags.containsKey(word)) ||
+                (audio ? _audioFormats : _subtitleFormats).containsKey(word) ||
+                _unknown.contains(word) ||
+                _multiple.contains(word) ||
+                (_technical.hasMatch(word) && !_onlyDigits.hasMatch(word)) ||
+                word == 'default' ||
+                _folders.contains(word) ||
+                word == 'commentary',
+          )) {
+        break;
+      }
+      final before = tokens[i - 1];
+      final gapStart = before.tag?.end ?? before.end;
+      final gap = stem.substring(gapStart, tag?.start ?? tokens[i].start);
+      final separator = _suffixSeparator.firstMatch(gap);
+      if (separator == null && tag == null) break;
+      end = gapStart + (separator?.start ?? gap.length);
+      yield stem.substring(0, end);
+      i--;
+    }
+  }
+
+  static final _suffixSeparator = RegExp(r'[\s._\-–—+&]+$');
+  static final _studioName = RegExp(r'^\p{L}+$', unicode: true);
+  static final _channelPair = RegExp(r'^[12567]\.[01](?:ch)?$');
+  static final _onlyDigits = RegExp(r'^\d+$');
+
+  static bool isTrackFolder(String segment, {bool insideTrackTree = false}) {
+    final words = MediaText.parse(segment).tokens.map((t) => t.normalized);
+    if (words.length == 2 && _studioWords.contains(words.first)) return true;
+    // "It", "No", "Full" and "Signs" can also be titles. A bare
+    // episode needs an explicit category before such folder qualifiers.
+    return (insideTrackTree || words.any(_folders.contains)) &&
+        words.isNotEmpty &&
+        words.every(
+          (word) =>
+              _folders.contains(word) ||
+              _unknown.contains(word) ||
+              _multiple.contains(word) ||
+              _audioFormats.containsKey(word) ||
+              _subtitleFormats.containsKey(word) ||
+              TrackLanguage.canonical(word) != null ||
+              _subtitleRoles.containsKey(word) ||
+              _subtitleFlags.containsKey(word) ||
+              _audioRoles.containsKey(word),
+        );
+  }
+
   final TrackLabelInput _input;
   bool get _audio => _input.kind == TrackKind.audio;
   final _languages = <FieldEvidence<String>>[];

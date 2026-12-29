@@ -3,7 +3,7 @@ abstract final class ParserRuleVersions {
   static const normalization = 1;
   static const filename = 2;
   static const label = 2;
-  static const matching = 1;
+  static const matching = 2;
   static const selection = 1;
   static const feedbackSchema = 1;
 }

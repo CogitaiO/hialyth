@@ -11,6 +11,8 @@ final class AnimeFilename {
     required this.season,
     required this.episode,
     required this.episodeEnd,
+    required this.episodeMarkerEnd,
+    required this.hasMarkerGap,
     required this.special,
     required this.year,
     required this.revision,
@@ -23,6 +25,14 @@ final class AnimeFilename {
   final ParseField<int> season;
   final ParseField<int> episode;
   final ParseField<int> episodeEnd;
+
+  /// Exclusive offset after the episode or range, before any revision or
+  /// episode title. Allows matching to check text ignored by title parsing.
+  final int? episodeMarkerEnd;
+
+  /// Unclassified words between markers, e.g. "S02 Other E03". They
+  /// disappear from the display title but can distinguish two releases.
+  final bool hasMarkerGap;
   final ParseField<AnimeSpecial> special;
   final ParseField<int> year;
   final ParseField<int> revision;
@@ -106,6 +116,9 @@ final class _AnimeName {
   late int titleEnd = text.original.length;
   late final String visible = _maskMetadata();
   int? rangeEnd;
+  int? episodeMarkerEnd;
+  int? nextMarker;
+  bool hasMarkerGap = false;
   bool invalidEpisode = false;
 
   static final _number = RegExp(r'^\d{1,4}$');
@@ -146,6 +159,8 @@ final class _AnimeName {
         conflict: ConflictReason.ambiguousSeason,
       ),
       episode: episode,
+      episodeMarkerEnd: episode.value == null ? null : episodeMarkerEnd,
+      hasMarkerGap: hasMarkerGap,
       episodeEnd: rangeEnd == null
           ? ParseField.unknown()
           : episode.value == null
@@ -324,7 +339,7 @@ final class _AnimeName {
       } else {
         continue;
       }
-      _cut(token);
+      _markStart(i);
       if (digits == null && _number.hasMatch(_word(i + 1))) {
         digits = _word(++i);
       }
@@ -335,10 +350,17 @@ final class _AnimeName {
         );
         i = _readEnd(i, number);
       }
+      nextMarker = i + 1;
     }
   }
 
+  void _markStart(int i) {
+    if (nextMarker != null && nextMarker != i) hasMarkerGap = true;
+    _cut(words[i]);
+  }
+
   int _readEnd(int i, int start) {
+    episodeMarkerEnd ??= words[i].end;
     final next = _word(i + 1);
     if (next.isEmpty) return i;
     final digits = _episode.firstMatch(next)?[1] ?? next;
@@ -353,6 +375,7 @@ final class _AnimeName {
       invalidEpisode = true;
     }
     rangeEnd = end;
+    episodeMarkerEnd = words[i + 1].end;
     return i + 1;
   }
 
@@ -409,7 +432,7 @@ final class _AnimeName {
         FieldEvidence.medium(number, EvidenceReason.adjacentEpisodes),
       );
     }
-    _cut(token);
+    _markStart(i);
   }
 
   bool _corroborates(String other, int index, int number) {
