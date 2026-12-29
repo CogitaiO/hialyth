@@ -2,7 +2,7 @@
 abstract final class ParserRuleVersions {
   static const normalization = 1;
   static const filename = 2;
-  static const label = 1;
+  static const label = 2;
   static const matching = 1;
   static const selection = 1;
   static const feedbackSchema = 1;
@@ -37,7 +37,24 @@ enum EvidenceReason implements ParseReason {
   adjacentEpisodes('adjacentEpisodes', EvidenceSource.adjacentFiles),
   languageFromMetadata('languageFromMetadata', EvidenceSource.metadata),
   languageFromLabel('languageFromLabel', EvidenceSource.label),
-  languageFromDirectory('languageFromDirectory', EvidenceSource.directory);
+  languageFromDirectory('languageFromDirectory', EvidenceSource.directory),
+  languageFromFilename('languageFromFilename', EvidenceSource.filename),
+  roleFromLabel('roleFromLabel', EvidenceSource.label),
+  roleFromDirectory('roleFromDirectory', EvidenceSource.directory),
+  roleFromFilename('roleFromFilename', EvidenceSource.filename),
+  studioFromLabel('studioFromLabel', EvidenceSource.label),
+  studioFromDirectory('studioFromDirectory', EvidenceSource.directory),
+  studioFromFilename('studioFromFilename', EvidenceSource.filename),
+  trackFlag('trackFlag', EvidenceSource.metadata),
+  flagFromLabel('flagFromLabel', EvidenceSource.label),
+  flagFromDirectory('flagFromDirectory', EvidenceSource.directory),
+  flagFromFilename('flagFromFilename', EvidenceSource.filename),
+  trackSource('trackSource', EvidenceSource.metadata),
+  externalFile('externalFile', EvidenceSource.filename),
+  trackCodec('trackCodec', EvidenceSource.metadata),
+  fileExtension('fileExtension', EvidenceSource.filename),
+  formatFromLabel('formatFromLabel', EvidenceSource.label),
+  formatFromFilename('formatFromFilename', EvidenceSource.filename);
 
   const EvidenceReason(this.code, this.source);
   @override
@@ -52,7 +69,13 @@ enum ConflictReason implements ParseReason {
   ambiguousYear('ambiguousYear'),
   ambiguousRevision('ambiguousRevision'),
   ambiguousResolution('ambiguousResolution'),
-  conflictingLanguage('conflictingLanguage');
+  conflictingLanguage('conflictingLanguage'),
+  multipleLanguages('multipleLanguages'),
+  conflictingRole('conflictingRole'),
+  conflictingFlag('conflictingFlag'),
+  conflictingStudio('conflictingStudio'),
+  conflictingSource('conflictingSource'),
+  conflictingFormat('conflictingFormat');
 
   const ConflictReason(this.code);
   @override
@@ -84,6 +107,17 @@ final class ParseField<T extends Object> {
 
   /// Only a strong or independently corroborated result is actionable.
   T? get value => confidence == ParseConfidence.high ? candidate : null;
+
+  /// Change representation after comparing canonical values, retaining
+  /// the confidence and provenance of the decision.
+  ParseField<R> map<R extends Object>(R Function(T) convert) {
+    final item = candidate;
+    return ParseField._(
+      item == null ? null : convert(item),
+      confidence,
+      reasons.toSet(),
+    );
+  }
 
   factory ParseField.unknown() =>
       ParseField._(null, ParseConfidence.unknown, {ParseReason.noEvidence});

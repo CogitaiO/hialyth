@@ -102,7 +102,7 @@ void main() {
   test('pin rule versions independently for replay', () {
     expect(ParserRuleVersions.normalization, 1);
     expect(ParserRuleVersions.filename, 2);
-    expect(ParserRuleVersions.label, 1);
+    expect(ParserRuleVersions.label, 2);
     expect(ParserRuleVersions.matching, 1);
     expect(ParserRuleVersions.selection, 1);
     expect(ParserRuleVersions.feedbackSchema, 1);
