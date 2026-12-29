@@ -9,7 +9,7 @@ import '../../domain/anime.dart';
 import '../../data/repositories/anime_repository.dart';
 import '../../data/services/aniskip_service.dart';
 import '../../data/services/anime_filename_parser.dart';
-import '../../data/services/media_parser/track_language.dart';
+import '../../data/services/track_label_parser.dart';
 import '../../data/services/playback_progress_service.dart';
 import '../../data/services/preferences_store.dart';
 import '../../providers/repositories_provider.dart';
@@ -24,6 +24,7 @@ import 'player_lifecycle.dart';
 import 'player_overlay_controller.dart';
 import 'player_state.dart';
 import 'anime_track_preferences.dart';
+import 'track_selection_policy.dart';
 import '../../core/logger.dart';
 import '../../core/operation.dart';
 import '../library_provider.dart';
@@ -56,6 +57,18 @@ final playerProvider =
     NotifierProvider.autoDispose<PlayerNotifier, AppPlayerState>(
       PlayerNotifier.fromProvider,
     );
+
+/// One independent sequence per kind and episode. An old completion must
+/// never unlock a newer choice or persist an obsolete selection.
+class _TrackChoice<T extends PlaybackTrack> {
+  int revision = 0;
+  bool manual = false;
+  T? requested;
+  T? applied;
+  // Keep the most recent success and any newer commands still in flight.
+  // An unsuccessful tap must not discard an earlier successful choice.
+  final manualRequests = <int, ({T track, int index, bool done})>{};
+}
 
 /// Owns one playback session: load cancellation and ordering, episode
 /// identity, track selection, progress writes ([PlaybackProgressTracker]) and
@@ -98,10 +111,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Timer? _volumeSaveTimer;
   Timer? _confirmationTimer;
   double? _pendingVolume;
-  bool _audioRestored = false;
-  bool _subtitleRestored = false;
-  bool _audioDefaultApplied = false;
-  bool _subtitleDefaultApplied = false;
+  var _audioChoice = _TrackChoice<PlaybackAudioTrack>();
+  var _subtitleChoice = _TrackChoice<PlaybackSubtitleTrack>();
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
   bool _mediaOpening = false;
@@ -474,10 +485,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _volumeSaveTimer?.cancel();
     _volumeSaveTimer = null;
     _pendingVolume = null;
-    _audioRestored = false;
-    _subtitleRestored = false;
-    _audioDefaultApplied = false;
-    _subtitleDefaultApplied = false;
+    _audioChoice = _TrackChoice();
+    _subtitleChoice = _TrackChoice();
     _acceptTrackEvents = false;
     _mediaOpened = false;
     _mediaOpening = false;
@@ -663,158 +672,155 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   void _restoreTrackPreferences() {
     final animeId = state.animeId;
     if (animeId == null) return;
-    final preferences = AnimeTrackPreferences(_prefs);
-    if (!_audioRestored) {
-      final index = preferences.match(animeId, 'audio', [
-        for (final t in state.audioTracks)
-          (id: t.id, title: t.title, language: t.language),
-      ]);
-      if (index != null) {
-        _audioRestored = true;
-        unawaited(
-          _applySavedTrack(
-            () => _engine.setAudioTrack(state.audioTracks[index]),
-            onFailure: () {
-              if (state.animeId == animeId) _audioRestored = false;
-            },
-          ),
-        );
-      } else if (!_audioDefaultApplied &&
-          state.audioTracks.any(
-            (t) => t.source == PlaybackTrackSource.attached,
-          )) {
-        _audioDefaultApplied = true;
-        final preferred = _preferredTrackIndex(
-          state.audioTracks,
-          state.currentAudio,
-          _settings.audioLanguage,
-        );
-        if (preferred != null) {
-          unawaited(
-            _applySavedTrack(
-              () => _engine.setAudioTrack(state.audioTracks[preferred]),
-            ),
-          );
-        }
-      }
-    }
-    if (!_subtitleRestored) {
-      final index = preferences.match(animeId, 'subtitle', [
-        for (final t in state.subtitleTracks)
-          (id: t.id, title: t.title, language: t.language),
-      ]);
-      if (index != null) {
-        _subtitleRestored = true;
-        unawaited(
-          _applySavedTrack(
-            () => _engine.setSubtitleTrack(state.subtitleTracks[index]),
-            onFailure: () {
-              if (state.animeId == animeId) _subtitleRestored = false;
-            },
-          ),
-        );
-      } else if (!_subtitleDefaultApplied &&
-          state.subtitleTracks.any(
-            (t) => t.source == PlaybackTrackSource.attached,
-          )) {
-        _subtitleDefaultApplied = true;
-        final preferred = _preferredTrackIndex(
-          state.subtitleTracks,
-          state.currentSubtitle,
-          _settings.subLanguage,
-        );
-        if (preferred != null) {
-          unawaited(
-            _applySavedTrack(
-              () => _engine.setSubtitleTrack(state.subtitleTracks[preferred]),
-            ),
-          );
-        }
-      }
-    }
+    _restoreTrack(
+      animeId,
+      TrackKind.audio,
+      _audioChoice,
+      state.audioTracks,
+      state.currentAudio,
+      _engine.setAudioTrack,
+    );
+    _restoreSubtitles(animeId);
   }
 
-  int? _preferredTrackIndex<T>(
+  void _restoreSubtitles(int animeId) {
+    _restoreTrack(
+      animeId,
+      TrackKind.subtitle,
+      _subtitleChoice,
+      state.subtitleTracks,
+      state.currentSubtitle,
+      _engine.setSubtitleTrack,
+    );
+  }
+
+  PlaybackAudioTrack? get _audioForSubtitles {
+    final selected = _audioChoice.applied;
+    // Auto is a mode. The engine can still report a concrete playing track.
+    final audio = selected == null || selected.isAuto
+        ? state.currentAudio
+        : selected;
+    if (audio == null || audio.isOff || audio.isAuto) return null;
+    final index = state.audioTracks.indexOf(audio);
+    return index < 0 ? null : state.audioTracks[index];
+  }
+
+  /// The backend may complete two commands out of order. Repair the actual
+  /// selection as well as preventing an obsolete preference write. A pending
+  /// newer command will apply itself; never replay into another episode.
+  Future<bool> _applyChoice<T extends PlaybackTrack>(
+    _TrackChoice<T> choice,
+    T target,
+    Future<void> Function(T) apply,
+    int generation,
+    int request,
+  ) async {
+    var sent = target;
+    while (_current(generation)) {
+      await apply(sent);
+      if (!_current(generation)) return false;
+      final manual = choice.manualRequests[request];
+      if (manual != null) {
+        // Retire older commands in this continuation: two completions may
+        // already be queued before the caller of _applyChoice resumes.
+        choice.manualRequests.removeWhere((revision, _) => revision < request);
+        choice.manualRequests[request] = (
+          track: target,
+          index: manual.index,
+          done: true,
+        );
+      }
+      if (request == choice.revision || manual != null) {
+        choice.applied = target;
+        return true;
+      }
+      final latest = choice.applied;
+      if (latest == null || latest == sent || choice.requested == null) {
+        return false;
+      }
+      sent = latest;
+    }
+    return false;
+  }
+
+  void _restoreTrack<T extends PlaybackTrack>(
+    int animeId,
+    TrackKind kind,
+    _TrackChoice<T> choice,
     List<T> tracks,
     T? current,
-    String languageList,
+    Future<void> Function(T) apply,
   ) {
-    final prefs = <String>[];
-    for (final raw in languageList.split(',')) {
-      final token = raw.trim().toLowerCase();
-      if (token.isEmpty) continue;
-      final canonical = TrackLanguage.canonical(token) ?? token;
-      if (!prefs.contains(canonical)) prefs.add(canonical);
+    if (choice.manual) return;
+    // A vanished track may return under the same ID. It is no longer an
+    // active selection, and a pending command for it is obsolete.
+    if (choice.requested != null && !tracks.contains(choice.requested)) {
+      choice.revision++;
+      choice.requested = null;
     }
-    if (prefs.isEmpty) return null;
-
-    int? rankOf(String? language) {
-      final raw = language?.trim().toLowerCase();
-      if (raw == null || raw.isEmpty) return null;
-      final canonical = TrackLanguage.canonical(raw) ?? raw;
-      final index = prefs.indexOf(canonical);
-      return index < 0 ? null : index;
-    }
-
-    String? trackLanguage(T track) => switch (track) {
-      PlaybackAudioTrack t => t.language,
-      PlaybackSubtitleTrack t => t.language,
-      _ => null,
-    };
-    bool isReal(T track) => switch (track) {
-      PlaybackAudioTrack t => !t.isAuto && !t.isOff,
-      PlaybackSubtitleTrack t => !t.isAuto && !t.isOff,
-      _ => false,
-    };
-    bool isAttached(T track) => switch (track) {
-      PlaybackAudioTrack t => t.source == PlaybackTrackSource.attached,
-      PlaybackSubtitleTrack t => t.source == PlaybackTrackSource.attached,
-      _ => false,
-    };
-
-    final currentRank = current != null && isReal(current)
-        ? rankOf(trackLanguage(current))
-        : null;
-
-    int? bestIndex;
-    int? bestRank;
-    for (var i = 0; i < tracks.length; i++) {
-      final track = tracks[i];
-      if (!isReal(track)) continue;
-      final rank = rankOf(trackLanguage(track));
-      if (rank == null) continue;
-      if (bestRank == null || rank < bestRank) {
-        bestRank = rank;
-        bestIndex = i;
+    if (!tracks.contains(choice.applied)) choice.applied = null;
+    if (tracks.isEmpty) return;
+    final saved = AnimeTrackPreferences(_prefs)
+        .matchTracks(animeId, kind.name, tracks);
+    final audio = kind == TrackKind.audio;
+    final languages = audio ? _settings.audioLanguage : _settings.subLanguage;
+    final key = audio
+        ? PreferencesStore.audioLanguageKey
+        : PreferencesStore.subtitleLanguageKey;
+    final defaults = audio
+        ? PreferencesStore.defaultAudioLanguage
+        : PreferencesStore.defaultSubtitleLanguage;
+    final explicit =
+        languages != defaults ||
+        PreferencesStore.normalizeLanguageList(
+          _store.readString(key),
+          '',
+        ).isNotEmpty;
+    final target = saved != null
+        ? tracks[saved]
+        : TrackSelectionPolicy.choose(
+            tracks: tracks,
+            // A pending command can still change the selection. Compare
+            // against its target if a newer preference arrives meanwhile.
+            current: choice.requested != choice.applied
+                ? choice.requested ?? current
+                : current,
+            languages: languages,
+            explicit: explicit,
+            audio: audio ? null : _audioForSubtitles,
+            preferredAudioLanguages: _settings.audioLanguage,
+          );
+    if (target == null || target == choice.requested) return;
+    choice.requested = target;
+    final request = ++choice.revision;
+    final generation = _loadGeneration;
+    bool active() => _current(generation) && request == choice.revision;
+    Future<void> restore() async {
+      try {
+        if (!await _applyChoice(choice, target, apply, generation, request) ||
+            !active()) {
+          return;
+        }
+        if (audio) _restoreSubtitles(animeId);
+      } catch (error, stack) {
+        if (!active()) return;
+        choice.requested = null;
+        AppLog.warning(
+          'Failed to restore track preference.',
+          event: 'player.track.restore.failed',
+          source: 'player_provider',
+          data: {
+            'operation': 'restoreTrack',
+            'stage': 'tracks',
+            'reason': _failureName(error),
+          },
+          error: error,
+          stackTrace: stack,
+        );
       }
     }
-    if (bestIndex == null || bestRank == null) return null;
-    if (currentRank != null && currentRank <= bestRank) return null;
-    if (!isAttached(tracks[bestIndex]) && currentRank != null) return null;
-    return bestIndex;
-  }
 
-  Future<void> _applySavedTrack(
-    Future<void> Function() apply, {
-    void Function()? onFailure,
-  }) async {
-    try {
-      await apply();
-    } catch (error, stack) {
-      onFailure?.call();
-      AppLog.warning(
-        'Failed to restore saved track preference.',
-        event: 'player.track.restore.failed',
-        source: 'player_provider',
-        data: {
-          'operation': 'restoreTrack',
-          'stage': 'tracks',
-          'reason': _failureName(error),
-        },
-        error: error,
-        stackTrace: stack,
-      );
-    }
+    unawaited(restore());
   }
 
   void _applyTrackSelection(PlaybackTrackSelection track) {
@@ -829,7 +835,11 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   void _handleTrack(PlaybackTrackSelection track) {
     if (!_acceptTrackEvents || !_mediaOpened || _mediaOpening) return;
     if (!_current(state.playback.sessionId)) return;
+    final audioChanged = state.currentAudio != track.audio;
     _applyTrackSelection(track);
+    if (audioChanged && state.animeId != null) {
+      _restoreSubtitles(state.animeId!);
+    }
   }
 
   void _handleCompleted(bool completed) {
@@ -1042,10 +1052,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (animeId != state.animeId || path != state.videoPath) {
       _probeRetryOf = null;
     }
-    _audioRestored = false;
-    _subtitleRestored = false;
-    _audioDefaultApplied = false;
-    _subtitleDefaultApplied = false;
+    _audioChoice = _TrackChoice();
+    _subtitleChoice = _TrackChoice();
     final previous = state;
     final generation = _loadGeneration;
     _loadAbort = Completer<void>();
@@ -1189,7 +1197,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     final oldEngine = _engine;
     _lifecycle.dispose();
     try {
-      await oldEngine.dispose();
+      // The retired engine retains its own leases until native work settles.
+      // A stalled native command must not prevent a replacement from loading.
+      await oldEngine.dispose().timeout(const Duration(seconds: 2));
     } catch (error, stack) {
       AppLog.warning(
         'Failed to dispose uncertain playback engine.',
@@ -1504,6 +1514,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     required bool discordEnabled,
     bool? autoSkipEnabled,
   }) {
+    final languagesChanged =
+        audioLanguage != _settings.audioLanguage ||
+        subtitleLanguage != _settings.subLanguage;
     _settings = _settings.copyWith(
       audioLanguage: audioLanguage,
       subLanguage: subtitleLanguage,
@@ -1517,6 +1530,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         subtitleLanguage: subtitleLanguage,
       ),
     );
+    if (languagesChanged && _acceptTrackEvents && _mediaOpened) {
+      _restoreTrackPreferences();
+    }
     _rpcEnabled = discordEnabled;
     if (!discordEnabled) {
       _discordService.dispose();
@@ -1724,55 +1740,50 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   }
 
   void setAudioTrack(PlaybackAudioTrack track) {
-    _audioRestored = true;
     unawaited(
       _selectTrack(
-        'audio',
-        track.id,
-        track.title,
-        track.language,
+        _audioChoice,
+        track,
         state.audioTracks.indexOf(track),
-        () => _engine.setAudioTrack(track),
-        onFailure: () {
-          if (state.animeId != null) _audioRestored = false;
-        },
+        _engine.setAudioTrack,
       ),
     );
   }
 
   void setSubtitleTrack(PlaybackSubtitleTrack track) {
-    _subtitleRestored = true;
     unawaited(
       _selectTrack(
-        'subtitle',
-        track.id,
-        track.title,
-        track.language,
+        _subtitleChoice,
+        track,
         state.subtitleTracks.indexOf(track),
-        () => _engine.setSubtitleTrack(track),
-        onFailure: () {
-          if (state.animeId != null) _subtitleRestored = false;
-        },
+        _engine.setSubtitleTrack,
       ),
     );
   }
 
-  Future<void> _selectTrack(
-    String kind,
-    String id,
-    String? title,
-    String? language,
+  Future<void> _selectTrack<T extends PlaybackTrack>(
+    _TrackChoice<T> choice,
+    T track,
     int index,
-    Future<void> Function() apply, {
-    void Function()? onFailure,
-  }) async {
+    Future<void> Function(T) apply,
+  ) async {
+    if (!mounted) return;
     final animeId = state.animeId;
     if (animeId == null || state.isLoading || state.errorCode != null) return;
+    final kind = track.kind.name;
+    final generation = _loadGeneration;
+    final request = ++choice.revision;
+    choice.manual = true;
+    choice.requested = track;
+    final requests = choice.manualRequests;
+    requests[request] = (track: track, index: index, done: false);
     try {
-      await apply();
+      if (!await _applyChoice(choice, track, apply, generation, request)) {
+        return;
+      }
+      if (!_current(generation) || !requests.containsKey(request)) return;
     } catch (error, stack) {
-      if (!mounted) return;
-      onFailure?.call();
+      if (!_current(generation) || requests.remove(request) == null) return;
       _logCommandFailure(
         kind == 'audio' ? 'setAudioTrack' : 'setSubtitleTrack',
         error,
@@ -1791,17 +1802,29 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
         error: error,
         stackTrace: stack,
       );
+    }
+    if (requests.isEmpty) {
+      choice.manual = false;
+      choice.requested = null;
       return;
     }
+    final latest = requests.values.last;
+    choice.requested = latest.track;
+    if (!latest.done) return;
+    requests.clear();
+    await _saveManualTrack(animeId, latest.track, latest.index);
+  }
+
+  Future<void> _saveManualTrack(
+    int animeId,
+    PlaybackTrack track,
+    int index,
+  ) async {
+    final kind = track.kind.name;
+    if (track is PlaybackAudioTrack) _restoreSubtitles(animeId);
     try {
-      final saved = await AnimeTrackPreferences(_prefs).save(
-        animeId,
-        kind,
-        id: id,
-        title: title,
-        language: language,
-        index: index,
-      );
+      final saved = await AnimeTrackPreferences(_prefs)
+          .saveTrack(animeId, track, index);
       if (!saved) {
         AppLog.warning(
           'Track preference was not persisted.',
@@ -1885,6 +1908,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     final repository = _repository;
     final engine = _engine;
     final queue = _loadQueue;
+    final uncertain = _engineUncertain;
     final progressWork = _pendingProgressWork;
     final previousCleanup =
         _pendingCleanups[repository] ?? Future<void>.value();
@@ -1918,7 +1942,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           await progressWork;
           try {
             await queue;
-            await engine.dispose();
+            final disposal = engine.dispose();
+            await (uncertain
+                ? disposal.timeout(const Duration(seconds: 2))
+                : disposal);
           } catch (error, stack) {
             AppLog.error(
               'Failed to dispose playback engine.',

@@ -104,7 +104,7 @@ void main() {
     expect(ParserRuleVersions.filename, 2);
     expect(ParserRuleVersions.label, 2);
     expect(ParserRuleVersions.matching, 2);
-    expect(ParserRuleVersions.selection, 1);
+    expect(ParserRuleVersions.selection, 2);
     expect(ParserRuleVersions.feedbackSchema, 1);
   });
 }

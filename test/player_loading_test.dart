@@ -664,8 +664,8 @@ void main() {
     expect(tracksBackend.selectedAudio.single.id, '2');
     expect(tracksBackend.selectedSubtitles.single.id, '2');
     // Must not persist automatic language selection as an explicit per-anime override.
-    expect(prefs.getString('anime_track_pref_1_audio'), isNull);
-    expect(prefs.getString('anime_track_pref_1_subtitle'), isNull);
+    expect(prefs.getString('anime_1_audio'), isNull);
+    expect(prefs.getString('anime_1_subtitle'), isNull);
   });
 
   test('default language selection keeps higher-priority embedded audio over lower-priority external audio', () async {

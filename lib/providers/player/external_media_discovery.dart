@@ -55,6 +55,7 @@ class ExternalMedia {
       audio: match.file.kind == ReleaseMediaKind.audio,
       title: title,
       language: label.language.value,
+      label: label,
     );
   }
 

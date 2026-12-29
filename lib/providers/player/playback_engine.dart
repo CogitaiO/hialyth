@@ -98,8 +98,9 @@ class PlaybackEngine implements PlaybackBackend {
   StreamSubscription<Track>? _trackSubscription;
   Timer? _initialTracksTimer;
   final _attached = <(bool, String), PlaybackExternalTrack>{};
+  final _discarded = <(bool, String)>{};
   final _descriptors = <int>[];
-  bool _attaching = false;
+  bool get _attaching => _attachAbort != null;
   bool _manualDiscovery = false;
   int _session = 0;
   Completer<void>? _attachAbort;
@@ -226,10 +227,8 @@ class PlaybackEngine implements PlaybackBackend {
     await Future.wait(ids.map(_closeDocument));
   }
 
-  Future<void> _stopAfterAttachment(Future<void> task) async {
-    try {
-      await task.timeout(const Duration(seconds: 2), onTimeout: () {});
-    } catch (_) {}
+  Future<void> _stopAfterAttachment() async {
+    await _attachmentTask;
     try {
       await _player.stop();
     } catch (error, stack) {
@@ -240,9 +239,19 @@ class PlaybackEngine implements PlaybackBackend {
         error,
         stack,
       );
-    } finally {
-      await _closeDescriptors();
+      return;
     }
+    await _closeDescriptors();
+  }
+
+  Future<void> _drainAttachments() async {
+    final abort = _attachAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
+    await _attachmentTask;
+    await _stopping;
+    _stopping = null;
+    _discarded.clear();
+    _attached.clear();
   }
 
   @override
@@ -251,14 +260,20 @@ class PlaybackEngine implements PlaybackBackend {
     required Future<void> cancelled,
   }) async {
     final platform = _player.platform;
-    if (!_manualDiscovery || platform is! NativePlayer) return;
+    if (!_manualDiscovery || platform is! NativePlayer || _attaching) return;
     final session = _session;
     final abort = _attachAbort = Completer<void>();
+    var confirmed = _player.state.tracks;
+    var confirmedSelection = _player.state.track;
     final budget = Timer(const Duration(seconds: 4), () {
-      if (!abort.isCompleted) abort.complete();
+      if (abort.isCompleted) return;
+      abort.complete();
+      if (session == _session) {
+        _trackController.add(_mapTrackSelection(confirmedSelection));
+        _tracksController.add(_mapTracks(confirmed));
+      }
     });
     _initialTracksTimer?.cancel();
-    _attaching = true;
 
     Future<void> run() async {
       final seen = <String>{};
@@ -269,58 +284,59 @@ class PlaybackEngine implements PlaybackBackend {
           }
           if (!seen.add(track.location)) continue;
           try {
-            await _attach(platform, session, track, abort.future);
-          } on Exception {
+            await _attach(platform, session, abort, track);
+            confirmed = _player.state.tracks;
+            confirmedSelection = _player.state.track;
+          } catch (_) {
             // A missing/unreadable optional file must not discard other tracks.
-            continue;
           }
         }
       } finally {
         budget.cancel();
-        if (identical(_attachAbort, abort)) _attachAbort = null;
+        _attachAbort = null;
         if (session == _session) {
-          _attaching = false;
-          if (!_trackController.isClosed) {
-            _trackController.add(_mapTrackSelection(_player.state.track));
-          }
-          if (!_tracksController.isClosed) {
-            _tracksController.add(_mapTracks(_player.state.tracks));
-          }
+          _trackController.add(_mapTrackSelection(_player.state.track));
+          _tracksController.add(_mapTracks(_player.state.tracks));
         }
       }
     }
 
-    final task = _attachmentTask = run();
     unawaited(
       cancelled.then((_) {
         if (_session == session) {
           ++_session;
           if (!abort.isCompleted) abort.complete();
-          _attaching = false;
-          _stopping = _stopAfterAttachment(task);
+          _stopping = _stopAfterAttachment();
         }
       }),
     );
-    await task;
-    if (identical(_attachmentTask, task)) _attachmentTask = null;
+    // Only the caller races the deadline. The session owns the entire native
+    // operation, including rollback, until it is safe to reuse the player.
+    final task = _attachmentTask = run().whenComplete(() {
+      _attachmentTask = null;
+    });
+    await Future.any([task, abort.future]);
+    if (session == _session && abort.isCompleted) {
+      throw TimeoutException('External track attachment timed out');
+    }
   }
 
   Future<void> _attach(
     NativePlayer platform,
     int session,
+    Completer<void> abort,
     PlaybackExternalTrack track,
-    Future<void> cancelled,
   ) async {
     Future<int> count() async =>
-        int.tryParse(await platform.getProperty('track-list/count')) ?? 0;
+        int.parse(await platform.getProperty('track-list/count'));
     final before = await count();
-    if (session != _session) return;
+    if (session != _session || abort.isCompleted) return;
     int? leaseId;
     var location = track.location;
     if (_isAndroid && DocumentAccess.isDocumentUri(location)) {
-      final lease = await _openDocument(location, cancellation: cancelled);
+      final lease = await _openDocument(location, cancellation: abort.future);
       leaseId = lease.id;
-      if (session != _session) {
+      if (session != _session || abort.isCompleted) {
         await _closeDocument(leaseId);
         return;
       }
@@ -336,10 +352,14 @@ class PlaybackEngine implements PlaybackBackend {
         track.title,
         ?track.language,
       ]);
+      // If inspection itself fails, mpv may still own a live track. Only a
+      // confirmed absence or successful rollback permits an early close.
+      keepLease = true;
       // Command completion alone does not guarantee a track was added. mpv
       // assigns independent numeric IDs to audio and subtitles. Verify the
       // external filename too, including for files with identical basenames.
       final after = await count();
+      if (after == before) keepLease = false;
       final added = <String>[];
       for (var i = before; i < after; i++) {
         final prefix = 'track-list/$i';
@@ -353,26 +373,31 @@ class PlaybackEngine implements PlaybackBackend {
           added.add(id);
         }
       }
-      if (session == _session && added.isNotEmpty) {
+      final stale = session != _session || abort.isCompleted;
+      if (!stale && added.isNotEmpty) {
         for (final id in added) {
           _attached[(track.audio, id)] = track;
         }
-        if (leaseId != null) {
-          _descriptors.add(leaseId);
-          keepLease = true;
-        }
-      } else if (session != _session && added.isNotEmpty) {
+      } else if (added.isNotEmpty) {
+        var rollbackFailed = false;
         for (final id in added) {
+          _discarded.add((track.audio, id));
           try {
             await platform.command(['$type-remove', id]);
           } catch (_) {
+            rollbackFailed = true;
             // Best-effort rollback; teardown/open also stops the player.
           }
         }
+        keepLease = rollbackFailed;
       }
     } finally {
-      if (leaseId != null && !keepLease) {
-        await _closeDocument(leaseId);
+      if (leaseId != null) {
+        if (keepLease) {
+          _descriptors.add(leaseId);
+        } else {
+          await _closeDocument(leaseId);
+        }
       }
     }
   }
@@ -396,36 +421,11 @@ class PlaybackEngine implements PlaybackBackend {
   @override
   Future<void> open(String path) async {
     final session = ++_session;
-    _attaching = false;
     _initialTracksTimer?.cancel();
-    final activeAbort = _attachAbort;
-    if (activeAbort != null && !activeAbort.isCompleted) {
-      activeAbort.complete();
-    }
-    _attachAbort = null;
-    final pendingAttachment = _attachmentTask;
-    final pendingStop = _stopping;
-    _stopping = null;
-    if (pendingAttachment != null) {
-      try {
-        await pendingAttachment.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {},
-        );
-      } catch (_) {}
-    }
-    if (pendingStop != null) {
-      try {
-        await pendingStop;
-      } catch (_) {}
-    }
-    _attached.clear();
+    await _drainAttachments();
+    if (session != _session) return;
     final previousDescriptors = _descriptors.toList();
     _descriptors.clear();
-    if (session != _session) {
-      await _closeDescriptors(previousDescriptors);
-      return;
-    }
 
     ({int id, int fd})? videoLease;
     try {
@@ -463,10 +463,15 @@ class PlaybackEngine implements PlaybackBackend {
         }
       });
     } catch (error, stack) {
-      if (previousDescriptors.isNotEmpty) {
+      if (previousDescriptors.isNotEmpty || videoLease != null) {
         try {
           await _player.stop();
-        } catch (_) {}
+        } catch (_) {
+          _descriptors.addAll(previousDescriptors);
+          previousDescriptors.clear();
+          if (videoLease != null) _descriptors.add(videoLease.id);
+          videoLease = null;
+        }
       }
       if (videoLease != null) {
         await _closeDocument(videoLease.id);
@@ -553,31 +558,9 @@ class PlaybackEngine implements PlaybackBackend {
   @override
   Future<void> dispose() async {
     ++_session;
-    _attached.clear();
-    _attaching = false;
     _initialTracksTimer?.cancel();
     _initialTracksTimer = null;
-    final activeAbort = _attachAbort;
-    if (activeAbort != null && !activeAbort.isCompleted) {
-      activeAbort.complete();
-    }
-    _attachAbort = null;
-    final pendingAttachment = _attachmentTask;
-    final pendingStop = _stopping;
-    _stopping = null;
-    if (pendingAttachment != null) {
-      try {
-        await pendingAttachment.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {},
-        );
-      } catch (_) {}
-    }
-    if (pendingStop != null) {
-      try {
-        await pendingStop;
-      } catch (_) {}
-    }
+    await _drainAttachments();
     await _tracksSubscription?.cancel();
     _tracksSubscription = null;
     await _trackSubscription?.cancel();
@@ -643,14 +626,24 @@ class PlaybackEngine implements PlaybackBackend {
   }
 
   PlaybackTracks _mapTracks(Tracks tracks) => PlaybackTracks(
-    audio: [for (final track in tracks.audio) _mapAudioTrack(track)],
-    subtitle: [for (final track in tracks.subtitle) _mapSubtitleTrack(track)],
+    audio: [
+      for (final track in tracks.audio)
+        if (!_discarded.contains((true, track.id))) _mapAudioTrack(track),
+    ],
+    subtitle: [
+      for (final track in tracks.subtitle)
+        if (!_discarded.contains((false, track.id))) _mapSubtitleTrack(track),
+    ],
   );
 
   PlaybackTrackSelection _mapTrackSelection(Track track) =>
       PlaybackTrackSelection(
-        audio: _mapAudioTrack(track.audio),
-        subtitle: _mapSubtitleTrack(track.subtitle),
+        audio: _discarded.contains((true, track.audio.id))
+            ? const PlaybackAudioTrack.auto()
+            : _mapAudioTrack(track.audio),
+        subtitle: _discarded.contains((false, track.subtitle.id))
+            ? const PlaybackSubtitleTrack.auto()
+            : _mapSubtitleTrack(track.subtitle),
       );
 
   PlaybackAudioTrack _mapAudioTrack(AudioTrack track) => PlaybackAudioTrack(
@@ -658,6 +651,9 @@ class PlaybackEngine implements PlaybackBackend {
     track.title,
     track.language,
     source: _mapAudioSource(track),
+    label: _attached[(true, track.id)]?.label,
+    isDefault: track.isDefault == true,
+    codec: track.codec,
   );
 
   PlaybackSubtitleTrack _mapSubtitleTrack(SubtitleTrack track) =>
@@ -666,6 +662,9 @@ class PlaybackEngine implements PlaybackBackend {
         track.title,
         track.language,
         source: _mapSubtitleSource(track),
+        label: _attached[(false, track.id)]?.label,
+        isDefault: track.isDefault == true,
+        codec: track.codec,
       );
 
   PlaybackTrackSource _mapAudioSource(AudioTrack track) => track.uri
