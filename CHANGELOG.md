@@ -2,6 +2,15 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4] - 2026-12-30
+
+Stable release consolidating the 0.7.4 reliability, external track matching, and unified Anime/Manga metadata work.
+
+- **Unified Anime and Manga details & collections:** Shared automatic/manual metadata actions and source selection directly from both Anime and Manga details, added thumbnail previews in metadata search results, refreshed linked metadata entries by bound source and ID without auto-rebind, prioritized manga covers (`manual > metadata > scanned` with decode-failure fallback), and added personal reading statuses, statistics, and cross-media collections for manga.
+- **External audio/subtitle parser & track selector:** Added release media indexing, anime filename parsing with confidence rules, external audio/subtitle matching and attachment, persisted per-title track choices, localized track labels/details, missing-file checks, and voluntary JSON parser-feedback previews (Copy/Share only on explicit user action).
+- **Reliability, recovery & diagnostics:** Added bounded structured session logging and filtered Android diagnostic report previews, startup migration recovery, SAF document access/deletion confirmation, scan/playback/reader failure recovery, and preservation of library progress, covers, and manual overrides across reloads and resets.
+- **UI & themes (0.7.4-beta.1–0.7.4-beta.6):** Bottom Anime/Manga navigation, rounded poster hero transitions, `Namida dark` / `Linen dark` / `Linen light` presets, shared genre filters, AniList/Jikan metadata sources, and bulk metadata refresh.
+
 ## [0.7.4-beta.6] - 2026-12-27
 
 - Metadata: Anime and Manga can each use Shikimori, AniList, or Jikan as their metadata source in Integrations, with a mixed-source warning, persisted per-title source bindings and genres, and manual per-title search from the action menu.
