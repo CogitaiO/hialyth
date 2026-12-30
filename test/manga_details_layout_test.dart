@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/domain/media_status.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/anime_details/widgets/ambient_background.dart';
 import 'package:nekaido_pre/presentation/manga/manga_details_screen.dart';
@@ -99,6 +100,7 @@ Future<void> _mountDetails(
   final container = ProviderContainer(
     overrides: [
       sharedPrefsProvider.overrideWithValue(prefs),
+      allCollectionsProvider.overrideWithValue(['Anime favourites']),
       mangaRepoProvider.overrideWithValue(repository),
       mangaCoverDirectoryProvider.overrideWithValue(coverDir),
       if (coverColor != null && coverPath != null)
@@ -138,6 +140,35 @@ void main() {
         font,
       )..addFont(rootBundle.load('assets/fonts/$font-Variable.ttf'))).load();
     }
+  });
+
+  testWidgets('personal status, shared collection and reading statistics', (
+    tester,
+  ) async {
+    final covers = Directory.systemTemp.createTempSync('manga_actions_');
+    addTearDown(() => covers.delete(recursive: true));
+    final manga = _manga(status: 'Ongoing', pagesPerChapter: 3, savedPage: 1);
+    await _mountDetails(tester, manga, coverDir: covers);
+    Future<void> tap(String key) async {
+      final target = find.byKey(ValueKey(key));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('manga-reading-status');
+    await tap('manga-status-dropped');
+    expect(manga.readingStatus, MediaStatus.dropped);
+    expect(manga.status, 'Ongoing');
+    expect(manga.currentPage, 1);
+    await tap('manga-add-collection');
+    await tap('collection-option-Anime favourites');
+    await tap('collection-save');
+    expect(manga.customCollections, ['Anime favourites']);
+    await tap('manga-statistics');
+    expect(find.text('Total pages: 3'), findsOneWidget);
+    expect(find.textContaining('Anime favourites'), findsOneWidget);
   });
 
   for (final (size, scale) in [
@@ -323,6 +354,8 @@ void main() {
       expect(find.byType(ExpandableDescription), findsOneWidget);
       expect(find.text('Read more'), findsOneWidget);
       expect(find.textContaining('[[Author]]'), findsNothing);
+      await tester.ensureVisible(find.text('Read more'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Read more'));
       await tester.pumpAndSettle();
       expect(find.text('Show less'), findsOneWidget);

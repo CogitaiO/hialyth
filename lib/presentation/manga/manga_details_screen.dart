@@ -14,6 +14,8 @@ import '../../data/services/metadata_sanitizer.dart';
 import '../../data/services/metadata_source.dart';
 import '../../data/services/manga_page_loader.dart';
 import '../../domain/manga.dart';
+import '../../domain/media_details.dart';
+import '../../domain/media_status.dart';
 import '../../providers/manga_metadata_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../providers/metadata_provider.dart';
@@ -27,10 +29,13 @@ import '../../widgets/details_progress.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../widgets/expandable_description.dart';
 import '../../widgets/manga_cover.dart';
+import '../../widgets/media_metadata_actions.dart';
 import '../../widgets/metadata_search_dialog.dart';
 import '../../widgets/metadata_tags.dart';
 import '../../widgets/primary_action_button.dart';
+import '../anime_details/dialogs/collection_dialog.dart';
 import '../anime_details/widgets/ambient_background.dart';
+import 'reading_status.dart';
 import '../library/library_load_state.dart';
 import 'manga_chapter_sheet.dart';
 import 'manga_reader_host.dart';
@@ -101,10 +106,17 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     late final MangaLookupResult result;
     try {
       final controller = ref.read(mangaMetadataProvider);
+      final usesDefaultSource =
+          candidate == null &&
+          !(manga.hasMetadata &&
+              controller.sources.any(
+                (site) => site.id == manga.metadataSource,
+              ));
       final job = _metadataRequest = MetadataRequest(
         isCancelled: () =>
             !mounted ||
-            (candidate == null &&
+            widget.mangaId != manga.id ||
+            (usesDefaultSource &&
                 ref.read(mangaMetadataProvider).sourceId !=
                     controller.sourceId),
       );
@@ -200,78 +212,111 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   Future<void> _openMetadataOptions(BuildContext context, Manga manga) async {
     if (_busy) return;
-    final l10n = context.l10n;
-    final textTheme = Theme.of(context).textTheme;
-    final tokens = context.appTheme;
     final controller = ref.read(mangaMetadataProvider);
     final defaultSource = controller.sources.firstWhere(
       (source) => source.id == controller.sourceId,
       orElse: () => controller.sources.first,
     );
-    final action = await showAppSheet<_MangaMetadataAction>(
+    final action = await showMediaMetadataActions(
+      context,
+      idPrefix: 'manga-metadata',
+      sourceName: defaultSource.displayName,
+    );
+    if (!mounted || !context.mounted || action == null) return;
+    switch (action) {
+      case MediaMetadataAction.fetch:
+        await _fetchMetadata(context, manga);
+      case MediaMetadataAction.search:
+        await _openSearchDialog(context, manga);
+    }
+  }
+
+  Future<void> _changeStatus(BuildContext context, MediaDetails item) async {
+    final l10n = context.l10n;
+    final status = await showAppSheet<MediaStatus>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => inheritAppTheme(
+      builder: (sheet) => inheritAppTheme(
         context,
         SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    0,
-                    AppSpacing.md,
-                    AppSpacing.xs,
+                ListTile(title: Text(l10n.mangaReadingStatus)),
+                for (final choice in MediaStatus.values)
+                  ListTile(
+                    key: ValueKey('manga-status-${choice.name}'),
+                    selected: choice == item.status,
+                    leading: Icon(choice.readingIcon),
+                    title: Text(choice.readingLabel(context)),
+                    trailing: choice == item.status
+                        ? const Icon(AppIcons.checkCircle)
+                        : null,
+                    onTap: () => Navigator.pop(sheet, choice),
                   ),
-                  child: Text(
-                    l10n.detailsMetadata,
-                    style: textTheme.titleLarge,
-                  ),
-                ),
-                ListTile(
-                  key: const ValueKey('manga-metadata-fetch'),
-                  minTileHeight: 64,
-                  leading: const Icon(AppIcons.rescan),
-                  title: Text(l10n.mangaMetadataFetch),
-                  subtitle: Text(
-                    l10n.mangaMetadataFetchHint,
-                    style: TextStyle(color: tokens.textMuted),
-                  ),
-                  onTap: () =>
-                      Navigator.of(sheetContext)
-                          .pop(_MangaMetadataAction.fetch),
-                ),
-                ListTile(
-                  key: const ValueKey('manga-metadata-search'),
-                  minTileHeight: 64,
-                  leading: const Icon(AppIcons.search),
-                  title: Text(l10n.mangaMetadataSearch),
-                  subtitle: Text(
-                    l10n.metadataSearchOptionHint(defaultSource.displayName),
-                    style: TextStyle(color: tokens.textMuted),
-                  ),
-                  onTap: () =>
-                      Navigator.of(sheetContext)
-                          .pop(_MangaMetadataAction.search),
-                ),
               ],
             ),
           ),
         ),
       ),
     );
-    if (!mounted || !context.mounted || action == null) return;
-    switch (action) {
-      case _MangaMetadataAction.fetch:
-        await _fetchMetadata(context, manga);
-      case _MangaMetadataAction.search:
-        await _openSearchDialog(context, manga);
+    if (status == null || !mounted || widget.mangaId != item.id) return;
+    try {
+      final saved = await ref
+          .read(mangaRepoProvider)
+          .updateReadingStatus(item.id, status);
+      if (!saved) _showMessage(l10n.commonOperationFailed);
+    } catch (_) {
+      _showMessage(l10n.commonOperationFailed);
     }
+  }
+
+  void _showStatistics(BuildContext context, Manga manga) {
+    final l10n = context.l10n;
+    final dates = MaterialLocalizations.of(context);
+    final rows = {
+      l10n.detailsAdded: dates.formatMediumDate(manga.dateAdded),
+      l10n.mangaChapterSheetTitle: '${manga.chapters.length}',
+      l10n.mangaTotalPages: '${manga.totalPages}',
+      l10n.detailsProgressLabel: manga.isProgressUnresolved
+          ? l10n.mangaProgressUnavailable
+          : manga.hasReadingProgress
+          ? '${(manga.progressFraction * 100).floor()}%'
+          : l10n.mangaNotStarted,
+      if (manga.lastReadAt case final date?)
+        l10n.mangaLastRead: dates.formatMediumDate(date),
+      if (manga.customCollections.isNotEmpty)
+        l10n.libraryCollections: manga.customCollections.join(', '),
+    };
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => inheritAppTheme(
+        context,
+        AlertDialog(
+          scrollable: true,
+          title: Text(l10n.detailsStatistics),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final row in rows.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text('${row.key}: ${row.value}'),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.dialogClose),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _applyManualCover(
@@ -408,6 +453,15 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             final metadataRegistry = ref.watch(metadataRegistryProvider);
             final coverState = MangaCoverCache.resolveState(manga);
             final coverPath = coverState.isError ? null : coverState.path;
+            void coverChanged(MangaCoverState state) {
+              if (!mounted || !state.isReady || state.path == coverPath) return;
+              // A truncated image can pass the header probe. The widget has
+              // recorded that failure; resolve the accent from its fallback.
+              if (MangaCoverCache.resolveState(manga).path == state.path) {
+                setState(() {});
+              }
+            }
+
             final metadataController = ref.watch(mangaMetadataProvider);
             final defaultMetadataSourceName = metadataController.sources
                 .firstWhere(
@@ -476,7 +530,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                   children: [
                                     _backButton(context),
                                     const SizedBox(height: AppSpacing.xs),
-                                    _DetailsHeader(manga: manga),
+                                    _DetailsHeader(
+                                      manga: manga,
+                                      onCoverChanged: coverChanged,
+                                    ),
                                     if (progress != null) ...[
                                       const SizedBox(height: AppSpacing.md),
                                       progress,
@@ -535,6 +592,8 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                                         'manga-cover-${manga.id}',
                                                       ),
                                                       manga: manga,
+                                                      onStateChanged:
+                                                          coverChanged,
                                                     ),
                                                   ),
                                                 ),
@@ -659,6 +718,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final hasAnyPages = manga.chapters.any(
       (chapter) => chapter.pages.isNotEmpty,
     );
+    final item = MediaDetails.manga(manga, cover: artworkSource);
     return _DetailsActionGrid(
       actions: [
         _DetailsAction(
@@ -685,6 +745,28 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           icon: AppIcons.info,
           label: l10n.detailsMetadata,
           onPressed: _busy ? null : () => _openMetadataOptions(context, manga),
+        ),
+        _DetailsAction(
+          key: const ValueKey('manga-reading-status'),
+          icon: item.status.readingIcon,
+          label: item.status.readingLabel(context),
+          onPressed: () => _changeStatus(context, item),
+        ),
+        _DetailsAction(
+          key: const ValueKey('manga-add-collection'),
+          icon: AppIcons.collectionAdd,
+          label: l10n.detailsCollection,
+          onPressed: () => showMediaCollectionDialog(
+            context,
+            item,
+            accentColor: artworkColor,
+          ),
+        ),
+        _DetailsAction(
+          key: const ValueKey('manga-statistics'),
+          icon: AppIcons.stats,
+          label: l10n.detailsStatistics,
+          onPressed: () => _showStatistics(context, manga),
         ),
         _DetailsAction(
           key: const ValueKey('manga-details-remove'),
@@ -815,9 +897,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 }
 
 class _DetailsHeader extends StatelessWidget {
-  const _DetailsHeader({required this.manga});
+  const _DetailsHeader({required this.manga, required this.onCoverChanged});
 
   final Manga manga;
+  final ValueChanged<MangaCoverState> onCoverChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -839,6 +922,7 @@ class _DetailsHeader extends StatelessWidget {
                   child: MangaCover(
                     key: ValueKey('manga-cover-${manga.id}'),
                     manga: manga,
+                    onStateChanged: onCoverChanged,
                   ),
                 ),
               ),
@@ -920,8 +1004,6 @@ class _MangaHeaderInfo extends StatelessWidget {
     );
   }
 }
-
-enum _MangaMetadataAction { fetch, search }
 
 class _DetailsAction {
   const _DetailsAction({

@@ -1146,6 +1146,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusWatching => 'Watching';
 
   @override
+  String get statusReading => 'Reading';
+
+  @override
+  String get mangaReadingStatus => 'Reading status';
+
+  @override
+  String get mangaTotalPages => 'Total pages';
+
+  @override
+  String get mangaLastRead => 'Last read';
+
+  @override
+  String get metadataFetchOption => 'Fetch automatically';
+
+  @override
+  String get metadataManualOption => 'Search manually';
+
+  @override
+  String get metadataFetchOptionHint =>
+      'Use the linked entry or look for an exact match.';
+
+  @override
   String get statusCompleted => 'Completed';
 
   @override
@@ -2148,15 +2170,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mangaDetailsMetadataNone =>
       'No metadata yet. Lookup uses Shikimori and works offline once cached.';
-
-  @override
-  String get mangaMetadataFetch => 'Fetch automatically';
-
-  @override
-  String get mangaMetadataFetchHint => 'Find and apply the best match';
-
-  @override
-  String get mangaMetadataSearch => 'Search manually';
 
   @override
   String get mangaMetadataSearchOptionHint =>

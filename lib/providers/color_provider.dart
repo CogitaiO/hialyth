@@ -53,21 +53,25 @@ final artworkColorProvider = FutureProvider.autoDispose.family<Color?, String>((
 ) async {
   if (source.trim().isEmpty) return null;
   try {
-    final argb = await _extractArtworkColor(ref, artworkSource(source));
+    final image = artworkSource(source);
+    final argb = await _extractArtworkColor(ref, image);
     final color = argb == null ? null : Color(argb);
-    _artworkColorCache[source] = color;
+    if (ref.mounted) _artworkColorCache[source] = (image, color);
     return color;
   } catch (_) {
     return null;
   }
 });
 
-final _artworkColorCache = <String, Color?>{};
+final _artworkColorCache = <String, (ImageProvider, Color?)>{};
 
-bool hasCachedArtworkColor(String source) =>
-    _artworkColorCache.containsKey(source);
+bool hasCachedArtworkColor(String source) {
+  final cached = _artworkColorCache[source];
+  if (cached == null) return false;
+  return cached.$1 is! RevisionFileImage || cached.$1 == artworkSource(source);
+}
 
-Color? cachedArtworkColor(String source) => _artworkColorCache[source];
+Color? cachedArtworkColor(String source) => _artworkColorCache[source]?.$2;
 
 Future<int?> _extractArtworkColor(Ref ref, ImageProvider image) async {
   final stream = ResizeImage(

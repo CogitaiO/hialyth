@@ -144,6 +144,7 @@ class MangaCoverCache {
         if (await temp.exists()) await temp.delete();
         return null;
       }
+      _probeCache.remove(target.path);
       return target.path;
     } catch (_) {
       return null;
@@ -194,7 +195,7 @@ class MangaCoverCache {
     final cached = _probeCache[path];
     if (cached != null &&
         cached.length == stat.size &&
-        cached.modifiedMilliseconds == stat.modified.millisecondsSinceEpoch) {
+        cached.modifiedMicroseconds == stat.modified.microsecondsSinceEpoch) {
       _probeCache
         ..remove(path)
         ..[path] = cached;
@@ -209,9 +210,18 @@ class MangaCoverCache {
     } finally {
       await handle.close();
     }
+    _cacheProbe(path, stat, dimensions);
+    return dimensions;
+  }
+
+  static void _cacheProbe(
+    String path,
+    FileStat stat,
+    MangaImageDimensions? dimensions,
+  ) {
     final entry = _CoverProbeCacheEntry(
       length: stat.size,
-      modifiedMilliseconds: stat.modified.millisecondsSinceEpoch,
+      modifiedMicroseconds: stat.modified.microsecondsSinceEpoch,
       dimensions: dimensions,
     );
     _probeCache
@@ -220,7 +230,18 @@ class MangaCoverCache {
     while (_probeCache.length > _probeCacheLimit) {
       _probeCache.remove(_probeCache.keys.first);
     }
-    return dimensions;
+  }
+
+  /// A valid header may still be followed by a truncated image. Keep the
+  /// failed revision out of later palette, reader and action-sheet lookups.
+  static void recordDecodeFailure(String path) {
+    final cached = _probeCache[path];
+    if (cached == null) return;
+    _probeCache[path] = _CoverProbeCacheEntry(
+      length: cached.length,
+      modifiedMicroseconds: cached.modifiedMicroseconds,
+      dimensions: null,
+    );
   }
 
   static bool isManualCoverSourceKey(String? sourceKey) =>
@@ -240,56 +261,143 @@ class MangaCoverCache {
   };
 
   /// Resolves the explicit cover state from [manga] without decoding pixels.
+  ///
+  /// Precedence is: an explicit manual local page, then a valid cached
+  /// metadata cover, then the scanned local cover. When several candidates
+  /// exist, malformed cache headers are skipped so bad cached bytes never hide
+  /// a valid local cover.
+  ///
   /// Existing cached files resolve to [MangaCoverState.loading] with
   /// [MangaCoverState.hasCachedFile] set; missing files resolve to an error
-  /// state (unless a usable metadata fallback exists).
-  static MangaCoverState resolveState(Manga manga) {
+  /// state (unless a usable fallback exists).
+  static MangaCoverState resolveState(Manga manga, {bool probeHeaders = true}) {
+    final candidates = _orderedCandidates(manga);
+    if (candidates.isEmpty) return const MangaCoverState.missing();
+    if (candidates.length == 1) {
+      final only = candidates.single;
+      if (_fileExists(only.path)) {
+        return _loading(only);
+      }
+      return MangaCoverState.error(
+        failure: MangaCoverFailure.fileMissing,
+        path: only.path,
+        origin: only.origin,
+        focus: only.focus,
+      );
+    }
+    if (probeHeaders) {
+      for (final candidate in candidates) {
+        if (_hasReadableImageHeader(candidate.path)) {
+          return _loading(candidate);
+        }
+      }
+    }
+    // Keep the old loading -> decode-error path for a lone corrupt/occupied
+    // file instead of reporting it as missing.
+    for (final candidate in candidates) {
+      if (_fileExists(candidate.path)) {
+        return _loading(candidate);
+      }
+    }
+    final first = candidates.first;
+    return MangaCoverState.error(
+      failure: MangaCoverFailure.fileMissing,
+      path: first.path,
+      origin: first.origin,
+      focus: first.focus,
+    );
+  }
+
+  /// Returns the next usable cover after [failedPaths] failed to probe or
+  /// decode, or null when no other valid candidate remains.
+  static MangaCoverState? resolveFallback(
+    Manga manga, {
+    required Set<String> failedPaths,
+  }) {
+    for (final candidate in _orderedCandidates(manga)) {
+      if (failedPaths.contains(candidate.path)) continue;
+      if (_fileExists(candidate.path)) {
+        return _loading(candidate);
+      }
+    }
+    return null;
+  }
+
+  static List<_MangaCoverCandidate> _orderedCandidates(Manga manga) {
     final focus = focusFromSourceKey(manga.coverSourceKey);
     final manual = isManualCoverSourceKey(manga.coverSourceKey);
     final primary = (manga.coverCachePath ?? '').trim();
     final metadata = (manga.metadataCoverCachePath ?? '').trim();
-    if (primary.isEmpty && metadata.isEmpty) {
-      return const MangaCoverState.missing();
-    }
-    if (primary.isNotEmpty && File(primary).existsSync()) {
-      return MangaCoverState.loading(
-        path: primary,
-        origin: manual ? MangaCoverOrigin.manual : MangaCoverOrigin.scanned,
-        focus: focus,
-        hasCachedFile: true,
+    final candidates = <_MangaCoverCandidate>[];
+    void add(String path, MangaCoverOrigin origin, MangaCoverFocus cropFocus) {
+      if (path.isEmpty) return;
+      if (candidates.any((candidate) => candidate.path == path)) return;
+      candidates.add(
+        _MangaCoverCandidate(path: path, origin: origin, focus: cropFocus),
       );
     }
-    if (metadata.isNotEmpty && File(metadata).existsSync()) {
-      return MangaCoverState.loading(
-        path: metadata,
-        origin: MangaCoverOrigin.metadata,
-        hasCachedFile: true,
-      );
-    }
-    if (primary.isNotEmpty) {
-      return MangaCoverState.error(
-        failure: MangaCoverFailure.fileMissing,
-        path: primary,
-        origin: manual ? MangaCoverOrigin.manual : MangaCoverOrigin.scanned,
-        focus: focus,
-      );
-    }
-    return MangaCoverState.error(
-      failure: MangaCoverFailure.fileMissing,
-      path: metadata,
-      origin: MangaCoverOrigin.metadata,
-    );
+
+    if (manual) add(primary, MangaCoverOrigin.manual, focus);
+    add(metadata, MangaCoverOrigin.metadata, MangaCoverFocus.left);
+    if (!manual) add(primary, MangaCoverOrigin.scanned, focus);
+    return candidates;
   }
+
+  static MangaCoverState _loading(_MangaCoverCandidate candidate) =>
+      MangaCoverState.loading(
+        path: candidate.path,
+        origin: candidate.origin,
+        focus: candidate.focus,
+        hasCachedFile: true,
+      );
+
+  static bool _fileExists(String path) {
+    try {
+      return File(path).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _hasReadableImageHeader(String path) {
+    try {
+      final stat = File(path).statSync();
+      if (stat.type != FileSystemEntityType.file) return false;
+      final cached = _probeCache[path];
+      if (cached != null &&
+          cached.length == stat.size &&
+          cached.modifiedMicroseconds == stat.modified.microsecondsSinceEpoch) {
+        return cached.dimensions != null;
+      }
+      final dimensions = probeDimensionsSync(path);
+      _cacheProbe(path, stat, dimensions);
+      return dimensions != null;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class _MangaCoverCandidate {
+  const _MangaCoverCandidate({
+    required this.path,
+    required this.origin,
+    required this.focus,
+  });
+
+  final String path;
+  final MangaCoverOrigin origin;
+  final MangaCoverFocus focus;
 }
 
 class _CoverProbeCacheEntry {
   const _CoverProbeCacheEntry({
     required this.length,
-    required this.modifiedMilliseconds,
+    required this.modifiedMicroseconds,
     required this.dimensions,
   });
 
   final int length;
-  final int modifiedMilliseconds;
+  final int modifiedMicroseconds;
   final MangaImageDimensions? dimensions;
 }

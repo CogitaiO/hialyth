@@ -2,6 +2,7 @@ import '../repositories/anime_repository.dart';
 import '../repositories/manga_repository.dart';
 import '../../domain/anime.dart';
 import '../../domain/manga.dart';
+import '../../domain/media_details.dart';
 import 'genre_facets.dart';
 import 'metadata_request.dart';
 import 'metadata_source.dart';
@@ -145,16 +146,16 @@ class BulkMetadataRefreshService {
         progress(null);
         continue;
       }
-      final (title, query, aliases, bound, genres) = switch (item) {
+      final (media, query, aliases, bound, genres) = switch (item) {
         Anime a => (
-          a.title,
+          MediaDetails.anime(a),
           a.title,
           [if (a.scanTitle != null) a.scanTitle!],
           a.hasMetadata,
           a.genres,
         ),
         Manga m => (
-          m.title,
+          MediaDetails.manga(m),
           cleanMangaTitle(m.title),
           m.alternativeTitles.map(cleanMangaTitle),
           m.hasMetadata,
@@ -172,16 +173,19 @@ class BulkMetadataRefreshService {
       if (!needed) {
         job._skipped++;
       } else {
-        progress(title);
+        progress(media.title);
         final request = MetadataRequest(isCancelled: isCancelled);
         onRequest?.call(request);
         try {
-          final details = await request.match(
-            source,
-            kind,
-            query,
-            aliases: aliases,
-          );
+          // A bulk update explicitly targets the selected source. Reuse an
+          // existing ID only within that source, even if the title changed.
+          final linkedId = media.externalId?.trim();
+          final details =
+              media.source == source.id &&
+                  linkedId != null &&
+                  linkedId.isNotEmpty
+              ? await request.details(source, kind, linkedId)
+              : await request.match(source, kind, query, aliases: aliases);
           request.check();
           if (details == null) {
             count(MetadataReason.empty);
@@ -218,7 +222,7 @@ class BulkMetadataRefreshService {
       }
       if (!retryable) pending.remove(id);
       processed++;
-      progress(title);
+      progress(media.title);
     }
     return BulkRefreshReport(
       total: job._total,

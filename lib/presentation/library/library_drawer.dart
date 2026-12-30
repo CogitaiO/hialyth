@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../domain/anime.dart';
+import '../../domain/media_status.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/media_collections.dart';
 import '../../providers/media_library_mode.dart';
 import '../../providers/scan_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -14,6 +16,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
 import '../manga/manga_folder_actions.dart';
+import '../manga/reading_status.dart';
 import '../settings/settings_screen.dart';
 import '../debug/showcase_console_screen.dart';
 import 'library_drawer_host.dart';
@@ -145,7 +148,7 @@ class _AnimeDrawerBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final statusCounts = ref.watch(libraryStatusCountsProvider);
-    final collections = ref.watch(allCollectionsProvider);
+    final collections = ref.watch(mediaCollectionNamesProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
 
@@ -301,9 +304,49 @@ class _MangaDrawerBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(mangaFoldersProvider);
     final scan = ref.watch(mangaScanProvider);
+    final shelf = ref.watch(mangaShelfProvider);
+    final collections = ref.watch(mediaCollectionNamesProvider);
+    void select({MediaStatus? status, String? collection}) {
+      ref
+          .read(mangaShelfProvider.notifier)
+          .select(status: status, collection: collection);
+      LibraryDrawerHost.close(context);
+    }
+
     return Column(
       children: [
-        const Expanded(child: SizedBox.shrink()),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            children: [
+              _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
+              _DrawerDestination(
+                label: context.l10n.libraryAllTitles,
+                icon: AppIcons.all,
+                selected: shelf.collection == null && shelf.status == null,
+                onTap: () => select(),
+              ),
+              for (final status in MediaStatus.values) ...[
+                const SizedBox(height: AppSpacing.xs),
+                _DrawerDestination(
+                  key: ValueKey('manga-filter-${status.name}'),
+                  label: status.readingLabel(context),
+                  icon: status.readingIcon,
+                  selected: shelf.status == status,
+                  onTap: () => select(status: status),
+                ),
+              ],
+              if (collections.isNotEmpty)
+                _DrawerSectionHeader(context.l10n.libraryCollections),
+              for (final name in collections)
+                _CollectionDestination(
+                  name: name,
+                  selected: shelf.collection == name,
+                  onTap: () => select(collection: name),
+                ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
           child: Column(

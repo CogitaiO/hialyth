@@ -2143,6 +2143,48 @@ abstract class AppLocalizations {
   /// **'Watching'**
   String get statusWatching;
 
+  /// No description provided for @statusReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get statusReading;
+
+  /// No description provided for @mangaReadingStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading status'**
+  String get mangaReadingStatus;
+
+  /// No description provided for @mangaTotalPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Total pages'**
+  String get mangaTotalPages;
+
+  /// No description provided for @mangaLastRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Last read'**
+  String get mangaLastRead;
+
+  /// No description provided for @metadataFetchOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch automatically'**
+  String get metadataFetchOption;
+
+  /// No description provided for @metadataManualOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Search manually'**
+  String get metadataManualOption;
+
+  /// No description provided for @metadataFetchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the linked entry or look for an exact match.'**
+  String get metadataFetchOptionHint;
+
   /// No description provided for @statusCompleted.
   ///
   /// In en, this message translates to:
@@ -3756,24 +3798,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No metadata yet. Lookup uses Shikimori and works offline once cached.'**
   String get mangaDetailsMetadataNone;
-
-  /// No description provided for @mangaMetadataFetch.
-  ///
-  /// In en, this message translates to:
-  /// **'Fetch automatically'**
-  String get mangaMetadataFetch;
-
-  /// No description provided for @mangaMetadataFetchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Find and apply the best match'**
-  String get mangaMetadataFetchHint;
-
-  /// No description provided for @mangaMetadataSearch.
-  ///
-  /// In en, this message translates to:
-  /// **'Search manually'**
-  String get mangaMetadataSearch;
 
   /// No description provided for @mangaMetadataSearchOptionHint.
   ///

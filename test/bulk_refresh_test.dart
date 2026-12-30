@@ -103,6 +103,53 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'bulk refresh reuses a chosen ID within the active source for both kinds',
+    () async {
+      final source = _FakeSource(
+        searchResults: {},
+        details: {
+          for (final id in ['12', '34'])
+            id: MetadataDetails(
+              source: 'anilist',
+              externalId: id,
+              title: 'Remote $id',
+            ),
+        },
+      );
+      final service = _service(
+        source: source,
+        animes: [
+          Anime()
+            ..id = 1
+            ..title = 'Local show'
+            ..metadataSource = source.id
+            ..metadataExternalId = '12',
+        ],
+        mangas: [
+          Manga()
+            ..id = 1
+            ..title = 'Local book'
+            ..metadataSource = source.id
+            ..externalId = '34',
+        ],
+        applyAnime: (_, _, {required replaceCover}) async => true,
+      );
+      for (final scope in [BulkRefreshScope.anime, BulkRefreshScope.manga]) {
+        final report = await service.refresh(
+          scope: scope,
+          mode: BulkRefreshMode.all,
+          sourceId: source.id,
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        expect(report.updated, 1);
+      }
+      expect(source.queries, isEmpty);
+      expect(source.fetched, ['12', '34']);
+    },
+  );
+
+  test(
     'bulk refresh missing metadata applies only a unique exact match',
     () async {
       final source = _FakeSource(

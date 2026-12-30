@@ -9,9 +9,11 @@ import '../data/repositories/manga_repository.dart';
 import '../data/services/manga_cover_cache.dart';
 import '../data/services/manga_image_limits.dart';
 import '../data/services/manga_metadata_service.dart';
+import '../data/services/media_metadata_lookup.dart';
 import '../data/services/metadata_source.dart';
 import '../data/services/metadata_request.dart';
 import '../domain/manga.dart';
+import '../domain/media_details.dart';
 import 'manga_provider.dart';
 import 'metadata_provider.dart';
 import 'settings_provider.dart';
@@ -107,24 +109,18 @@ class MangaMetadataController {
     final query = cleanMangaTitle(manga.title);
     final job = request ?? MetadataRequest();
     try {
-      final candidates = await search(query, request: job);
-      if (candidates.isEmpty) {
-        return MangaLookupResult(
-          query: query,
-          issue: const MetadataFailure(MetadataReason.empty),
-        );
+      final result = await resolveMediaMetadata(
+        media: MediaDetails.manga(manga),
+        query: query,
+        aliases: manga.alternativeTitles.map(cleanMangaTitle),
+        sources: sources,
+        search: () => search(query, request: job),
+      );
+      final match = result.match;
+      if (match == null) {
+        return MangaLookupResult(query: query, candidates: result.choices);
       }
-      final exact = exactMetadataMatches(candidates, [
-        query,
-        ...manga.alternativeTitles.map(cleanMangaTitle),
-      ]);
-      if (exact.length != 1 ||
-          (manga.hasMetadata &&
-              (manga.metadataSource != exact.single.source ||
-                  manga.externalId != exact.single.externalId))) {
-        return MangaLookupResult(query: query, candidates: candidates);
-      }
-      return await selectCandidate(manga, exact.single, request: job);
+      return await selectCandidate(manga, match, request: job);
     } catch (error) {
       return MangaLookupResult(query: query, issue: metadataFailure(error));
     }

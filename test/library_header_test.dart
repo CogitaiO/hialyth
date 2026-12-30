@@ -266,6 +266,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
     for (final label in [
+      'Browse',
+      'Reading',
+      'Planned',
+      'Completed',
+      'Dropped',
       'Add manga folder',
       'Rescan manga',
       'Manga folders',
@@ -277,10 +282,6 @@ void main() {
         reason: label,
       );
     }
-    expect(
-      find.descendant(of: find.byType(Drawer), matching: find.text('Browse')),
-      findsNothing,
-    );
     expect(
       find.descendant(of: find.byType(Drawer), matching: find.text('Watching')),
       findsNothing,

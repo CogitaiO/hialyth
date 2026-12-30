@@ -437,7 +437,10 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
         _chapterIndex = clamped.chapter;
         _page = clamped.page;
         _mode = initialMode;
-        _completed = manga.completed || (prefs?.completed ?? false);
+        // A manual change in details takes precedence over an old mirror.
+        _completed =
+            manga.completed ||
+            (manga.readingStatus == null && (prefs?.completed ?? false));
         _saver = saver;
         _loadProblem = null;
         _progressUnavailable = false;

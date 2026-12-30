@@ -1,14 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nekaido_pre/providers/library_provider.dart';
 
-import '../../../../core/operation.dart';
 import '../../../../domain/anime.dart';
-import '../../../../providers/repositories_provider.dart';
+import '../../../domain/media_details.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
-import '../../../theme/app_motion.dart';
 import '../../../widgets/artwork_theme_scope.dart';
 import '../../../core/localization/l10n.dart';
 import 'collection_dialog.dart';
@@ -109,32 +106,11 @@ class AnimeDialogs {
     Color? accentColor, {
     String? artworkSource,
   }) {
-    final allCollections = ref.read(allCollectionsProvider);
-    final availableCollections = allCollections
-        .where((c) => !anime.customCollections.contains(c))
-        .toList();
-    final repository = ref.read(animeRepoProvider);
-    showDialog<void>(
-      context: context,
-      animationStyle: AppMotion.isReduced(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      builder: (_) => ArtworkThemeScope(
-        artworkColor: accentColor,
-        artworkSource: artworkSource,
-        builder: (dialogContext) => CollectionDialog(
-          collections: availableCollections,
-          accentColor: dialogContext.appTheme.accent,
-          onSave: (name) async {
-            if (!anime.customCollections.contains(name)) {
-              final outcome = await repository.addToCollection(anime.id, name);
-              if (outcome is OperationFailure) {
-                Error.throwWithStackTrace(outcome.cause, outcome.stack);
-              }
-            }
-          },
-        ),
-      ),
+    showMediaCollectionDialog(
+      context,
+      MediaDetails.anime(anime),
+      accentColor: accentColor,
+      artworkSource: artworkSource,
     );
   }
 

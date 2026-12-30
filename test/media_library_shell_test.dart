@@ -13,6 +13,7 @@ import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/domain/media_status.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/main.dart' show MyApp, StartupErrorApp;
 import 'package:nekaido_pre/presentation/anime_details/anime_details_screen.dart';
@@ -23,6 +24,7 @@ import 'package:nekaido_pre/presentation/manga/manga_details_screen.dart';
 import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
+import 'package:nekaido_pre/providers/media_collections.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
@@ -96,6 +98,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
   bool disableAnimations = false,
   MangaScanner? mangaScanner,
   MangaRepository? mangaRepository,
+  List<Anime> anime = const [],
   Stream<List<Manga>> Function()? mangaStream,
   Widget? root,
 }) async {
@@ -130,7 +133,7 @@ Future<({ProviderContainer container, SharedPreferences prefs})> _mountShell(
     retry: (_, _) => null,
     overrides: [
       sharedPrefsProvider.overrideWithValue(prefs),
-      libraryProvider.overrideWith((ref) => Stream.value(<Anime>[])),
+      libraryProvider.overrideWith((ref) => Stream.value(anime)),
       scannerProvider.overrideWithValue(
         FileDiscoveryService(_UnusedAnimeRepository()),
       ),
@@ -368,6 +371,57 @@ void main() {
     expect(find.byType(MangaLibraryScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+  });
+
+  testWidgets('shared collection keeps both titles with the same database id', (
+    tester,
+  ) async {
+    final manga = makeManga('Book')
+      ..id = 1
+      ..readingStatus = MediaStatus.dropped
+      ..customCollections = ['Shared', 'Books'];
+    final anime = Anime()
+      ..id = 1
+      ..title = 'Show'
+      ..customCollections = ['Shared'];
+    final mounted = await _mountShell(
+      tester,
+      anime: [anime],
+      mangaStream: () => Stream.value([manga, makeManga('Other')..id = 2]),
+      prefValues: {'library_media_mode': 'manga'},
+    );
+    final container = mounted.container;
+    final menu = find
+        .byKey(const ValueKey('library-menu-button'))
+        .hitTestable();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('manga-filter-dropped')));
+    await tester.pumpAndSettle();
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Shared'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shared'));
+    await tester.pumpAndSettle();
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    expect(find.text('2 titles'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('media-mode-anime')));
+    container.read(selectedSidebarIndexProvider.notifier).select(5);
+    container.read(selectedCollectionProvider.notifier).select('Shared');
+    await tester.pumpAndSettle();
+    expect(container.read(mediaCollectionNamesProvider), ['Books', 'Shared']);
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    container.read(selectedCollectionProvider.notifier).select('Books');
+    await tester.pumpAndSettle();
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Show'), findsNothing);
   });
 
   testWidgets('hidden manga tab keeps the library stream paused', (
