@@ -16,6 +16,28 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/parser_feedback")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "share") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val json = call.arguments as? String
+                if (json.isNullOrBlank() || json.toByteArray().size > 8192 || isFinishing || isDestroyed) {
+                    result.error("unavailable", "Cannot share this example", null)
+                    return@setMethodCallHandler
+                }
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, json)
+                }
+                try {
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(null)
+                } catch (_: RuntimeException) {
+                    result.error("unavailable", "Cannot open sharing", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/player_ui")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -62,6 +84,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/parser_feedback")
+            .setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hialyth/direct_storage")
             .setMethodCallHandler(null)
         directStorage?.close()

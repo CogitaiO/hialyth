@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/providers/player/external_media_discovery.dart';
+import 'package:nekaido_pre/providers/player/missing_track_check.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -68,6 +69,34 @@ void main() {
       );
       expect(opaque.index, isNull);
       expect(scans, 3);
+    },
+  );
+
+  test(
+    'missing-track check sees new provider files before cache expiry',
+    () async {
+      final video = document('Orbit/01.mkv');
+      var scans = 0;
+      mockDocuments((call) async {
+        scans++;
+        return {
+          'complete': true,
+          'entries': [
+            for (final name in ['01.mkv', if (scans > 1) '01.srt'])
+              {
+                'relativePath': name,
+                'uri': document('Orbit/$name'),
+                'isDirectory': false,
+              },
+          ],
+        };
+      });
+      final discovery = ExternalMediaDiscovery();
+      expect((await discovery.discover(video)).tracksFor(video), isEmpty);
+      final fresh = await discoverMediaForMissingTrackCheck(discovery, video);
+      expect(fresh?.tracksFor(video).single.location, document('Orbit/01.srt'));
+      expect(await discovery.discover(video), same(fresh));
+      expect(scans, 2);
     },
   );
 

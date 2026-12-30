@@ -17,6 +17,7 @@ import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../../utils/media_label_formatter.dart';
 import '../../../widgets/metadata_tags.dart';
+import '../../widgets/parser_feedback_dialog.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
@@ -495,6 +496,14 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                 icon: const Icon(AppIcons.more),
                 tooltip: context.l10n.detailsMoreOptions,
                 onSelected: (value) {
+                  if (value == 'feedback') {
+                    final dialog = ParserFeedbackDialog.episode(
+                      video: widget.path,
+                      group: widget.anime.title,
+                    );
+                    showDialog<void>(context: context, builder: (_) => dialog);
+                    return;
+                  }
                   if (value == 'folder') {
                     if (locationPath != null) {
                       _openFolder(locationPath, platform);
@@ -517,6 +526,10 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                       value: 'folder',
                       child: Text(context.l10n.detailsOpenFileLocation),
                     ),
+                  PopupMenuItem(
+                    value: 'feedback',
+                    child: Text(context.l10n.feedbackStart),
+                  ),
                 ],
               ),
             ),

@@ -757,6 +757,504 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get playerTrackOff;
 
+  /// No description provided for @playerTrackDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Track details'**
+  String get playerTrackDetails;
+
+  /// No description provided for @playerTrackDetailsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Details for {name}'**
+  String playerTrackDetailsFor(String name);
+
+  /// No description provided for @playerTrackEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get playerTrackEmbedded;
+
+  /// No description provided for @playerTrackExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External'**
+  String get playerTrackExternal;
+
+  /// No description provided for @playerTrackOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get playerTrackOriginal;
+
+  /// No description provided for @playerTrackDub.
+  ///
+  /// In en, this message translates to:
+  /// **'Dub'**
+  String get playerTrackDub;
+
+  /// No description provided for @playerTrackMvo.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-voice translation'**
+  String get playerTrackMvo;
+
+  /// No description provided for @playerTrackDvo.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-voice translation'**
+  String get playerTrackDvo;
+
+  /// No description provided for @playerTrackVo.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice-over'**
+  String get playerTrackVo;
+
+  /// No description provided for @playerTrackCommentary.
+  ///
+  /// In en, this message translates to:
+  /// **'Commentary'**
+  String get playerTrackCommentary;
+
+  /// No description provided for @playerTrackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio description'**
+  String get playerTrackDescription;
+
+  /// No description provided for @playerTrackFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full subtitles'**
+  String get playerTrackFull;
+
+  /// No description provided for @playerTrackSigns.
+  ///
+  /// In en, this message translates to:
+  /// **'Signs & songs'**
+  String get playerTrackSigns;
+
+  /// No description provided for @playerTrackForced.
+  ///
+  /// In en, this message translates to:
+  /// **'Forced'**
+  String get playerTrackForced;
+
+  /// No description provided for @playerTrackSdh.
+  ///
+  /// In en, this message translates to:
+  /// **'SDH'**
+  String get playerTrackSdh;
+
+  /// No description provided for @playerTrackKaraoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Karaoke'**
+  String get playerTrackKaraoke;
+
+  /// No description provided for @playerTrackDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get playerTrackDefault;
+
+  /// No description provided for @playerTrackUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain'**
+  String get playerTrackUncertain;
+
+  /// No description provided for @playerTrackMultiple.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiple languages'**
+  String get playerTrackMultiple;
+
+  /// No description provided for @playerTrackStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get playerTrackStudio;
+
+  /// No description provided for @playerTrackRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get playerTrackRole;
+
+  /// No description provided for @playerTrackLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get playerTrackLanguage;
+
+  /// No description provided for @playerTrackLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Labels'**
+  String get playerTrackLabels;
+
+  /// No description provided for @playerTrackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Original title'**
+  String get playerTrackTitle;
+
+  /// No description provided for @playerTrackFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File name'**
+  String get playerTrackFile;
+
+  /// No description provided for @playerTrackRawLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language tag'**
+  String get playerTrackRawLanguage;
+
+  /// No description provided for @playerTrackWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong result?'**
+  String get playerTrackWrong;
+
+  /// No description provided for @feedbackStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a parsing error'**
+  String get feedbackStart;
+
+  /// No description provided for @feedbackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Check a specific file'**
+  String get feedbackMissing;
+
+  /// No description provided for @feedbackPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'One example only. Nothing is saved or sent automatically.'**
+  String get feedbackPrivacy;
+
+  /// No description provided for @feedbackIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'What went wrong?'**
+  String get feedbackIssue;
+
+  /// No description provided for @feedbackSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Track selection'**
+  String get feedbackSelection;
+
+  /// No description provided for @feedbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get feedbackTitle;
+
+  /// No description provided for @feedbackSeason.
+  ///
+  /// In en, this message translates to:
+  /// **'Season'**
+  String get feedbackSeason;
+
+  /// No description provided for @feedbackEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode'**
+  String get feedbackEpisode;
+
+  /// No description provided for @feedbackGrouping.
+  ///
+  /// In en, this message translates to:
+  /// **'Series grouping'**
+  String get feedbackGrouping;
+
+  /// No description provided for @feedbackObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Local result'**
+  String get feedbackObserved;
+
+  /// No description provided for @feedbackExpected.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected result'**
+  String get feedbackExpected;
+
+  /// No description provided for @feedbackExpectedLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected language (e.g. English or ja)'**
+  String get feedbackExpectedLanguage;
+
+  /// No description provided for @feedbackExpectedGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected series title'**
+  String get feedbackExpectedGroup;
+
+  /// No description provided for @feedbackExpectedFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected filename with extension'**
+  String get feedbackExpectedFile;
+
+  /// No description provided for @feedbackCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check in this episode’s folder'**
+  String get feedbackCheck;
+
+  /// No description provided for @feedbackNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'No track of this type was found with that name.'**
+  String get feedbackNoFile;
+
+  /// No description provided for @feedbackDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Several files have this name. A single match couldn’t be confirmed.'**
+  String get feedbackDuplicate;
+
+  /// No description provided for @feedbackUnmatched.
+  ///
+  /// In en, this message translates to:
+  /// **'The file was found but didn’t match this episode.'**
+  String get feedbackUnmatched;
+
+  /// No description provided for @feedbackAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'The player already lists this file as attached.'**
+  String get feedbackAttached;
+
+  /// No description provided for @feedbackNotAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'The file matched this episode, but the player didn’t attach it.'**
+  String get feedbackNotAttached;
+
+  /// No description provided for @feedbackUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get feedbackUnknown;
+
+  /// No description provided for @feedbackPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'A · Before your change'**
+  String get feedbackPrevious;
+
+  /// No description provided for @feedbackPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'A · Player choice'**
+  String get feedbackPlaying;
+
+  /// No description provided for @feedbackIntended.
+  ///
+  /// In en, this message translates to:
+  /// **'B · Expected track'**
+  String get feedbackIntended;
+
+  /// No description provided for @feedbackReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on'**
+  String get feedbackReason;
+
+  /// No description provided for @feedbackNoEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching clues'**
+  String get feedbackNoEvidence;
+
+  /// No description provided for @feedbackConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicting clues'**
+  String get feedbackConflict;
+
+  /// No description provided for @feedbackNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby episode names'**
+  String get feedbackNearby;
+
+  /// No description provided for @feedbackCheckReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching rule'**
+  String get feedbackCheckReason;
+
+  /// No description provided for @feedbackExpectedVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'I expected this file to appear in the track list.'**
+  String get feedbackExpectedVisible;
+
+  /// No description provided for @feedbackNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional names'**
+  String get feedbackNames;
+
+  /// No description provided for @feedbackNamesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The example includes the result, rule details and your correction. Names are optional. Remove personal details before sharing.'**
+  String get feedbackNamesHint;
+
+  /// No description provided for @feedbackVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video filename'**
+  String get feedbackVideo;
+
+  /// No description provided for @feedbackTrackFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Track filename'**
+  String get feedbackTrackFile;
+
+  /// No description provided for @feedbackUnsafe.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a short name without paths, links, IDs or contact details.'**
+  String get feedbackUnsafe;
+
+  /// No description provided for @feedbackInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your correction and any included names. Use a known language, a number up to five digits, or a short name as appropriate.'**
+  String get feedbackInvalid;
+
+  /// No description provided for @feedbackPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview JSON'**
+  String get feedbackPreview;
+
+  /// No description provided for @feedbackReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review this exact text before copying or sharing. You can go back and edit it.'**
+  String get feedbackReview;
+
+  /// No description provided for @feedbackCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy JSON'**
+  String get feedbackCopy;
+
+  /// No description provided for @feedbackShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share JSON'**
+  String get feedbackShare;
+
+  /// No description provided for @feedbackCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard.'**
+  String get feedbackCopied;
+
+  /// No description provided for @feedbackExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open sharing or copy the example. Try again.'**
+  String get feedbackExportFailed;
+
+  /// No description provided for @playerTrackCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the original names and select the track you want.'**
+  String get playerTrackCompare;
+
+  /// No description provided for @playerTrackShowOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Show original names'**
+  String get playerTrackShowOriginal;
+
+  /// No description provided for @playerTrackShowParsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Show parsed labels'**
+  String get playerTrackShowParsed;
+
+  /// No description provided for @playerTrackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing a track?'**
+  String get playerTrackMissing;
+
+  /// No description provided for @playerTrackCheckAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Check external audio'**
+  String get playerTrackCheckAudio;
+
+  /// No description provided for @playerTrackCheckSubs.
+  ///
+  /// In en, this message translates to:
+  /// **'Check external subtitles'**
+  String get playerTrackCheckSubs;
+
+  /// No description provided for @playerTrackChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking local files…'**
+  String get playerTrackChecking;
+
+  /// No description provided for @playerTrackCheckSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Files found: {files} · Matched: {matched} · Attached: {attached}'**
+  String playerTrackCheckSummary(int files, int matched, int attached);
+
+  /// No description provided for @playerTrackUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t check this folder. Make sure the player can read the episode and its track folders.'**
+  String get playerTrackUnavailable;
+
+  /// No description provided for @playerTrackNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported files of this type were found. Check the file extension and the folder next to the episode.'**
+  String get playerTrackNoFiles;
+
+  /// No description provided for @playerTrackNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No file matched this episode. Check that the series, season and episode numbers agree with the video.'**
+  String get playerTrackNoMatch;
+
+  /// No description provided for @playerTrackAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files couldn’t be linked to this episode with confidence. Check that their names match the video.'**
+  String get playerTrackAmbiguous;
+
+  /// No description provided for @playerTrackNotAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Some matching files didn’t load. Check that they’re readable and contain a playable track, then reopen the episode.'**
+  String get playerTrackNotAttached;
+
+  /// No description provided for @playerTrackAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The matching files appear to be loaded. Compare the original names in the track list to find yours.'**
+  String get playerTrackAvailable;
+
   /// No description provided for @playerTrackFallback.
   ///
   /// In en, this message translates to:

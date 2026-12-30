@@ -19,6 +19,8 @@ import 'playback_engine.dart';
 import 'playback_types.dart';
 import 'playback_video.dart';
 import 'external_media_discovery.dart';
+import 'expected_track_check.dart';
+import 'missing_track_check.dart';
 import 'playback_progress_tracker.dart';
 import 'player_lifecycle.dart';
 import 'player_overlay_controller.dart';
@@ -67,7 +69,18 @@ class _TrackChoice<T extends PlaybackTrack> {
   T? applied;
   // Keep the most recent success and any newer commands still in flight.
   // An unsuccessful tap must not discard an earlier successful choice.
-  final manualRequests = <int, ({T track, int index, bool done})>{};
+  final manualRequests = <int, ({T track, int index, bool done, T? before})>{};
+
+  // Engine events may lag a successful command. Never retain inline media
+  // or URI-backed tracks as feedback evidence.
+  T? known;
+  void observe(T track) {
+    known =
+        track.source == PlaybackTrackSource.embedded ||
+            track.source == PlaybackTrackSource.attached
+        ? track
+        : null;
+  }
 }
 
 /// Owns one playback session: load cancellation and ordering, episode
@@ -113,6 +126,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   double? _pendingVolume;
   var _audioChoice = _TrackChoice<PlaybackAudioTrack>();
   var _subtitleChoice = _TrackChoice<PlaybackSubtitleTrack>();
+  ({PlaybackTrack before, PlaybackTrack after})? _lastManualTrackChange;
   bool _acceptTrackEvents = false;
   bool _mediaOpened = false;
   bool _mediaOpening = false;
@@ -139,6 +153,10 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
   Stream<Duration> get positionStream => _engine.positionStream;
   Stream<List<String>> get subtitleStream => _engine.subtitleStream;
   List<String> get currentSubtitleLines => _engine.currentSubtitleLines;
+
+  /// Latest successful manual track change in this playback session.
+  ({PlaybackTrack before, PlaybackTrack after})? get lastManualTrackChange =>
+      _lastManualTrackChange;
 
   PlaybackVideoOutput createVideoOutput(PlaybackVideoConfig config) {
     try {
@@ -487,6 +505,7 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _pendingVolume = null;
     _audioChoice = _TrackChoice();
     _subtitleChoice = _TrackChoice();
+    _lastManualTrackChange = null;
     _acceptTrackEvents = false;
     _mediaOpened = false;
     _mediaOpening = false;
@@ -728,10 +747,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
           track: target,
           index: manual.index,
           done: true,
+          before: manual.before,
         );
       }
       if (request == choice.revision || manual != null) {
         choice.applied = target;
+        choice.observe(target);
         return true;
       }
       final latest = choice.applied;
@@ -836,6 +857,8 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (!_acceptTrackEvents || !_mediaOpened || _mediaOpening) return;
     if (!_current(state.playback.sessionId)) return;
     final audioChanged = state.currentAudio != track.audio;
+    _audioChoice.observe(track.audio);
+    _subtitleChoice.observe(track.subtitle);
     _applyTrackSelection(track);
     if (audioChanged && state.animeId != null) {
       _restoreSubtitles(state.animeId!);
@@ -1043,6 +1066,9 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     _mediaOpening = false;
     _playbackRequested = false;
     _sessionConfirmed = false;
+    _audioChoice = _TrackChoice();
+    _subtitleChoice = _TrackChoice();
+    _lastManualTrackChange = null;
     _lifecycle.cancelNextEpisode();
   }
 
@@ -1052,8 +1078,6 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     if (animeId != state.animeId || path != state.videoPath) {
       _probeRetryOf = null;
     }
-    _audioChoice = _TrackChoice();
-    _subtitleChoice = _TrackChoice();
     final previous = state;
     final generation = _loadGeneration;
     _loadAbort = Completer<void>();
@@ -1545,6 +1569,69 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     }
   }
 
+  bool _canCheckTracks(int session, String path) =>
+      _current(session) &&
+      _mediaOpened &&
+      !state.isLoading &&
+      state.errorCode == null &&
+      state.playback.sessionId == session &&
+      state.videoPath == path;
+
+  Future<ExpectedTrackCheck> checkExpectedFile(
+    PlayerTrackKind kind,
+    String basename,
+  ) async {
+    const unavailable = ExpectedTrackCheck.unavailable();
+    if (!mounted) return unavailable;
+    final session = state.playback.sessionId;
+    final path = state.videoPath;
+    if (path == null || !_canCheckTracks(session, path)) return unavailable;
+    // Sample the engine after discovery, including any late attachments.
+    Iterable<PlaybackTrack> currentTracks() sync* {
+      if (_canCheckTracks(session, path)) {
+        yield* kind == PlayerTrackKind.audio
+            ? state.audioTracks
+            : state.subtitleTracks;
+      }
+    }
+
+    final result = await checkExpectedTrack(
+      discovery: _externalMedia,
+      videoPath: path,
+      kind: kind,
+      basename: basename,
+      engineTracks: currentTracks(),
+      cancellation: _loadAbort?.future,
+    );
+    return _canCheckTracks(session, path) ? result : unavailable;
+  }
+
+  /// Read-only check for external audio or subtitle files of the active episode.
+  Future<MissingTrackCheck> checkMissingTracks(PlayerTrackKind kind) async {
+    if (!mounted) return const MissingTrackCheck.unavailable();
+    final session = state.playback.sessionId;
+    final videoPath = state.videoPath;
+    if (videoPath == null || !_canCheckTracks(session, videoPath)) {
+      return const MissingTrackCheck.unavailable();
+    }
+    final media = await discoverMediaForMissingTrackCheck(
+      _externalMedia,
+      videoPath,
+      cancellation: _loadAbort?.future,
+    );
+    if (!_canCheckTracks(session, videoPath)) {
+      return const MissingTrackCheck.unavailable();
+    }
+    return evaluateMissingTrackCheck(
+      media: media,
+      videoPath: videoPath,
+      kind: kind,
+      engineTracks: kind == PlayerTrackKind.audio
+          ? state.audioTracks
+          : state.subtitleTracks,
+    );
+  }
+
   Future<List<PlaybackExternalTrack>> _applyExternalMedia(
     String videoPath,
     int generation,
@@ -1776,7 +1863,12 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     choice.manual = true;
     choice.requested = track;
     final requests = choice.manualRequests;
-    requests[request] = (track: track, index: index, done: false);
+    requests[request] = (
+      track: track,
+      index: index,
+      done: false,
+      before: choice.known,
+    );
     try {
       if (!await _applyChoice(choice, track, apply, generation, request)) {
         return;
@@ -1812,6 +1904,15 @@ class PlayerNotifier extends StandaloneNotifier<AppPlayerState> {
     choice.requested = latest.track;
     if (!latest.done) return;
     requests.clear();
+    final before = latest.before;
+    if (before != latest.track) {
+      _lastManualTrackChange =
+          before == null ||
+              latest.track.source == PlaybackTrackSource.uri ||
+              latest.track.source == PlaybackTrackSource.data
+          ? null
+          : (before: before, after: latest.track);
+    }
     await _saveManualTrack(animeId, latest.track, latest.index);
   }
 

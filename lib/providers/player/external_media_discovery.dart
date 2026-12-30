@@ -26,15 +26,20 @@ class ExternalMedia {
   final ReleaseMediaIndex? index;
   late final _matcher = ExternalTrackMatcher(index!);
 
-  List<PlaybackExternalTrack> tracksFor(String videoPath) {
+  ExternalTrackMatches? matchesFor(String videoPath) {
     final video = index
         ?.ofKind(ReleaseMediaKind.video)
         .where((file) => file.location == videoPath)
         .firstOrNull;
-    if (video == null) return const [];
+    return video == null ? null : _matcher.match(video);
+  }
+
+  List<PlaybackExternalTrack> tracksFor(String videoPath) {
+    final matches = matchesFor(videoPath);
+    if (matches == null) return const [];
     final seen = <String>{};
     return [
-      for (final match in _matcher.match(video).matched)
+      for (final match in matches.matched)
         if (seen.add(match.file.location)) _candidate(match),
     ];
   }

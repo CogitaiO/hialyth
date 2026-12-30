@@ -569,5 +569,183 @@ void main() {
       expect(backend.audio, [saved]);
       expect(persisted('audio'), saved.id);
     });
+    test(
+      'manual changes keep the latest before/after across kinds and engine lag',
+      () async {
+        const original = PlaybackAudioTrack('1', 'Original', 'ja');
+        const dub = PlaybackAudioTrack('2', 'Dub', 'ru');
+        const later = PlaybackAudioTrack('3', 'Later', 'ru');
+        const full = PlaybackSubtitleTrack('1', 'Full', 'ru');
+        const signs = PlaybackSubtitleTrack('2', 'Signs', 'ru');
+        await open(audio: [original, dub, later], subtitle: [full, signs]);
+        backend.selections.add(
+          const PlaybackTrackSelection(audio: original, subtitle: full),
+        );
+        await pumpEventQueue();
+        notifier.setAudioTrack(dub);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+        // The engine has not reported dub yet; the next change uses the last
+        // successful manual selection as its prior.
+        notifier.setAudioTrack(later);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: dub, after: later));
+        notifier.setSubtitleTrack(signs);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: full, after: signs));
+      },
+    );
+    test('unknown prior and same-track no-op create no example', () async {
+      const original = PlaybackAudioTrack('1', 'Original', 'ja');
+      const dub = PlaybackAudioTrack('2', 'Dub', 'ru');
+      await load();
+      notifier.setAudioTrack(original);
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, isNull);
+      notifier.setAudioTrack(dub);
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, (before: original, after: dub));
+      notifier.setAudioTrack(dub);
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, (before: original, after: dub));
+    });
+    test(
+      'failed manual choice creates no example and keeps the last one',
+      () async {
+        const original = PlaybackAudioTrack('1', 'Original', 'ja');
+        const dub = PlaybackAudioTrack('2', 'Dub', 'ru');
+        const broken = PlaybackAudioTrack('3', 'Broken', 'eng');
+        await open(audio: [original, dub, broken]);
+        backend.selections.add(const PlaybackTrackSelection(audio: original));
+        await pumpEventQueue();
+        backend.blockAudio(broken.id);
+        notifier.setAudioTrack(broken);
+        backend.releaseAudio(broken.id, StateError('failed'));
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, isNull);
+        notifier.setAudioTrack(dub);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+        backend.blockAudio(broken.id);
+        notifier.setAudioTrack(broken);
+        backend.releaseAudio(broken.id, StateError('failed again'));
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+      },
+    );
+    test('automatic and restored changes create no example', () async {
+      const original = PlaybackAudioTrack('1', 'Original', 'ja');
+      const saved = PlaybackAudioTrack('2', 'Saved', 'ru');
+      const other = PlaybackAudioTrack('3', 'Other', 'eng');
+      await open(audio: [original, saved, other]);
+      backend.selections.add(const PlaybackTrackSelection(audio: original));
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, isNull);
+      notifier.setAudioTrack(saved);
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, (before: original, after: saved));
+      backend.selections.add(const PlaybackTrackSelection(audio: original));
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, (before: original, after: saved));
+      restart();
+      await load();
+      await emit(_tracks(a: [original, saved, other]));
+      expect(backend.audio.last, saved);
+      expect(notifier.lastManualTrackChange, isNull);
+      // A restored choice is still the known prior when the engine has not
+      // reported it yet.
+      notifier.setAudioTrack(other);
+      await pumpEventQueue();
+      expect(notifier.lastManualTrackChange, (before: saved, after: other));
+    });
+    test(
+      'obsolete race completions cannot replace the latest manual change',
+      () async {
+        const original = PlaybackAudioTrack('1', 'Original', 'ja');
+        const older = PlaybackAudioTrack('2', 'Old', 'ru');
+        const newer = PlaybackAudioTrack('3', 'New', 'eng');
+        await open(audio: [original, older, newer]);
+        backend.selections.add(const PlaybackTrackSelection(audio: original));
+        await pumpEventQueue();
+        backend.blockAudio(older.id);
+        backend.blockAudio(newer.id);
+        notifier.setAudioTrack(older);
+        notifier.setAudioTrack(newer);
+        backend.releaseAudio(newer.id);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (
+          before: original,
+          after: newer,
+        ));
+        backend.releaseAudio(older.id);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (
+          before: original,
+          after: newer,
+        ));
+        expect(persisted('audio'), newer.id);
+      },
+    );
+    test(
+      'track change tracking clears across episodes, cancellation and dispose',
+      () async {
+        const original = PlaybackAudioTrack('1', 'Original', 'ja');
+        const dub = PlaybackAudioTrack('2', 'Dub', 'ru');
+        await open(audio: [original, dub]);
+        backend.selections.add(const PlaybackTrackSelection(audio: original));
+        await pumpEventQueue();
+        notifier.setAudioTrack(dub);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+        await load(second);
+        expect(notifier.lastManualTrackChange, isNull);
+        await emit(_tracks(a: [original, dub]));
+        backend.selections.add(const PlaybackTrackSelection(audio: original));
+        await pumpEventQueue();
+        notifier.setAudioTrack(dub);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+        notifier.cancelPendingLoad();
+        expect(notifier.lastManualTrackChange, isNull);
+        await load(second);
+        await emit(_tracks(a: [original, dub]));
+        backend.selections.add(const PlaybackTrackSelection(audio: original));
+        await pumpEventQueue();
+        notifier.setAudioTrack(dub);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, (before: original, after: dub));
+        notifier.dispose();
+        expect(notifier.lastManualTrackChange, isNull);
+      },
+    );
+    test(
+      'URI and data track changes are omitted from retained changes',
+      () async {
+        const original = PlaybackAudioTrack('1', 'Original', 'ja');
+        const uri = PlaybackAudioTrack(
+          '/tmp/private-track.mka',
+          'Private',
+          'ru',
+          source: PlaybackTrackSource.uri,
+        );
+        const data = PlaybackSubtitleTrack(
+          '1: inline subtitle payload',
+          'Inline',
+          'ru',
+          source: PlaybackTrackSource.data,
+        );
+        await open(audio: [original, uri], subtitle: [data]);
+        backend.selections.add(
+          const PlaybackTrackSelection(audio: original, subtitle: _autoS),
+        );
+        await pumpEventQueue();
+        notifier.setAudioTrack(uri);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, isNull);
+        notifier.setSubtitleTrack(data);
+        await pumpEventQueue();
+        expect(notifier.lastManualTrackChange, isNull);
+      },
+    );
   });
 }
