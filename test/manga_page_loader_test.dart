@@ -7,6 +7,8 @@ import 'package:nekaido_pre/data/services/manga_documents.dart';
 import 'package:nekaido_pre/data/services/manga_page_loader.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 
+import 'manga_test_support.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -22,7 +24,7 @@ void main() {
 
   MangaPage filePage(String name, List<int> bytes) {
     final file = File('${temp.path}/$name');
-    file.writeAsBytesSync(bytes);
+    file.writeAsBytesSync([...testPngBytes, ...bytes]);
     return MangaPage.image(source: file.path);
   }
 
@@ -30,29 +32,31 @@ void main() {
     final a = filePage('a.jpg', [1, 2, 3, 4]);
     final b = filePage('b.jpg', [5, 6, 7, 8]);
     final c = filePage('c.jpg', [9, 10, 11, 12]);
+    final budget = 2 * (testPngBytes.length + 4);
     final loader = MangaPageLoader(
-      maxBytes: 8,
+      maxBytes: budget,
       documents: const MangaDocuments(),
     );
 
     await loader.load(a);
     await loader.load(b);
     expect(loader.cachedEntries, 2);
-    expect(loader.cachedBytes, 8);
+    expect(loader.cachedBytes, budget);
 
     // Touch a so b becomes the least recently used entry.
     await loader.load(a);
     await loader.load(c);
     expect(loader.cachedEntries, 2);
-    expect(loader.cachedBytes, 8);
+    expect(loader.cachedBytes, budget);
 
     // a is still served from cache even after its source disappears.
     File(a.source).deleteSync();
-    expect(await loader.load(a), [1, 2, 3, 4]);
+    expect(await loader.load(a), [...testPngBytes, 1, 2, 3, 4]);
 
-    final huge = filePage('huge.jpg', List.filled(9, 1));
-    expect(await loader.load(huge), hasLength(9));
-    expect(loader.cachedBytes, lessThanOrEqualTo(8));
+    final huge = filePage('huge.jpg', List.filled(budget, 1));
+    expect(await loader.load(huge), hasLength(testPngBytes.length + budget));
+    expect(loader.peek(huge), isNull);
+    expect(loader.cachedBytes, lessThanOrEqualTo(budget));
 
     final generation = loader.generation;
     loader.clear();
@@ -69,7 +73,7 @@ void main() {
     final loader = MangaPageLoader(maxBytes: 1024);
     final future = loader.load(page);
     loader.clear();
-    expect(await future, [1, 2, 3]);
+    expect(await future, [...testPngBytes, 1, 2, 3]);
     // Allow the completion callback to run after clear().
     await Future<void>.delayed(Duration.zero);
     expect(loader.cachedEntries, 0);

@@ -1,14 +1,15 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/anime.dart';
 import '../../core/localization/l10n.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
 import '../../widgets/anime_artwork.dart';
+import '../../widgets/library_card.dart';
+import '../../widgets/media_card.dart';
 import '../anime_details/anime_details_screen.dart';
 import '../player/player_screen.dart';
 
@@ -88,13 +89,12 @@ class ContinueWatchingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appTheme;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final ambient = anime.ambientColorValue;
-    final accent = ambient == null ? scheme.primary : Color(ambient);
-    final ink = AppSurfaces.accentInk(accent);
+    final accent = ambient == null ? colors.accent : Color(ambient);
+    final ink = colors.accentInkFor(accent);
     final printColor = ambient == null
         ? colors.cardSurface
-        : AppSurfaces.artworkWash(accent, colors.cardSurface, strength: .22);
+        : colors.artworkWash(accent, colors.cardSurface, strength: .22);
     final next = anime.nextEpisodeToPlay;
     final episodeNumber = next == null
         ? 0
@@ -205,7 +205,7 @@ class ContinueWatchingCard extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               minimumSize: Size.zero,
                               backgroundColor: ink,
-                              foregroundColor: AppPalette.onAccent(ink),
+                              foregroundColor: colors.onAccentFor(ink),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.s14,
                               ),
@@ -230,16 +230,16 @@ class ContinueWatchingCard extends StatelessWidget {
   }
 }
 
-class AnimeListTile extends StatelessWidget {
+class AnimeListTile extends ConsumerWidget {
   const AnimeListTile({super.key, required this.anime});
   final Anime anime;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appTheme;
     final progress = anime.watchProgress.clamp(0.0, 1.0);
     final swatch = anime.ambientColorValue;
-    final progressInk = AppSurfaces.accentInk(
-      swatch == null ? Theme.of(context).colorScheme.primary : Color(swatch),
+    final progressInk = colors.accentInkFor(
+      swatch == null ? colors.accent : Color(swatch),
     );
     final (status, statusColor) = switch (anime.status) {
       AnimeStatus.planned => (context.l10n.statusPlanned, colors.statusPlanned),
@@ -255,86 +255,68 @@ class AnimeListTile extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: colors.container,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _details(context, anime),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 54,
-                  height: 76,
-                  child: AnimeArtwork(
-                    cover: anime.coverUrl,
-                    title: anime.title,
-                    radius: 10,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        anime.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 5),
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: statusColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              '$status · ${anime.progressFraction}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall!
-                                  .copyWith(color: colors.textMuted),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (progress > 0) ...[
-                        const SizedBox(height: 9),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 3,
-                            color: progressInk,
-                            backgroundColor: colors.borderSubtle,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (progress > 0) ...[
-                  const SizedBox(width: 12),
-                  Text(
-                    anime.progressPercentage,
-                    style: Theme.of(context).textTheme.labelMedium!
-                        .copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
+      child: LibraryListCard(
+        onTap: () => _details(context, anime),
+        onLongPress: () => showAnimeActionsSheet(context, ref, anime),
+        backgroundColor: colors.container,
+        hoverBackgroundColor: colors.containerHigh,
+        borderRadius: AppRadii.xl,
+        contentPadding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+        cover: AnimeArtwork(
+          cover: anime.coverUrl,
+          title: anime.title,
+          radius: 10,
         ),
+        coverWidth: 54,
+        coverHeight: 76,
+        coverRadius: 0,
+        coverGap: 12,
+        title: anime.title,
+        titleMaxLines: 1,
+        titleSubtitleGap: 5,
+        subtitle: Row(
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: statusColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                '$status · ${anime.progressFraction}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall!
+                    .copyWith(color: colors.textMuted),
+              ),
+            ),
+          ],
+        ),
+        belowSubtitle: progress > 0
+            ? Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: LibraryCardProgress(
+                  value: progress,
+                  color: progressInk,
+                  borderRadius: AppRadii.pill,
+                ),
+              )
+            : null,
+        trailingInsideTapTarget: true,
+        trailing: progress > 0
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(
+                  anime.progressPercentage,
+                  style: Theme.of(context).textTheme.labelMedium!
+                      .copyWith(color: colors.textMuted),
+                ),
+              )
+            : null,
       ),
     );
   }

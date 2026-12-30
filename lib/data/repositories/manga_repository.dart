@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:isar_community/isar.dart';
 
 import '../../domain/manga.dart';
+import '../../domain/media_status.dart';
 import '../services/manga_archive_types.dart';
 import '../services/manga_content_hash.dart';
 import '../services/manga_cover_cache.dart';
@@ -143,6 +144,17 @@ class MangaRepository {
 
   Future<List<Manga>> getAllMangas() async =>
       _sorted(await db.mangas.where().findAll());
+
+  Future<Set<String>> manualCoverPaths() async {
+    final paths = await db.mangas
+        .filter()
+        .coverSourceKeyEqualTo('manual')
+        .or()
+        .coverSourceKeyStartsWith('manual:')
+        .coverCachePathProperty()
+        .findAll();
+    return paths.whereType<String>().toSet();
+  }
 
   Future<Manga?> getMangaById(Id id) => db.mangas.get(id);
 
@@ -386,6 +398,8 @@ class MangaRepository {
     ..currentChapterKey = incoming.currentChapterKey
     ..completed = incoming.completed
     ..completedAt = incoming.completedAt
+    ..readingStatus = incoming.readingStatus
+    ..customCollections = [...incoming.customCollections]
     ..addedAt = incoming.dateAdded
     ..dateAdded = incoming.dateAdded
     ..lastReadAt = incoming.lastReadAt
@@ -714,8 +728,11 @@ class MangaRepository {
     final key = previous.currentChapterKey;
     if (key.isNotEmpty) {
       final byKey = previous.chapterIndexByKey(key);
-      if (byKey != null) return previous.chapters[byKey];
+      return byKey == null ? null : previous.chapters[byKey];
     }
+    // Positional fallback is only valid for legacy keyless progress. A
+    // non-empty unresolved key must never be remapped to a neighbouring
+    // chapter through the display index.
     if (previous.currentChapter >= 0 &&
         previous.currentChapter < previous.chapters.length) {
       return previous.chapters[previous.currentChapter];
@@ -826,6 +843,8 @@ class MangaRepository {
 
   static void _applyProgress(Manga updated, Manga previous) {
     updated
+      ..readingStatus = previous.readingStatus
+      ..customCollections = [...previous.customCollections]
       ..dateAdded = previous.dateAdded
       ..lastReadAt = previous.lastReadAt
       ..completed = previous.completed
@@ -944,7 +963,19 @@ class MangaRepository {
 
     final chapterIndex = resolvedIndex;
     if (chapterIndex != null) {
-      final pages = updated.chapters[chapterIndex].pages;
+      final chapter = updated.chapters[chapterIndex];
+      // Keep the previously saved key as an alias when progress migrated to a
+      // different primary key. A later scan can still resolve the old key
+      // without guessing from the clamped display index.
+      if (previous.currentChapterKey.isNotEmpty &&
+          resolvedKey != previous.currentChapterKey &&
+          !chapter.mergedSourceKeys.contains(previous.currentChapterKey)) {
+        chapter.mergedSourceKeys = [
+          ...chapter.mergedSourceKeys,
+          previous.currentChapterKey,
+        ];
+      }
+      final pages = chapter.pages;
       updated
         ..currentChapter = chapterIndex
         ..currentPage = pages.isEmpty ? 0 : page.clamp(0, pages.length - 1)
@@ -1074,6 +1105,32 @@ class MangaRepository {
     });
   }
 
+  Future<bool> addToCollection(Id id, String name) => _writeTxn(() async {
+    final trimmed = name.trim();
+    final manga = await db.mangas.get(id);
+    if (manga == null || trimmed.isEmpty) return false;
+    if (!manga.customCollections.contains(trimmed)) {
+      manga.customCollections = [...manga.customCollections, trimmed];
+      await db.mangas.put(manga);
+    }
+    return true;
+  });
+
+  /// Change the library label without moving the bookmark or recording a read.
+  Future<bool> updateReadingStatus(Id id, MediaStatus status) =>
+      _writeTxn(() async {
+        final manga = await db.mangas.get(id);
+        if (manga == null) return false;
+        manga
+          ..readingStatus = status
+          ..completed = status == MediaStatus.completed;
+        manga.completedAt = manga.completed
+            ? manga.completedAt ?? DateTime.now()
+            : null;
+        await db.mangas.put(manga);
+        return true;
+      });
+
   /// Legacy index-based save used by older callers and migration tests.
   Future<MangaProgress?> saveProgress(Id id, int chapter, int page) =>
       _writeTxn(() async {
@@ -1143,6 +1200,7 @@ class MangaRepository {
     }
     manga
       ..completed = true
+      ..readingStatus = MediaStatus.completed
       ..completedAt = now
       ..lastReadAt = now;
     await db.mangas.put(manga);
@@ -1257,10 +1315,10 @@ class MangaRepository {
         ];
         manga.chapters = nextChapters;
         final currentKey = manga.currentChapterKey;
-        final pointsToRemoved =
-            currentKey.isEmpty ||
-            currentKey == removed.stableKey ||
-            removed.mergedSourceKeys.contains(currentKey);
+        final pointsToRemoved = currentKey.isEmpty
+            ? manga.currentChapter == index
+            : (currentKey == removed.stableKey ||
+                  removed.mergedSourceKeys.contains(currentKey));
         if (pointsToRemoved && duplicates.isNotEmpty) {
           final replacement = duplicates.first;
           manga
@@ -1272,18 +1330,21 @@ class MangaRepository {
                 ? 0
                 : manga.currentPage.clamp(0, replacement.pages.length - 1);
         } else if (pointsToRemoved) {
-          // Keep the key so the saved position can restore if the source does.
+          // Keep the saved key and raw page so the exact position restores if
+          // the source returns. Only the visible hint index is clamped.
+          if (currentKey.isEmpty) {
+            manga.currentChapterKey = removed.stableKey.isNotEmpty
+                ? removed.stableKey
+                : 'legacy:index:$index';
+          }
           manga.currentChapter = nextChapters.isEmpty
               ? 0
               : manga.currentChapter.clamp(0, nextChapters.length - 1);
-          if (nextChapters.isNotEmpty) {
-            final pages = nextChapters[manga.clampedChapter].pages;
-            manga.currentPage = pages.isEmpty
-                ? 0
-                : manga.currentPage.clamp(0, pages.length - 1);
-          } else {
-            manga.currentPage = 0;
-          }
+          if (manga.currentPage < 0) manga.currentPage = 0;
+        } else if (currentKey.isEmpty && manga.currentChapter > index) {
+          // A keyless bookmark on a later chapter follows its chapter after an
+          // earlier chapter is removed.
+          manga.currentChapter = manga.currentChapter - 1;
         }
         await db.mangas.put(manga);
         return manga;
@@ -1350,6 +1411,104 @@ class MangaRepository {
         return primary;
       });
 
+  static void _writeSignatureValue(StringBuffer buffer, Object? value) {
+    if (value == null) {
+      buffer.write('-;');
+      return;
+    }
+    final text = value.toString();
+    buffer
+      ..write(text.length)
+      ..write(':')
+      ..write(text)
+      ..write(';');
+  }
+
+  static void _writeSignatureList(
+    StringBuffer buffer,
+    List<Object?> values,
+    void Function(StringBuffer, Object?) writeValue,
+  ) {
+    buffer
+      ..write(values.length)
+      ..write(':');
+    for (final value in values) {
+      writeValue(buffer, value);
+    }
+  }
+
+  static String _mangaSignature(Manga manga) {
+    final buffer = StringBuffer();
+    void write(Object? value) => _writeSignatureValue(buffer, value);
+    void writePage(MangaPage page) {
+      write(page.source);
+      write(page.archiveEntry);
+      write(page.aspectRatio);
+      write(page.size);
+      write(page.crc32);
+      write(page.contentHash);
+      _writeSignatureList(buffer, page.alternatives, (buffer, alternative) {
+        final value = alternative as MangaPageSource;
+        _writeSignatureValue(buffer, value.source);
+        _writeSignatureValue(buffer, value.archiveEntry);
+      });
+    }
+
+    write(manga.sourceKey);
+    write(manga.title);
+    write(manga.rootPath);
+    write(manga.relativePath);
+    write(manga.folderPath);
+    write(manga.coverCachePath);
+    write(manga.coverSourceKey);
+    write(manga.currentChapter);
+    write(manga.currentPage);
+    write(manga.currentChapterKey);
+    write(manga.completed);
+    write(manga.readingStatus?.name);
+    _writeSignatureList(buffer, manga.customCollections, _writeSignatureValue);
+    write(manga.completedAt?.microsecondsSinceEpoch);
+    write(manga.addedAt.microsecondsSinceEpoch);
+    write(manga.dateAdded.microsecondsSinceEpoch);
+    write(manga.lastReadAt?.microsecondsSinceEpoch);
+    write(manga.description);
+    _writeSignatureList(buffer, manga.genres, _writeSignatureValue);
+    _writeSignatureList(buffer, manga.alternativeTitles, _writeSignatureValue);
+    write(manga.author);
+    write(manga.status);
+    write(manga.year);
+    write(manga.metadataSource);
+    write(manga.externalId);
+    write(manga.metadataCoverUrl);
+    write(manga.metadataCoverCachePath);
+    write(manga.metadataUpdatedAt?.microsecondsSinceEpoch);
+    write(manga.duplicateGroup);
+    _writeSignatureList(
+      buffer,
+      manga.duplicateSourceKeys,
+      _writeSignatureValue,
+    );
+    _writeSignatureList(buffer, manga.mergedSourceKeys, _writeSignatureValue);
+    _writeSignatureList(buffer, manga.chapters, (buffer, chapter) {
+      final value = chapter as MangaChapter;
+      _writeSignatureValue(buffer, value.title);
+      _writeSignatureValue(buffer, value.source);
+      _writeSignatureValue(buffer, value.isArchive);
+      _writeSignatureValue(buffer, value.stableKey);
+      _writeSignatureValue(buffer, value.contentHash);
+      _writeSignatureValue(buffer, value.sizeSignature);
+      _writeSignatureValue(buffer, value.fastHash);
+      _writeSignatureValue(buffer, value.sourceStamp);
+      _writeSignatureValue(buffer, value.duplicateGroup);
+      _writeSignatureList(buffer, value.duplicateKeys, _writeSignatureValue);
+      _writeSignatureList(buffer, value.mergedSourceKeys, _writeSignatureValue);
+      _writeSignatureList(buffer, value.pages, (buffer, page) {
+        writePage(page as MangaPage);
+      });
+    });
+    return buffer.toString();
+  }
+
   /// Applies fingerprint duplicate links and confirmed merge decisions across
   /// every stored title (including duplicates coming from different roots).
   Future<List<Manga>> resolveLibraryDuplicates(
@@ -1410,6 +1569,9 @@ class MangaRepository {
         );
       });
       final snapshotIds = {for (final manga in snapshot.mangas) manga.id};
+      final before = <Id, String>{
+        for (final manga in snapshot.mangas) manga.id: _mangaSignature(manga),
+      };
       applyCachedHashes(snapshot.mangas);
 
       final resolution = await resolveMangaDuplicatesAsync(
@@ -1426,22 +1588,30 @@ class MangaRepository {
         knownMismatches: knownMismatches,
       );
 
+      final resolved = resolution.mangas;
+      final resolvedIds = {for (final manga in resolved) manga.id};
+      final toDelete = [
+        for (final id in snapshotIds)
+          if (!resolvedIds.contains(id)) id,
+      ];
+      final toPut = <Manga>[
+        for (final manga in resolved)
+          if (before[manga.id] != _mangaSignature(manga)) manga,
+      ];
+      final out = List<Manga>.from(resolved);
+      sortMangas(out);
+
       var committed = false;
       var saved = const <Manga>[];
       await db.writeTxn(() async {
         if (_mutationEpoch() != snapshot.epoch) return;
-        final resolved = resolution.mangas;
-        final resolvedIds = {for (final manga in resolved) manga.id};
-        for (final id in snapshotIds) {
-          if (!resolvedIds.contains(id)) await db.mangas.delete(id);
+        for (final id in toDelete) {
+          await db.mangas.delete(id);
         }
-        final out = <Manga>[];
-        for (final manga in resolved) {
+        for (final manga in toPut) {
           await db.mangas.put(manga);
-          out.add(manga);
         }
-        sortMangas(out);
-        _markMutated();
+        if (toDelete.isNotEmpty || toPut.isNotEmpty) _markMutated();
         saved = out;
         committed = true;
       });
@@ -1483,6 +1653,7 @@ class MangaRepository {
   /// the user's local cover cache.
   Future<Manga?> updateMetadata(
     Id id, {
+    Manga? expected,
     required String? description,
     required List<String> genres,
     required List<String> alternativeTitles,
@@ -1497,18 +1668,59 @@ class MangaRepository {
   }) => _writeTxn(() async {
     final manga = await db.mangas.get(id);
     if (manga == null) return null;
-    manga
-      ..description = description
-      ..genres = genres
-      ..alternativeTitles = alternativeTitles
-      ..author = author
-      ..status = status
-      ..year = year
-      ..metadataSource = metadataSource
-      ..externalId = externalId
-      ..metadataCoverUrl = metadataCoverUrl
-      ..metadataCoverCachePath = metadataCoverCachePath
-      ..metadataUpdatedAt = metadataUpdatedAt;
+    if (expected != null &&
+        (manga.sourceKey != expected.sourceKey ||
+            manga.metadataSource != expected.metadataSource ||
+            manga.externalId != expected.externalId ||
+            manga.metadataUpdatedAt != expected.metadataUpdatedAt)) {
+      return null;
+    }
+    // A sparse refresh from the same binding preserves previously resolved
+    // metadata instead of clearing it. A binding change replaces every
+    // source-owned field so old-source metadata cannot leak to the new source.
+    final sameBinding =
+        manga.metadataSource == metadataSource &&
+        manga.externalId == externalId;
+    if (sameBinding) {
+      if (description != null && description.trim().isNotEmpty) {
+        manga.description = description;
+      }
+      if (genres.isNotEmpty) manga.genres = genres;
+      if (alternativeTitles.isNotEmpty) {
+        manga.alternativeTitles = alternativeTitles;
+      }
+      if (author.trim().isNotEmpty) manga.author = author;
+      if (status != null && status.trim().isNotEmpty) manga.status = status;
+      if (year != null) manga.year = year;
+      final incomingCoverUrl = metadataCoverUrl;
+      if (incomingCoverUrl != null && incomingCoverUrl.trim().isNotEmpty) {
+        final sameCoverUrl = incomingCoverUrl == manga.metadataCoverUrl;
+        manga.metadataCoverUrl = incomingCoverUrl;
+        if (metadataCoverCachePath != null) {
+          manga.metadataCoverCachePath = metadataCoverCachePath;
+        } else if (!sameCoverUrl) {
+          // A new URL without downloaded bytes must not reuse stale artwork.
+          manga.metadataCoverCachePath = null;
+        }
+      }
+      manga
+        ..metadataSource = metadataSource
+        ..externalId = externalId
+        ..metadataUpdatedAt = metadataUpdatedAt;
+    } else {
+      manga
+        ..description = description
+        ..genres = genres
+        ..alternativeTitles = alternativeTitles
+        ..author = author
+        ..status = status
+        ..year = year
+        ..metadataSource = metadataSource
+        ..externalId = externalId
+        ..metadataCoverUrl = metadataCoverUrl
+        ..metadataCoverCachePath = metadataCoverCachePath
+        ..metadataUpdatedAt = metadataUpdatedAt;
+    }
     await db.mangas.put(manga);
     return manga;
   });

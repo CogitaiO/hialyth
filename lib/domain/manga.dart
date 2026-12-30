@@ -1,5 +1,7 @@
 import 'package:isar_community/isar.dart';
 
+import 'media_status.dart';
+
 part 'manga.g.dart';
 
 /// A locally scanned manga title. Stored in a dedicated Isar database
@@ -38,6 +40,22 @@ class Manga {
 
   bool completed = false;
   DateTime? completedAt;
+
+  /// Older records and newly scanned titles follow the reader's progress
+  /// until the user chooses a status. `status` below belongs to the publisher.
+  @Enumerated(EnumType.name)
+  MediaStatus? readingStatus;
+  List<String> customCollections = [];
+
+  @ignore
+  MediaStatus get libraryStatus =>
+      readingStatus ??
+      (completed
+          ? MediaStatus.completed
+          : hasReadingProgress
+          ? MediaStatus.active
+          : MediaStatus.planned);
+
   DateTime addedAt = DateTime.now();
   DateTime dateAdded = DateTime.now();
   DateTime? lastReadAt;

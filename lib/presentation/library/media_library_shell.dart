@@ -2,17 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/library_provider.dart';
-import '../../providers/manga_provider.dart';
+import '../../providers/media_library_mode.dart';
 import '../../theme/app_breakpoints.dart';
 import '../../theme/app_theme_extension.dart';
 import '../library_screen.dart';
 import '../manga/manga_library_screen.dart';
 import 'library_drawer.dart';
 import 'library_drawer_host.dart';
+import 'library_mode_tiles.dart';
 
 /// Top-level library host with an IndexedStack so both libraries keep their
-/// scroll/filter state. The shared toolbar inside each library owns the
-/// Anime | Manga switch, and one drawer host serves both modes on phones.
+/// scroll/filter state. One shared bottom Anime/Manga switcher and one drawer
+/// host serve both modes.
 class MediaLibraryShell extends ConsumerWidget {
   const MediaLibraryShell({super.key, this.showcaseMode = false});
 
@@ -44,6 +45,7 @@ class MediaLibraryShell extends ConsumerWidget {
                 ],
               ),
             ),
+            bottomNavigationBar: const LibraryModeTiles(),
           ),
         );
       },

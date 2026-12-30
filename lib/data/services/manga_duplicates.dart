@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../domain/manga.dart';
+import '../../domain/media_status.dart';
 import 'manga_archive_types.dart';
 import 'manga_content_hash.dart';
 import 'manga_filename_parser.dart';
@@ -227,6 +228,12 @@ void mergeChapterInto(MangaChapter target, MangaChapter other) {
 }
 
 void mergeTitleInto(Manga target, Manga other) {
+  target.customCollections = {
+    ...target.customCollections,
+    ...other.customCollections,
+  }.toList();
+  final primaryCompletion = target.completedAt;
+  target.readingStatus ??= other.readingStatus;
   final existingKeys = <String>{
     if (target.sourceKey.isNotEmpty) target.sourceKey,
     ...target.mergedSourceKeys,
@@ -269,6 +276,13 @@ void mergeTitleInto(Manga target, Manga other) {
       ..metadataUpdatedAt = other.metadataUpdatedAt;
   }
 
+  if ((target.coverCachePath ?? '').trim().isEmpty &&
+      (other.coverCachePath ?? '').trim().isNotEmpty) {
+    target
+      ..coverCachePath = other.coverCachePath
+      ..coverSourceKey = other.coverSourceKey;
+  }
+
   final targetProgress = target.hasReadingProgress
       ? target.lastReadAt ?? DateTime.fromMillisecondsSinceEpoch(0)
       : null;
@@ -284,6 +298,12 @@ void mergeTitleInto(Manga target, Manga other) {
       ..completed = other.completed
       ..completedAt = other.completedAt
       ..lastReadAt = other.lastReadAt;
+  }
+  if (target.readingStatus != null) {
+    target.completed = target.readingStatus == MediaStatus.completed;
+    target.completedAt = target.completed
+        ? primaryCompletion ?? other.completedAt
+        : null;
   }
 }
 
@@ -760,12 +780,36 @@ Future<MangaDuplicateResolution> resolveMangaDuplicatesAsync(
   final legacyTitleKeys = _legacyTitleDecisionKeys(options.mergedGroups);
   final visited = <int>{};
   final mergedAway = <Manga>{};
+  final titleTokens = <Set<String>>[];
+  final tokenIndex = <String, List<int>>{};
+  for (var index = 0; index < list.length; index++) {
+    final tokens = <String>{};
+    for (final chapter in list[index].chapters) {
+      final signature = chapter.sizeSignature;
+      if (signature == null) continue;
+      tokens.add('s:$signature');
+      if (chapter.fastHash != null) tokens.add('f:${chapter.fastHash}');
+    }
+    titleTokens.add(tokens);
+    for (final token in tokens) {
+      tokenIndex.putIfAbsent(token, () => []).add(index);
+    }
+  }
 
   for (var i = 0; i < list.length; i++) {
     if (visited.contains(i)) continue;
     final groupIndices = <int>[i];
     visited.add(i);
-    for (var j = i + 1; j < list.length; j++) {
+    final candidateIndices = <int>{};
+    for (final token in titleTokens[i]) {
+      candidateIndices.addAll(tokenIndex[token]!);
+    }
+    final candidates =
+        candidateIndices
+            .where((index) => index > i && !visited.contains(index))
+            .toList()
+          ..sort();
+    for (final j in candidates) {
       if (visited.contains(j)) continue;
       if (mangaTitlesMatchByFingerprint(
         list[i],

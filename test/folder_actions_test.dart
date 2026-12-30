@@ -39,12 +39,10 @@ Future<void> _pumpDetails(
       overrides: [
         animeRepoProvider.overrideWithValue(_UnusedRepository()),
         sharedPrefsProvider.overrideWithValue(prefs),
-        animeDetailsProvider(
-          anime.id,
-        ).overrideWith((ref) => Stream.value(anime)),
-        animeColorProvider(
-          animeColorTarget(anime),
-        ).overrideWith((ref) async => null),
+        animeDetailsProvider(anime.id)
+            .overrideWith((ref) => Stream.value(anime)),
+        animeColorProvider(animeColorTarget(anime))
+            .overrideWith((ref) async => null),
       ],
       child: MaterialApp(
         theme: AppTheme.dark().copyWith(platform: platform),
@@ -93,6 +91,50 @@ void main() {
     messenger.setMockMethodCallHandler(documents, null);
     messenger.setMockMethodCallHandler(window, null);
   });
+
+  testWidgets(
+    'episode menu previews a correction without changing the library',
+    (tester) async {
+      final anime = Anime()
+        ..id = 1
+        ..title = 'Orbit'
+        ..episodePaths = ['content://example/document/Orbit%20S01E02.mkv'];
+      await _pumpDetails(
+        tester,
+        size: const Size(390, 800),
+        platform: TargetPlatform.android,
+        anime: anime,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(EpisodeRow).first,
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report a parsing error'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Episode'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '3');
+      await tester.ensureVisible(find.text('Preview JSON'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview JSON'));
+      await tester.pumpAndSettle();
+      final text = tester
+          .widget<Text>(find.byKey(const ValueKey('feedback-json')))
+          .data!;
+      expect(text, contains('"expected": 3'));
+      expect(text, contains('"value": 2'));
+      expect(text, isNot(contains('Orbit')));
+      expect(text, isNot(contains('content:')));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(anime.title, 'Orbit');
+      expect(anime.episodePaths.single, contains('S01E02'));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Android details omits open-location actions for content URIs while keeping metadata',
@@ -280,6 +322,35 @@ void main() {
     },
   );
 
+  testWidgets(
+    'failed status change stays on details and reports a local error',
+    (tester) async {
+      final anime = Anime()
+        ..id = 5
+        ..title = 'Orbit Status'
+        ..status = AnimeStatus.planned
+        ..episodePaths = const ['/anime/01.mkv'];
+      await _pumpDetails(
+        tester,
+        size: const Size(390, 800),
+        platform: TargetPlatform.android,
+        anime: anime,
+      );
+
+      await tester.tap(find.text('Planned').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Completed').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+      expect(
+        find.text('The operation could not be completed. Try again.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'OSUtils guards document URIs, empty paths, and non-desktop platforms',
     () async {
@@ -330,6 +401,140 @@ void main() {
       await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.android);
       await OSUtils.openFolder(' /tmp/anime ', platform: TargetPlatform.linux);
       expect(launched, ['/tmp/anime']);
+    },
+  );
+
+  test(
+    'OSUtils reports failed launchers and nonzero exits without throwing',
+    () async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isFalse,
+      );
+
+      OSUtils.setLauncherForTest(null);
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 2, '', ''),
+      );
+      addTearDown(() => OSUtils.setProcessRunnerForTest(null));
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isFalse,
+      );
+
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 1, '', ''),
+      );
+      expect(
+        await OSUtils.openFolder(r'C:\Anime', platform: TargetPlatform.windows),
+        isTrue,
+      );
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.macOS),
+        isFalse,
+      );
+
+      OSUtils.setProcessRunnerForTest(
+        (executable, arguments) async => ProcessResult(1, 0, '', ''),
+      );
+      expect(
+        await OSUtils.openFolder('/tmp/anime', platform: TargetPlatform.linux),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Linux details reports a localized message when the folder launcher fails',
+    (tester) async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      final dir = Directory.systemTemp.createTempSync('hialyth-m6-fail-');
+      addTearDown(() => dir.delete(recursive: true));
+      final episode = File('${dir.path}/Orbit - 01.mkv')..createSync();
+      final anime = Anime()
+        ..id = 6
+        ..title = 'Orbit Launcher Failure'
+        ..folderPath = dir.path
+        ..episodePaths = [episode.path];
+
+      await _pumpDetails(
+        tester,
+        size: const Size(1280, 720),
+        platform: TargetPlatform.linux,
+        anime: anime,
+      );
+
+      await tester.tap(find.text('Open folder'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final episodeMore = find.descendant(
+        of: find.byType(EpisodeRow).first,
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      await tester.tap(episodeMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open file location'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'details title menu reports a localized message when the folder launcher fails',
+    (tester) async {
+      OSUtils.setLauncherForTest((path) async {
+        throw StateError('launcher unavailable');
+      });
+      final dir = Directory.systemTemp.createTempSync('hialyth-m6-fail-menu-');
+      addTearDown(() => dir.delete(recursive: true));
+      final episode = File('${dir.path}/Orbit - 01.mkv')..createSync();
+      final anime = Anime()
+        ..id = 7
+        ..title = 'Orbit Menu Launcher Failure'
+        ..folderPath = dir.path
+        ..episodePaths = [episode.path];
+
+      await _pumpDetails(
+        tester,
+        size: const Size(1280, 720),
+        platform: TargetPlatform.linux,
+        anime: anime,
+      );
+
+      final titleMore = find.descendant(
+        of: find.byType(LeftControlPanel),
+        matching: find.byType(PopupMenuButton<String>),
+      );
+      await tester.tap(titleMore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open folder in file manager'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Could not open the folder. Make sure a file manager is available and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

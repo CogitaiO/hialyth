@@ -6,12 +6,21 @@ import 'package:collection/collection.dart';
 import '../../utils/media_label_formatter.dart';
 
 class MangaArchiveException implements Exception {
-  const MangaArchiveException(this.message);
+  const MangaArchiveException(this.message, {this.cause});
 
   final String message;
+  final Object? cause;
 
   @override
   String toString() => message;
+}
+
+class CorruptMangaEntry extends MangaArchiveException {
+  const CorruptMangaEntry({super.cause}) : super('Corrupt archive entry.');
+}
+
+class MangaEntryTooLarge extends MangaArchiveException {
+  const MangaEntryTooLarge() : super('Archive entry is too large to open.');
 }
 
 class MangaArchiveEntry {

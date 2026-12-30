@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/domain/manga.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/manga/manga_chapter_sheet.dart';
@@ -136,6 +137,27 @@ void main() {
     }
   });
 
+  testWidgets('short landscape keeps chapter navigation and list reachable', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(640, 280));
+    final manga = _manga([
+      _chapter('One', 2, key: 'one'),
+      _chapter('Two', 2, key: 'two'),
+    ], title: 'Последняя станция · Last stop · 次の電車 ' * 4);
+    await _openSheet(tester, manga, currentChapter: 0, textScale: 2);
+    final list = find.byType(ListView);
+    expect(tester.getSize(list).height, greaterThanOrEqualTo(48));
+    final next = find.byKey(const ValueKey('manga-chapter-next'));
+    await tester.ensureVisible(next);
+    await tester.pumpAndSettle();
+    expect(next.hitTestable(), findsOneWidget);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'chapter sheet names the manga, highlights the current chapter and demotes merged sources at 320 dp',
     (tester) async {
@@ -263,6 +285,7 @@ void main() {
         manga,
         onRemoveChapter: (item, chapter) async {
           removed.add(chapter.title);
+          return const Applied(null);
         },
       );
 
@@ -364,9 +387,11 @@ void main() {
         manga,
         onRemoveChapter: (item, chapter) async {
           removed.add(chapter.title);
+          return const Applied(null);
         },
         onHideDuplicate: (item, chapter) async {
           hidden.add(chapter.title);
+          return const Applied(null);
         },
       );
 
@@ -393,4 +418,65 @@ void main() {
       );
     },
   );
+
+  testWidgets('failed chapter action stays open and can be retried', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(390, 800));
+    final duplicate = _chapter(
+      'Ch 1',
+      2,
+      key: 'ch1',
+      duplicateGroup: 'chapter:dup',
+      duplicateKeys: const ['folder:copy'],
+    );
+    final manga = _manga([duplicate]);
+    var calls = 0;
+    await _openSheet(
+      tester,
+      manga,
+      onHideDuplicate: (item, chapter) async {
+        calls++;
+        if (calls == 1) {
+          return OperationFailure(
+            OperationAttempt('mutation'),
+            'mutation',
+            StateError('failed'),
+            StackTrace.current,
+            reason: FailureReason.writeRejected,
+          );
+        }
+        return const Applied(null);
+      },
+    );
+
+    Future<void> hide() async {
+      await tester.tap(find.byKey(const ValueKey('manga-chapter-menu-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('manga-chapter-hide-action-0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Hide'));
+      await tester.pumpAndSettle();
+    }
+
+    await hide();
+    expect(calls, 1);
+    expect(
+      find.byKey(const ValueKey('manga-chapter-sheet-title')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The operation could not be completed. Try again.'),
+      findsOneWidget,
+    );
+
+    await hide();
+    expect(calls, 2);
+    expect(
+      find.byKey(const ValueKey('manga-chapter-sheet-title')),
+      findsNothing,
+    );
+  });
 }

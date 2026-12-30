@@ -47,6 +47,18 @@ abstract final class AppMotion {
   static Duration resolveDuration(BuildContext context, Duration duration) =>
       isReduced(context) ? Duration.zero : duration;
 
+  static AnimationStyle popup(BuildContext context) => isReduced(context)
+      ? AnimationStyle.noAnimation
+      : const AnimationStyle(
+          duration: medium,
+          curve: enter,
+          reverseCurve: exit,
+        );
+
+  static AnimationStyle sheet(BuildContext context) => isReduced(context)
+      ? AnimationStyle.noAnimation
+      : const AnimationStyle(duration: page, reverseDuration: medium);
+
   /// Context-free counterpart for callers that already hold the preference.
   /// [decorative] is retained for source compatibility; reduced motion now
   /// makes every visual transition instantaneous, not only decorative ones.

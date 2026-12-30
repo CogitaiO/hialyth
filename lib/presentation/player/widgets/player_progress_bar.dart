@@ -140,6 +140,7 @@ class _TransportControls extends ConsumerWidget {
           const PlayerTimeLabel(),
           const Spacer(),
           PopupMenuButton<double>(
+            popUpAnimationStyle: AppMotion.popup(context),
             tooltip: context.l10n.playerSpeed,
             offset: const Offset(0, -250),
             padding: EdgeInsets.zero,
@@ -260,7 +261,7 @@ class _PlayerTimeline extends ConsumerWidget {
     final notifier = ref.read(playerProvider.notifier);
     return StreamBuilder<Duration>(
       key: ValueKey(identity),
-      stream: visible ? notifier.player.stream.position : null,
+      stream: visible ? notifier.positionStream : null,
       initialData: ref.read(playerProvider).position,
       builder: (context, snapshot) => PlaybackTimeline(
         mobileStyle: mobileStyle,

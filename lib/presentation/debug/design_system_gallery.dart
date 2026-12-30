@@ -3,17 +3,42 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_breakpoints.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_palette.dart';
 import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_monogram.dart';
+import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/current_row_highlight.dart';
 import '../../widgets/expandable_description.dart';
+import '../../widgets/library_card.dart';
+import '../../widgets/media_action_sheet.dart';
+import '../../widgets/media_card.dart';
 
 class DesignSystemGallery extends StatelessWidget {
   const DesignSystemGallery({super.key});
+
+  void _previewActions(BuildContext context) {
+    showMediaActionSheet(
+      context,
+      title: 'Dungeon Meshi · Подземелье вкусностей · ダンジョン飯',
+      cover: const ArtworkMonogram(title: 'Dungeon Meshi'),
+      actions: [
+        MediaActionSheetItem(
+          icon: AppIcons.chapters,
+          label: 'Choose chapter',
+          onSelected: () {},
+        ),
+        MediaActionSheetItem(
+          icon: AppIcons.delete,
+          label: 'Remove from library',
+          destructive: true,
+          onSelected: () {},
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,18 +66,27 @@ class DesignSystemGallery extends StatelessWidget {
                     spacing: AppSpacing.md,
                     runSpacing: AppSpacing.md,
                     children: [
-                      _Swatch(label: 'Base', color: AppSurfaces.base),
-                      _Swatch(label: 'Raised', color: AppSurfaces.raised),
-                      _Swatch(label: 'Container', color: AppSurfaces.container),
+                      _Swatch(label: 'Base', color: tokens.preset.palette.page),
+                      _Swatch(
+                        label: 'Raised',
+                        color: tokens.preset.palette.raised,
+                      ),
+                      _Swatch(
+                        label: 'Container',
+                        color: tokens.preset.palette.container,
+                      ),
                       _Swatch(
                         label: 'Container high',
-                        color: AppSurfaces.containerHigh,
+                        color: tokens.preset.palette.containerHigh,
                       ),
-                      _Swatch(label: 'Hover', color: AppSurfaces.hover),
-                      _Swatch(label: 'Accent', color: scheme.primary),
-                      _Swatch(label: 'Success', color: AppPalette.success),
-                      _Swatch(label: 'Warning', color: AppPalette.warning),
-                      _Swatch(label: 'Danger', color: AppPalette.danger),
+                      _Swatch(
+                        label: 'Hover',
+                        color: tokens.preset.palette.hover,
+                      ),
+                      _Swatch(label: 'Accent', color: tokens.accent),
+                      _Swatch(label: 'Success', color: tokens.success),
+                      _Swatch(label: 'Warning', color: tokens.warning),
+                      _Swatch(label: 'Danger', color: tokens.danger),
                     ],
                   ),
                 ),
@@ -166,19 +200,13 @@ class DesignSystemGallery extends StatelessWidget {
                         child: Slider(value: 0.58, onChanged: (_) {}),
                       ),
                       ElevatedButton(
-                        onPressed: () => showDialog<void>(
+                        onPressed: () => showDialog<bool>(
                           context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Dialog title'),
-                            content: const Text(
-                              'This preview uses the shared dialog theme.',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('Close'),
-                              ),
-                            ],
+                          builder: (_) => const ConfirmationDialog(
+                            title: 'Remove “Last stop · Платформа · 次の電車”?',
+                            body: 'This preview leaves the library and files unchanged.',
+                            confirmLabel: 'Remove',
+                            destructive: true,
                           ),
                         ),
                         child: const Text('Show dialog'),
@@ -218,7 +246,8 @@ class DesignSystemGallery extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           const _ShadowSwatch(),
                           const SizedBox(width: AppSpacing.md),
@@ -237,11 +266,13 @@ class DesignSystemGallery extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      ExpandableDescription(
+                      const ExpandableDescription(text: 'Short synopsis.'),
+                      const SizedBox(height: AppSpacing.xs),
+                      const ExpandableDescription(
                         text:
-                            'Long descriptions stay collapsible with a shared '
-                            'Read more control and readable line height.',
-                        accentColor: scheme.primary,
+                            'At the last stop, the map ends.\n'
+                            'На платформе горит один фонарь.\n'
+                            '次の電車は明日の朝です。',
                         collapsedLines: 2,
                       ),
                     ],
@@ -259,6 +290,179 @@ class DesignSystemGallery extends StatelessWidget {
                     '${AppMotion.page.inMilliseconds} / '
                     '${AppMotion.slow.inMilliseconds} ms',
                     style: AppTypography.monoSmall,
+                  ),
+                ),
+                _GallerySection(
+                  title: 'Library cards',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          SizedBox(
+                            width: 170,
+                            height:
+                                170 * 1.5 + animeCardTextBlockHeight(context),
+                            child: LibraryGridCard(
+                              cardKey: const ValueKey(
+                                'gallery-library-grid-card',
+                              ),
+                              onTap: () {},
+                              cover: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const ArtworkMonogram(title: 'Frieren'),
+                                  Positioned(
+                                    top: AppSpacing.xs,
+                                    left: AppSpacing.xs,
+                                    child: LibraryCardBadge(
+                                      label: 'Watching',
+                                      textColor: tokens.statusWatching,
+                                      borderColor: tokens.borderFaint,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: LibraryCardProgress(
+                                      value: 0.45,
+                                      color: tokens.accentInk,
+                                      backgroundColor: tokens.surfaceOverlay,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              title: 'At the last stop · На платформе · 次の電車',
+                              subtitle: Row(
+                                children: [
+                                  Icon(
+                                    AppIcons.checkCircle,
+                                    size: 14,
+                                    color: tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xxs),
+                                  Text(
+                                    '12 / 28',
+                                    style: AppTypography.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 170,
+                            height:
+                                170 * 1.5 +
+                                animeCardTextBlockHeight(context) +
+                                60 +
+                                MediaQuery.textScalerOf(context).scale(36),
+                            child: LibraryGridCard(
+                              cardKey: const ValueKey(
+                                'gallery-library-manga-card',
+                              ),
+                              onTap: () {},
+                              borderColor: tokens.borderSubtle,
+                              cover: const ArtworkMonogram(
+                                title: 'Dungeon Meshi',
+                              ),
+                              title: 'Dungeon Meshi',
+                              titleStyle: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall,
+                              expandTitle: true,
+                              subtitle: Text(
+                                'Continue: Ch. 14 · p. 8',
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                              footer: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.sm,
+                                  AppSpacing.xxs,
+                                  AppSpacing.xs,
+                                  AppSpacing.xs,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: IconButton(
+                                    tooltip: 'Choose chapter',
+                                    icon: const Icon(AppIcons.chapters),
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 48,
+                                      height: 48,
+                                    ),
+                                    onPressed: () {},
+                                  ),
+                                ),
+                              ),
+                              overlays: [
+                                Positioned(
+                                  top: AppSpacing.xs,
+                                  left: AppSpacing.xs,
+                                  child: LibraryCardBadge(
+                                    label: 'Duplicate',
+                                    textColor: tokens.textPrimary,
+                                    backgroundColor: tokens.pageSurface
+                                        .withValues(alpha: .82),
+                                    borderColor: tokens.warning.withValues(
+                                      alpha: .7,
+                                    ),
+                                    borderRadius: AppRadii.sm,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(
+                        width: 420,
+                        child: LibraryListCard(
+                          cardKey: const ValueKey('gallery-library-list-card'),
+                          onTap: () {},
+                          onLongPress: () => _previewActions(context),
+                          borderColor: tokens.borderSubtle,
+                          cover: const ArtworkMonogram(title: 'Dungeon Meshi'),
+                          title: 'Dungeon Meshi',
+                          subtitle: Text(
+                            'Continue: Ch. 14 · p. 8',
+                            style: AppTypography.bodySmall.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          belowSubtitle: Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: LibraryCardProgress(
+                              value: 0.65,
+                              color: tokens.accentInk,
+                              borderRadius: AppRadii.pill,
+                            ),
+                          ),
+                          trailing: PopupMenuButton<String>(
+                            key: const ValueKey('gallery-card-menu'),
+                            popUpAnimationStyle: AppMotion.popup(context),
+                            tooltip: 'More options',
+                            icon: const Icon(AppIcons.more),
+                            onSelected: (_) => _previewActions(context),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'actions',
+                                child: Text('Preview actions'),
+                              ),
+                              PopupMenuItem(
+                                enabled: false,
+                                child: Text('Unavailable'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'manga_image_limits.dart';
+
 class MangaDocumentNode {
   const MangaDocumentNode({
     required this.relativePath,
@@ -55,25 +57,28 @@ class LocalMangaSourceAccess implements MangaSourceAccess {
     required String cacheKey,
   }) async {
     try {
-      return await File(location).readAsBytes();
-    } on FileSystemException catch (error) {
-      throw MangaSourceException(
-        'Unable to read "$location": ${error.message}',
+      return await readMangaFile(File(location));
+    } on FileSystemException catch (error, stack) {
+      Error.throwWithStackTrace(
+        MangaSourceException(
+          'Unable to read "$location": ${error.message}',
+          cause: error,
+        ),
+        stack,
       );
     }
   }
 
   @override
-  Future<String> localPath(
-    String location, {
-    required String cacheKey,
-  }) async => location;
+  Future<String> localPath(String location, {required String cacheKey}) async =>
+      location;
 }
 
 class MangaSourceException implements Exception {
-  const MangaSourceException(this.message);
+  const MangaSourceException(this.message, {this.cause});
 
   final String message;
+  final Object? cause;
 
   @override
   String toString() => message;

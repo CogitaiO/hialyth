@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
@@ -15,6 +16,7 @@ import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/theme/app_motion.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/theme/app_theme_extension.dart';
 
 class _Repository extends Fake implements AnimeRepository {
   final saved = <String>[];
@@ -23,13 +25,14 @@ class _Repository extends Fake implements AnimeRepository {
   bool fail = false;
 
   @override
-  Future<void> addToCollection(int id, String name) async {
+  Future<OperationOutcome<bool>> addToCollection(int id, String name) async {
     saved.add(name);
     if (fail) throw StateError('Save failed');
     await pending?.future;
     if (saveDelay != null) {
       await Future<void>.delayed(saveDelay!);
     }
+    return const Applied(true);
   }
 }
 
@@ -80,6 +83,7 @@ void main() {
     _Repository repository, {
     List<String> collections = const [],
     bool details = false,
+    Color? artwork,
     Size size = const Size(390, 800),
     double textScale = 1,
     List<String> episodes = const [],
@@ -134,7 +138,7 @@ void main() {
                         context,
                         ref,
                         anime,
-                        Theme.of(context).colorScheme.primary,
+                        artwork ?? Theme.of(context).colorScheme.primary,
                       ),
                       child: const Text('Open'),
                     ),
@@ -162,6 +166,37 @@ void main() {
         ),
       )
       .position;
+
+  testWidgets('Cancel stays readable on a dark artwork dialog', (tester) async {
+    await mount(tester, _Repository(), artwork: const Color(0xFF564496));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final label = find.text('Cancel');
+    final ink = DefaultTextStyle.of(tester.element(label)).style.color!;
+    final surface = tester
+        .widget<AlertDialog>(find.byType(AlertDialog))
+        .backgroundColor!;
+    expect(
+      (ink.computeLuminance() + .05) / (surface.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
+  testWidgets('collection dialog inherits the shared corner radius', (
+    tester,
+  ) async {
+    await mount(tester, _Repository());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    final shape =
+        tester.widget<AlertDialog>(dialog).shape ??
+        Theme.of(tester.element(dialog)).dialogTheme.shape;
+    expect(
+      (shape as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(AppRadii.dialog),
+    );
+  });
 
   testWidgets('keyboard focus waits until the dialog entrance completes', (
     tester,

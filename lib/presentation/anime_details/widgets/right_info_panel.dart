@@ -1,3 +1,4 @@
+import '../../../../core/operation.dart';
 import '../../../../data/services/android_documents.dart';
 import '../../../../data/services/metadata_sanitizer.dart';
 
@@ -11,13 +12,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/anime.dart';
 import '../../../../providers/library_provider.dart';
+import '../../../../providers/metadata_provider.dart';
 import '../../../../providers/repositories_provider.dart';
 import '../../../../utils/os_utils.dart';
 import '../../../../utils/media_label_formatter.dart';
+import '../../../widgets/metadata_tags.dart';
+import '../../widgets/parser_feedback_dialog.dart';
 import '../../player/player_screen.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
-import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../core/localization/l10n.dart';
 
@@ -25,12 +28,10 @@ class RightInfoPanel extends ConsumerStatefulWidget {
   const RightInfoPanel({
     super.key,
     required this.anime,
-    required this.accentColor,
     this.header,
     this.showTitle = true,
   });
   final Anime anime;
-  final Color accentColor;
   final Widget? header;
   final bool showTitle;
   @override
@@ -56,7 +57,15 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     }
   }
 
-  Future<bool?> _openEpisode(String path) async {
+  Future<void> _openFolder(String? path, TargetPlatform platform) async {
+    final opened = await OSUtils.openFolder(path, platform: platform);
+    if (opened || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
+    );
+  }
+
+  Future<OperationOutcome<void>?> _openEpisode(String path) async {
     final route = ModalRoute.of(context);
     if (_checkingEpisode || route == null || !route.isCurrent) return null;
 
@@ -69,10 +78,10 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
       _openingPath = path;
     });
     try {
-      final available = await AndroidDocuments.exists(path);
+      final outcome = await AndroidDocuments.probe(path);
       // A popped route can still be mounted during its reverse transition.
       if (!mounted || !route.isCurrent || _openingPath == null) return null;
-      if (available) {
+      if (outcome is Applied<void>) {
         Navigator.of(context).push(
           AppMotion.pageRoute<void>(
             context,
@@ -80,7 +89,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
           ),
         );
       }
-      return available;
+      return outcome;
     } finally {
       if (mounted) {
         setState(() {
@@ -107,6 +116,11 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
     final tokens = context.appTheme;
     final text = Theme.of(context).textTheme;
     final platform = Theme.of(context).platform;
+    final boundSource = anime.boundSource;
+    final metadataSourceName = anime.hasMetadata && boundSource != null
+        ? ref.watch(metadataRegistryProvider).byId(boundSource)?.displayName ??
+              boundSource
+        : null;
     final canOpenFolder = OSUtils.canOpenFolder(
       anime.folderPath,
       platform: platform,
@@ -136,27 +150,16 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                     icon: AppIcons.videoLibrary,
                     label: Text(context.l10n.detailsEpisodes(paths.length)),
                   ),
-                  _DetailFact(
-                    icon: AppIcons.checkCircle,
-                    label: Text(anime.progressPercentage),
-                  ),
                   if (canOpenFolder)
                     ActionChip(
                       avatar: Icon(
                         AppIcons.folder,
                         size: 16,
-                        color: AppSurfaces.accentInk(widget.accentColor),
+                        color: tokens.accentInk,
                       ),
-                      backgroundColor: AppSurfaces.artworkWash(
-                        widget.accentColor,
-                        AppSurfaces.quiet,
-                        strength: .12,
-                      ),
+                      backgroundColor: tokens.detailsChipSurface,
                       label: Text(context.l10n.detailsOpenFolder),
-                      onPressed: () => OSUtils.openFolder(
-                        anime.folderPath,
-                        platform: platform,
-                      ),
+                      onPressed: () => _openFolder(anime.folderPath, platform),
                     ),
                 ],
               ),
@@ -177,11 +180,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                         text: MetadataSanitizer.cleanDescription(
                           anime.descripion!,
                         ),
-                        accentColor: widget.accentColor,
-                        style: text.bodyLarge?.copyWith(
-                          color: tokens.textSecondary,
-                          height: 1.55,
-                        ),
                       )
                     else
                       Text(
@@ -196,6 +194,24 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
                   ],
                 ),
               ),
+              if (anime.genres.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.lg),
+                MetadataTagSection(
+                  key: const ValueKey('anime-details-genres'),
+                  title: context.l10n.detailsGenres,
+                  tags: anime.genres,
+                ),
+              ],
+              if (metadataSourceName != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                Text(context.l10n.detailsMetadata, style: text.titleLarge),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  context.l10n.detailsMetadataSource(metadataSourceName),
+                  key: const ValueKey('anime-metadata-source'),
+                  style: text.bodySmall?.copyWith(color: tokens.textSecondary),
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               Text(
                 context.l10n.detailsEpisodesLabel,
@@ -218,7 +234,6 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
             path: paths[index],
             fileLabel: fileLabels[index],
             number: index + 1,
-            accentColor: widget.accentColor,
             isOpening: _openingPath == paths[index],
             onOpen: _checkingEpisode ? null : _openEpisode,
           ),
@@ -259,7 +274,6 @@ class EpisodeRow extends ConsumerStatefulWidget {
     required this.path,
     required this.fileLabel,
     required this.number,
-    required this.accentColor,
     required this.isOpening,
     required this.onOpen,
   });
@@ -267,55 +281,112 @@ class EpisodeRow extends ConsumerStatefulWidget {
   final String path;
   final String fileLabel;
   final int number;
-  final Color accentColor;
   final bool isOpening;
-  // Only a confirmed missing file returns false.
-  final Future<bool?> Function(String path)? onOpen;
+  final Future<OperationOutcome<void>?> Function(String path)? onOpen;
   @override
   ConsumerState<EpisodeRow> createState() => _EpisodeRowState();
 }
 
 class _EpisodeRowState extends ConsumerState<EpisodeRow> {
-  late Future<bool> exists;
+  late Future<OperationOutcome<void>> _probe;
+  bool _updatingWatched = false;
+
   @override
   void initState() {
     super.initState();
-    exists = AndroidDocuments.exists(widget.path);
+    _startProbe();
   }
 
   @override
   void didUpdateWidget(EpisodeRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
-      exists = AndroidDocuments.exists(widget.path);
+      _startProbe();
     }
+  }
+
+  void _startProbe({OperationAttempt? retryOf}) {
+    _probe = AndroidDocuments.probe(widget.path, retryOf: retryOf);
+  }
+
+  void _retry(OperationFailure? failure) {
+    setState(() {
+      _startProbe(retryOf: failure?.attempt);
+    });
   }
 
   Future<void> _play() async {
     final animeId = widget.anime.id;
     final path = widget.path;
-    final available = await widget.onOpen?.call(path);
-    if (available == false &&
+    final outcome = await widget.onOpen?.call(path);
+    if (outcome is OperationFailure &&
         mounted &&
         widget.anime.id == animeId &&
         widget.path == path) {
       setState(() {
-        exists = Future.value(false);
+        _probe = Future.value(outcome);
       });
     }
   }
 
+  Future<void> _openFolder(String path, TargetPlatform platform) async {
+    final opened = await OSUtils.openFolder(path, platform: platform);
+    if (opened || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
+    );
+  }
+
+  Future<void> _toggleWatched(bool watched) async {
+    if (_updatingWatched) return;
+    setState(() => _updatingWatched = true);
+    final repo = ref.read(animeRepoProvider);
+    OperationOutcome<bool> outcome;
+    try {
+      outcome = watched
+          ? await repo.markEpisodeUnwatched(widget.anime.id, widget.path)
+          : await repo.markEpisodeAsWatchedOutcome(
+              widget.anime.id,
+              widget.path,
+            );
+    } catch (error, stack) {
+      outcome = OperationFailure(
+        OperationAttempt('mutation'),
+        watched ? 'markUnwatched' : 'markWatched',
+        error,
+        stack,
+      );
+    }
+    if (!mounted) return;
+    setState(() => _updatingWatched = false);
+    if (outcome is OperationFailure) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.commonOperationFailed)),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: exists,
+  Widget build(BuildContext context) => FutureBuilder<OperationOutcome<void>>(
+    future: _probe,
     builder: (context, snapshot) {
-      final missing = snapshot.hasData && !snapshot.data!;
+      final outcome = snapshot.data;
+      final failure = outcome is OperationFailure ? outcome : null;
+      final missing = failure?.reason == FailureReason.missing;
+      final blocked = failure != null || snapshot.hasError;
+      final status = !blocked
+          ? null
+          : failure?.reason == FailureReason.accessDenied
+          ? context.l10n.detailsFileAccessDenied
+          : missing
+          ? context.l10n.detailsMissingFile
+          : context.l10n.detailsFileUnavailable;
       final watched = widget.anime.watchedEpisodes.contains(widget.path);
       final tokens = context.appTheme;
-      final accentInk = AppSurfaces.accentInk(widget.accentColor);
+      final accentInk = tokens.accentInk;
       final saved = widget.anime.savedSecondsFor(widget.path);
       final time = MediaLabelFormatter.playbackTime(saved);
-      final hasResume = saved > 0 && !missing && !watched;
+      final hasResume = saved > 0 && !blocked && !watched;
       final platform = Theme.of(context).platform;
       final locationPath = OSUtils.fileLocationPath(
         widget.path,
@@ -329,7 +400,6 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
           color: Colors.transparent,
           child: CurrentRowHighlight(
             selected: hasResume,
-            accentColor: widget.accentColor,
             borderRadius: BorderRadius.zero,
             child: ListTile(
               selected: hasResume,
@@ -354,12 +424,12 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                             ),
                     )
                   : AnimatedStateIcon(
-                      missing
+                      blocked
                           ? AppIcons.imageBroken
                           : watched
                           ? AppIcons.checkCircle
                           : AppIcons.playCircleOutline,
-                      color: missing ? tokens.warning : accentInk,
+                      color: blocked ? tokens.warning : accentInk,
                     ),
               title: Text(
                 context.l10n.detailsEpisodeNumber(widget.number),
@@ -371,12 +441,28 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (missing)
+                  if (status != null)
                     Text(
-                      context.l10n.detailsMissingFile,
+                      status,
                       style: TextStyle(
                         color: context.appTheme.warning,
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  if (status != null && widget.onOpen != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: ValueKey('episode-retry-${widget.path}'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _retry(failure),
+                        child: Text(context.l10n.commonRetry),
                       ),
                     ),
                   if (saved > 0 && !missing)
@@ -403,24 +489,28 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                   ),
                 ],
               ),
-              onTap: missing || widget.onOpen == null ? null : _play,
+              onTap: blocked || widget.onOpen == null ? null : _play,
               trailing: PopupMenuButton<String>(
-                color: AppSurfaces.artworkMenu(widget.accentColor),
+                popUpAnimationStyle: AppMotion.popup(context),
+                color: tokens.menuSurface,
                 icon: const Icon(AppIcons.more),
                 tooltip: context.l10n.detailsMoreOptions,
                 onSelected: (value) {
+                  if (value == 'feedback') {
+                    final dialog = ParserFeedbackDialog.episode(
+                      video: widget.path,
+                      group: widget.anime.title,
+                    );
+                    showDialog<void>(context: context, builder: (_) => dialog);
+                    return;
+                  }
                   if (value == 'folder') {
                     if (locationPath != null) {
-                      OSUtils.openFolder(locationPath, platform: platform);
+                      _openFolder(locationPath, platform);
                     }
                     return;
                   }
-                  final repo = ref.read(animeRepoProvider);
-                  if (watched) {
-                    repo.markEpisodeUnwatched(widget.anime.id, widget.path);
-                  } else {
-                    repo.markEpisodeAsWatched(widget.anime.id, widget.path);
-                  }
+                  _toggleWatched(watched);
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(
@@ -436,6 +526,10 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                       value: 'folder',
                       child: Text(context.l10n.detailsOpenFileLocation),
                     ),
+                  PopupMenuItem(
+                    value: 'feedback',
+                    child: Text(context.l10n.feedbackStart),
+                  ),
                 ],
               ),
             ),

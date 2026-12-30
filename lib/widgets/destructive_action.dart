@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_icons.dart';
-import '../theme/app_palette.dart';
 import '../theme/app_theme_extension.dart';
 
 /// Popup menu item styled as a destructive action: danger text, delete icon.
@@ -54,6 +53,6 @@ ButtonStyle destructiveConfirmButtonStyle(BuildContext context) {
   return FilledButton.styleFrom(
     minimumSize: const Size(64, 48),
     backgroundColor: danger,
-    foregroundColor: AppPalette.onAccent(danger),
+    foregroundColor: context.appTheme.onAccentFor(danger),
   );
 }

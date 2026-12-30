@@ -83,16 +83,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryNoResultsBody => 'Change your query or reset filters.';
 
   @override
-  String libraryDatabaseError(Object error) {
-    return 'Database error: $error';
-  }
+  String get libraryLoadFailed => 'Couldn’t load the library.';
+
+  @override
+  String get libraryLoading => 'Loading library…';
+
+  @override
+  String get libraryStale => 'Showing saved data. Updates failed.';
 
   @override
   String get networkRecommendationTitle => 'Network recommendation';
 
   @override
   String get networkRecommendationBody =>
-      'Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.';
+      'Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.';
 
   @override
   String get networkRecommendationGotIt => 'Got it';
@@ -114,9 +118,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsEpisodesLabel => 'Episodes';
 
   @override
-  String detailsError(Object error) {
-    return 'Error: $error';
+  String get detailsGenres => 'Genres';
+
+  @override
+  String get detailsMetadata => 'Metadata';
+
+  @override
+  String get detailsProgressLabel => 'Progress';
+
+  @override
+  String detailsMetadataSource(String source) {
+    return 'Source: $source';
   }
+
+  @override
+  String get detailsLoadFailed => 'Couldn’t load title details.';
+
+  @override
+  String get editAnimeTitleRequired => 'Enter a title.';
+
+  @override
+  String get editAnimeSaveFailed => 'Could not save the changes. Try again.';
+
+  @override
+  String get editAnimeImagePickerFailed =>
+      'Could not open the image picker. Try again.';
+
+  @override
+  String get mangaCoverInvalidPage => 'Enter a valid page number.';
+
+  @override
+  String get mangaCoverNoPages => 'This chapter has no pages.';
+
+  @override
+  String get mangaCoverSaveFailed =>
+      'Could not save the cover change. Try again.';
+
+  @override
+  String get detailsOpenFolderFailed =>
+      'Could not open the folder. Make sure a file manager is available and try again.';
 
   @override
   String get detailsCollection => 'Collection';
@@ -164,6 +204,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailsMetadataUpdated => 'Data updated successfully!';
+
+  @override
+  String detailsMetadataNoData(String source) {
+    return 'Unable to find data on $source';
+  }
+
+  @override
+  String get detailsSearchMetadata => 'Search metadata';
 
   @override
   String get detailsShikimoriNoData => 'Unable to find data on Shikimori';
@@ -262,6 +310,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailsMissingFile => 'File missing';
 
   @override
+  String get detailsFileAccessDenied => 'File access denied';
+
+  @override
+  String get detailsFileUnavailable => 'File temporarily unavailable';
+
+  @override
   String get detailsMarkWatched => 'Mark as watched';
 
   @override
@@ -313,9 +367,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerPlaylistEmpty => 'Playlist is empty';
 
   @override
-  String get playerLoadingError => 'Loading error';
-
-  @override
   String playerEpisodeNumber(Object episode) {
     return 'Episode $episode';
   }
@@ -325,11 +376,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerAddNoteHint => 'Add a note to the current frame...';
-
-  @override
-  String playerErrorDetail(Object error) {
-    return 'Error: $error';
-  }
 
   @override
   String get playerNoNotes => 'No notes for this episode yet';
@@ -342,6 +388,279 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerTrackOff => 'Off';
+
+  @override
+  String get playerTrackDetails => 'Track details';
+
+  @override
+  String playerTrackDetailsFor(String name) {
+    return 'Details for $name';
+  }
+
+  @override
+  String get playerTrackEmbedded => 'Embedded';
+
+  @override
+  String get playerTrackExternal => 'External';
+
+  @override
+  String get playerTrackOriginal => 'Original';
+
+  @override
+  String get playerTrackDub => 'Dub';
+
+  @override
+  String get playerTrackMvo => 'Multi-voice translation';
+
+  @override
+  String get playerTrackDvo => 'Two-voice translation';
+
+  @override
+  String get playerTrackVo => 'Voice-over';
+
+  @override
+  String get playerTrackCommentary => 'Commentary';
+
+  @override
+  String get playerTrackDescription => 'Audio description';
+
+  @override
+  String get playerTrackFull => 'Full subtitles';
+
+  @override
+  String get playerTrackSigns => 'Signs & songs';
+
+  @override
+  String get playerTrackForced => 'Forced';
+
+  @override
+  String get playerTrackSdh => 'SDH';
+
+  @override
+  String get playerTrackKaraoke => 'Karaoke';
+
+  @override
+  String get playerTrackDefault => 'Default';
+
+  @override
+  String get playerTrackUncertain => 'Uncertain';
+
+  @override
+  String get playerTrackMultiple => 'Multiple languages';
+
+  @override
+  String get playerTrackStudio => 'Studio';
+
+  @override
+  String get playerTrackRole => 'Type';
+
+  @override
+  String get playerTrackLanguage => 'Language';
+
+  @override
+  String get playerTrackLabels => 'Labels';
+
+  @override
+  String get playerTrackTitle => 'Original title';
+
+  @override
+  String get playerTrackFile => 'File name';
+
+  @override
+  String get playerTrackRawLanguage => 'Language tag';
+
+  @override
+  String get playerTrackWrong => 'Wrong result?';
+
+  @override
+  String get feedbackStart => 'Report a parsing error';
+
+  @override
+  String get feedbackMissing => 'Check a specific file';
+
+  @override
+  String get feedbackPrivacy =>
+      'One example only. Nothing is saved or sent automatically.';
+
+  @override
+  String get feedbackIssue => 'What went wrong?';
+
+  @override
+  String get feedbackSelection => 'Track selection';
+
+  @override
+  String get feedbackTitle => 'Title';
+
+  @override
+  String get feedbackSeason => 'Season';
+
+  @override
+  String get feedbackEpisode => 'Episode';
+
+  @override
+  String get feedbackGrouping => 'Series grouping';
+
+  @override
+  String get feedbackObserved => 'Local result';
+
+  @override
+  String get feedbackExpected => 'Expected result';
+
+  @override
+  String get feedbackExpectedLanguage =>
+      'Expected language (e.g. English or ja)';
+
+  @override
+  String get feedbackExpectedGroup => 'Expected series title';
+
+  @override
+  String get feedbackExpectedFile => 'Expected filename with extension';
+
+  @override
+  String get feedbackCheck => 'Check in this episode’s folder';
+
+  @override
+  String get feedbackNoFile =>
+      'No track of this type was found with that name.';
+
+  @override
+  String get feedbackDuplicate =>
+      'Several files have this name. A single match couldn’t be confirmed.';
+
+  @override
+  String get feedbackUnmatched =>
+      'The file was found but didn’t match this episode.';
+
+  @override
+  String get feedbackAttached =>
+      'The player already lists this file as attached.';
+
+  @override
+  String get feedbackNotAttached =>
+      'The file matched this episode, but the player didn’t attach it.';
+
+  @override
+  String get feedbackUnknown => 'Unknown';
+
+  @override
+  String get feedbackPrevious => 'A · Before your change';
+
+  @override
+  String get feedbackPlaying => 'A · Player choice';
+
+  @override
+  String get feedbackIntended => 'B · Expected track';
+
+  @override
+  String get feedbackReason => 'Based on';
+
+  @override
+  String get feedbackNoEvidence => 'No matching clues';
+
+  @override
+  String get feedbackConflict => 'Conflicting clues';
+
+  @override
+  String get feedbackNearby => 'Nearby episode names';
+
+  @override
+  String get feedbackCheckReason => 'Matching rule';
+
+  @override
+  String get feedbackExpectedVisible =>
+      'I expected this file to appear in the track list.';
+
+  @override
+  String get feedbackNames => 'Optional names';
+
+  @override
+  String get feedbackNamesHint =>
+      'The example includes the result, rule details and your correction. Names are optional. Remove personal details before sharing.';
+
+  @override
+  String get feedbackVideo => 'Video filename';
+
+  @override
+  String get feedbackTrackFile => 'Track filename';
+
+  @override
+  String get feedbackUnsafe =>
+      'Use a short name without paths, links, IDs or contact details.';
+
+  @override
+  String get feedbackInvalid =>
+      'Check your correction and any included names. Use a known language, a number up to five digits, or a short name as appropriate.';
+
+  @override
+  String get feedbackPreview => 'Preview JSON';
+
+  @override
+  String get feedbackReview =>
+      'Review this exact text before copying or sharing. You can go back and edit it.';
+
+  @override
+  String get feedbackCopy => 'Copy JSON';
+
+  @override
+  String get feedbackShare => 'Share JSON';
+
+  @override
+  String get feedbackCopied => 'Copied to clipboard.';
+
+  @override
+  String get feedbackExportFailed =>
+      'Couldn’t open sharing or copy the example. Try again.';
+
+  @override
+  String get playerTrackCompare =>
+      'Compare the original names and select the track you want.';
+
+  @override
+  String get playerTrackShowOriginal => 'Show original names';
+
+  @override
+  String get playerTrackShowParsed => 'Show parsed labels';
+
+  @override
+  String get playerTrackMissing => 'Missing a track?';
+
+  @override
+  String get playerTrackCheckAudio => 'Check external audio';
+
+  @override
+  String get playerTrackCheckSubs => 'Check external subtitles';
+
+  @override
+  String get playerTrackChecking => 'Checking local files…';
+
+  @override
+  String playerTrackCheckSummary(int files, int matched, int attached) {
+    return 'Files found: $files · Matched: $matched · Attached: $attached';
+  }
+
+  @override
+  String get playerTrackUnavailable =>
+      'Couldn’t check this folder. Make sure the player can read the episode and its track folders.';
+
+  @override
+  String get playerTrackNoFiles =>
+      'No supported files of this type were found. Check the file extension and the folder next to the episode.';
+
+  @override
+  String get playerTrackNoMatch =>
+      'No file matched this episode. Check that the series, season and episode numbers agree with the video.';
+
+  @override
+  String get playerTrackAmbiguous =>
+      'Some files couldn’t be linked to this episode with confidence. Check that their names match the video.';
+
+  @override
+  String get playerTrackNotAttached =>
+      'Some matching files didn’t load. Check that they’re readable and contain a playable track, then reopen the episode.';
+
+  @override
+  String get playerTrackAvailable =>
+      'The matching files appear to be loaded. Compare the original names in the track list to find yours.';
 
   @override
   String playerTrackFallback(int number) {
@@ -362,6 +681,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerDeleteNote => 'Delete note';
+
+  @override
+  String get playerNoteSaveFailed =>
+      'Note was not saved. Your text is still here.';
+
+  @override
+  String get playerNoteDeleteFailed => 'Note was not deleted. Try again.';
 
   @override
   String get playerBack => 'Back';
@@ -516,6 +842,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsThemeColors => 'Theme & Colors';
 
   @override
+  String get settingsThemePreset => 'Theme preset';
+
+  @override
+  String get settingsThemePresetClassic => 'Classic dark';
+
+  @override
+  String get settingsThemePresetNamidaDark => 'Namida dark';
+
+  @override
+  String get settingsThemePresetLinenDark => 'Linen dark';
+
+  @override
+  String get settingsThemePresetLinenLight => 'Linen light';
+
+  @override
   String get settingsReduceTransparencyDescription =>
       'Use opaque player controls for clarity and lower rendering cost.';
 
@@ -665,6 +1006,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRemoveFolder => 'Remove from sources';
 
   @override
+  String get settingsDirectAccessSection => 'Storage access';
+
+  @override
+  String get settingsDirectAccessRestore => 'Restore all files access';
+
+  @override
+  String get settingsDirectAccessRestoreDescription =>
+      'Android revoked all files access for saved folders that use direct access. Restore it to scan and play them again without adding them again.';
+
+  @override
+  String get settingsDirectAccessRestored =>
+      'All files access restored. Rescan folders to refresh the library.';
+
+  @override
+  String get settingsDirectAccessFailed =>
+      'Couldn’t restore all files access. Try again.';
+
+  @override
+  String get directAccessDialogTitle => 'Allow all files access?';
+
+  @override
+  String get directAccessDialogBody =>
+      'Let Hialyth read your selected folders directly for faster scans and external subtitles and audio playback. Android grants access to all files, but Hialyth only scans and plays folders you add. You can stay with system folder access instead.';
+
+  @override
+  String get directAccessOpenSettings => 'Open settings';
+
+  @override
+  String get directAccessStayWithSystem => 'Stay with system access';
+
+  @override
   String settingsLastScan(Object time) {
     return 'Last scan: $time';
   }
@@ -774,6 +1146,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusWatching => 'Watching';
 
   @override
+  String get statusReading => 'Reading';
+
+  @override
+  String get mangaReadingStatus => 'Reading status';
+
+  @override
+  String get mangaTotalPages => 'Total pages';
+
+  @override
+  String get mangaLastRead => 'Last read';
+
+  @override
+  String get metadataFetchOption => 'Fetch automatically';
+
+  @override
+  String get metadataManualOption => 'Search manually';
+
+  @override
+  String get metadataFetchOptionHint =>
+      'Use the linked entry or look for an exact match.';
+
+  @override
   String get statusCompleted => 'Completed';
 
   @override
@@ -834,6 +1228,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryResetFilters => 'Reset filters';
 
   @override
+  String get libraryFilterGenres => 'Filter by genre';
+
+  @override
+  String libraryFilterGenresActive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count genre filters active',
+      one: '1 genre filter active',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get genreFilterTitle => 'Filter by genre';
+
+  @override
+  String get genreFilterNoGenres => 'No genres';
+
+  @override
+  String get genreFilterClear => 'Clear';
+
+  @override
+  String genreFilterMixedSources(String sources) {
+    return 'Genres in this library come from more than one source ($sources). Labels are shown exactly as saved and may differ.';
+  }
+
+  @override
   String get libraryNavigation => 'Library navigation';
 
   @override
@@ -842,6 +1264,39 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get libraryScanError =>
       'Unable to scan the folder. Check access and try again.';
+
+  @override
+  String get scanPartial => 'Scan incomplete. Imported titles are kept.';
+
+  @override
+  String get scanPartialDenied =>
+      'Scan incomplete. Reconnect folders with denied access.';
+
+  @override
+  String get scanPartialWrite => 'Titles imported. Couldn’t save the folder.';
+
+  @override
+  String get scanAccessDenied =>
+      'Folder access denied. Select the folder again to reconnect.';
+
+  @override
+  String get scanMissing => 'Folder not found. Check its location.';
+
+  @override
+  String get scanUnavailable =>
+      'Folder temporarily unavailable. Try again later.';
+
+  @override
+  String get scanTimedOut => 'The folder took too long to respond.';
+
+  @override
+  String get scanWriteFailed =>
+      'Couldn’t save scan changes. Check storage and retry.';
+
+  @override
+  String scanSkippedItem(String name) {
+    return 'Skipped: $name';
+  }
 
   @override
   String get libraryMetadataWarning =>
@@ -862,11 +1317,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check that the file is available and can be decoded, then try again.';
 
   @override
+  String get playerMissingBody =>
+      'The file was not found in the selected folder. Check that it still exists, then try again.';
+
+  @override
+  String get playerAccessDeniedBody =>
+      'Storage access was denied. Choose another file or check access to this folder.';
+
+  @override
+  String get playerUnavailableTitle => 'Video temporarily unavailable';
+
+  @override
+  String get playerUnavailableBody =>
+      'Storage did not respond. Your saved progress is kept. Try again.';
+
+  @override
+  String get playerIncompleteTitle => 'Could not verify this video';
+
+  @override
+  String get playerIncompleteBody =>
+      'Storage returned incomplete details. Try again.';
+
+  @override
   String get startupFailed => 'Unable to start the application';
 
   @override
-  String get startupFailedBody =>
-      'The media engine or local library could not be opened. Check the log for details and try again.';
+  String get startupFailedBody => 'Try again to resume from this step.';
+
+  @override
+  String get startupWaiting => 'Starting the application';
+
+  @override
+  String get startupWaitingBody =>
+      'This step is still running. If it stays here, close and reopen the app.';
+
+  @override
+  String get startupMedia => 'Starting the media engine';
+
+  @override
+  String get startupSettings => 'Loading settings';
+
+  @override
+  String get startupStorage => 'Accessing local storage';
+
+  @override
+  String get startupAnime => 'Opening the anime library';
+
+  @override
+  String get startupManga => 'Opening the manga library';
+
+  @override
+  String get startupApplication => 'Setting up the application';
 
   @override
   String get librarySort => 'Sort library';
@@ -910,6 +1411,76 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsViewLogs => 'View application logs';
+
+  @override
+  String get settingsDiagnostics => 'Diagnostics';
+
+  @override
+  String get settingsRawLogWarning =>
+      'Raw logs can contain private details. Use a diagnostic report to share safely.';
+
+  @override
+  String get settingsCreateReport => 'Create diagnostic report';
+
+  @override
+  String get settingsCreateReportHint =>
+      'Review a filtered ZIP before choosing where to share it.';
+
+  @override
+  String get diagnosticTitle => 'Diagnostic report';
+
+  @override
+  String get diagnosticPrivacy =>
+      'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.';
+
+  @override
+  String get diagnosticPreview => 'Review files';
+
+  @override
+  String diagnosticSummary(int count, int size) {
+    return '$count events · $size KB';
+  }
+
+  @override
+  String get diagnosticPrevious => 'Include previous session';
+
+  @override
+  String get diagnosticUnavailable =>
+      'Previous session unavailable. Only this session is included.';
+
+  @override
+  String get diagnosticScope =>
+      'Up to 200 recent events per session. Nothing is sent automatically.';
+
+  @override
+  String get diagnosticPartial =>
+      'Some report details are unavailable. Review the files before sharing.';
+
+  @override
+  String get diagnosticStartup =>
+      'Includes recent events and available app and device details. Library counts and settings are omitted.';
+
+  @override
+  String get diagnosticShareTimeout =>
+      'Sharing took too long. Check whether the Android chooser opened before trying again.';
+
+  @override
+  String get diagnosticShare => 'Share ZIP';
+
+  @override
+  String get diagnosticAdvice =>
+      'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.';
+
+  @override
+  String get diagnosticCreateFailed =>
+      'Could not prepare the report. Try again.';
+
+  @override
+  String get diagnosticShareFailed =>
+      'Could not open sharing. Check your available storage and try again.';
+
+  @override
+  String get diagnosticEmpty => 'No events recorded.';
 
   @override
   String get commonOperationFailed =>
@@ -1054,6 +1625,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaNotStarted => 'Not started';
 
   @override
+  String mangaDetailsPosition(int chapter, int page) {
+    return 'Ch. $chapter · p. $page';
+  }
+
+  @override
   String get mangaChooseChapter => 'Choose chapter';
 
   @override
@@ -1125,6 +1701,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaReaderImageError => 'Page failed to load';
 
   @override
+  String get mangaReaderPageTooLarge =>
+      'This page is too large to open safely.';
+
+  @override
+  String get mangaReaderEntryCorrupt =>
+      'The page in this archive is damaged. Repair or replace the archive, then retry.';
+
+  @override
+  String get mangaReaderPageEmpty => 'This page contains no image data.';
+
+  @override
+  String get mangaReaderEmptyChapter => 'This chapter has no pages.';
+
+  @override
+  String get mangaReaderLoadFailed => 'Couldn’t open manga';
+
+  @override
+  String get mangaReaderLoadFailedBody =>
+      'Couldn’t load the chapters or reading position. Try again.';
+
+  @override
+  String get mangaReaderUnavailable => 'Manga unavailable';
+
+  @override
+  String get mangaReaderUnavailableBody =>
+      'This manga is no longer in the library. Check the folder and rescan it.';
+
+  @override
+  String get mangaProgressSaveFailed =>
+      'Couldn’t save your reading position. Try again before leaving.';
+
+  @override
+  String get mangaCompletionFailed =>
+      'Couldn’t mark this manga as finished. Try again.';
+
+  @override
+  String get mangaCompletionMirrorFailed =>
+      'Marked as finished. Couldn’t update your reading position in settings.';
+
+  @override
+  String get mangaCompletionReloadFailed =>
+      'Marked as finished. Couldn’t reload the manga.';
+
+  @override
   String get mangaReaderLoading => 'Loading page...';
 
   @override
@@ -1147,6 +1767,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mangaProgressUnavailableBody =>
       'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.';
+
+  @override
+  String get mangaProgressCorrupt => 'Saved position could not be read';
+
+  @override
+  String get mangaProgressCorruptBody =>
+      'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.';
+
+  @override
+  String get mangaRestorePartial =>
+      'Removed from ignored items, but the folder could not be rescanned. Try scanning again.';
+
+  @override
+  String get mangaMergedPartial =>
+      'The titles were merged, but some duplicate details could not be cleaned up.';
 
   @override
   String get mangaChapterNoticeClose => 'Got it';
@@ -1302,16 +1937,230 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mangaDetailsAuthor => 'Author';
 
   @override
-  String get mangaDetailsGenres => 'Genres';
-
-  @override
   String get mangaDetailsStatus => 'Status';
 
   @override
   String get mangaDetailsYear => 'Year';
 
   @override
-  String get mangaDetailsMetadata => 'Metadata';
+  String metadataSearchTitle(String source) {
+    return 'Search $source';
+  }
+
+  @override
+  String get metadataSourceLabel => 'Source';
+
+  @override
+  String get metadataAnimeSearchHint => 'Anime title';
+
+  @override
+  String get mangaMetadataSearchHint => 'Manga title';
+
+  @override
+  String get metadataSourceOverrideHint =>
+      'Not your default source. Genres and matches may differ.';
+
+  @override
+  String metadataNoResults(String source) {
+    return 'Nothing found on $source';
+  }
+
+  @override
+  String get metadataSearchAction => 'Search';
+
+  @override
+  String get metadataUpdated => 'Metadata updated';
+
+  @override
+  String get metadataFailed => 'Unable to fetch metadata';
+
+  @override
+  String get metadataEmpty => 'No matches found.';
+
+  @override
+  String get metadataAmbiguous =>
+      'No unique match. Use manual search to choose a title.';
+
+  @override
+  String get metadataOffline =>
+      'Cannot reach the source. Check your connection and try again.';
+
+  @override
+  String get metadataTimeout => 'The lookup timed out. Try again later.';
+
+  @override
+  String get metadataRateLimited =>
+      'The source limits requests. Try again later.';
+
+  @override
+  String metadataRetryAfter(int seconds) {
+    return 'Request limit reached. Try again in $seconds s.';
+  }
+
+  @override
+  String get metadataRemoteFailure =>
+      'The source could not complete the request. Try again later.';
+
+  @override
+  String get metadataInvalidResponse => 'The source returned invalid data.';
+
+  @override
+  String get metadataWriteRejected =>
+      'Could not save metadata. Check the title and retry.';
+
+  @override
+  String get metadataCoverUnavailable =>
+      'Metadata saved. The cover could not be updated.';
+
+  @override
+  String get metadataConflictsUnknown =>
+      'Could not check the library. Existing titles may use other sources. Keep their saved metadata and switch the default for new lookups?';
+
+  @override
+  String libraryUnclassified(int count) {
+    return 'Files with no usable title: $count.';
+  }
+
+  @override
+  String metadataSearchOptionHint(String source) {
+    return 'Pick a match from $source results';
+  }
+
+  @override
+  String metadataDetailsNone(String source) {
+    return 'No metadata yet. Lookup uses $source and works offline once cached.';
+  }
+
+  @override
+  String get settingsMetadataSources => 'Metadata sources';
+
+  @override
+  String get settingsAnimeMetadataSource => 'Anime source';
+
+  @override
+  String get settingsMangaMetadataSource => 'Manga source';
+
+  @override
+  String get settingsMetadataSourcesNote =>
+      'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.';
+
+  @override
+  String metadataSourceSwitchTitle(String kind) {
+    return 'Switch $kind metadata source?';
+  }
+
+  @override
+  String metadataSourceSwitchBody(int count, String source) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count titles keep their current metadata sources.',
+      one: '1 title keeps its current metadata source.',
+    );
+    return '$_temp0 New lookups use $source. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).';
+  }
+
+  @override
+  String get metadataSourceSwitchConfirm => 'Switch';
+
+  @override
+  String get bulkRefreshAnimeTitle => 'Refresh anime metadata';
+
+  @override
+  String get bulkRefreshMangaTitle => 'Refresh manga metadata';
+
+  @override
+  String get bulkRefreshSubtitle => 'Refresh titles with the active source';
+
+  @override
+  String bulkRefreshUsesSource(String source) {
+    return 'Uses $source. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.';
+  }
+
+  @override
+  String get bulkRefreshModeMissingMetadata => 'Missing metadata only';
+
+  @override
+  String get bulkRefreshModeMissingMetadataDescription =>
+      'Titles without saved metadata';
+
+  @override
+  String get bulkRefreshModeMissingGenres => 'Missing genres only';
+
+  @override
+  String get bulkRefreshModeMissingGenresDescription =>
+      'Titles that have metadata but no genres';
+
+  @override
+  String get bulkRefreshModeAll => 'All titles from the active source';
+
+  @override
+  String bulkRefreshModeAllDescription(String source) {
+    return 'Re-fetch every title using $source';
+  }
+
+  @override
+  String get bulkRefreshStart => 'Start';
+
+  @override
+  String get bulkRefreshCancel => 'Cancel refresh';
+
+  @override
+  String bulkRefreshRunning(int processed, int total) {
+    return 'Refreshing $processed of $total';
+  }
+
+  @override
+  String get bulkRefreshCompleteTitle => 'Metadata refresh complete';
+
+  @override
+  String get bulkRefreshCancelledTitle => 'Metadata refresh cancelled';
+
+  @override
+  String bulkRefreshReportUpdated(int count) {
+    return 'Updated: $count';
+  }
+
+  @override
+  String bulkRefreshReportSkipped(int count) {
+    return 'Skipped: $count';
+  }
+
+  @override
+  String bulkRefreshReportAmbiguous(int count) {
+    return 'Left unchanged (ambiguous): $count';
+  }
+
+  @override
+  String bulkRefreshReportFailed(int count) {
+    return 'Failed: $count';
+  }
+
+  @override
+  String get bulkRefreshError => 'Unable to start metadata refresh';
+
+  @override
+  String get bulkRefreshReadFailed =>
+      'Couldn’t read the library. Check storage access and try again.';
+
+  @override
+  String get bulkRefreshStoppedTitle => 'Metadata refresh stopped';
+
+  @override
+  String get bulkRefreshStoppedBody =>
+      'Couldn’t finish metadata refresh. Try again.';
+
+  @override
+  String bulkRefreshStoppedAt(int processed, int total) {
+    return 'Stopped after $processed of $total';
+  }
+
+  @override
+  String get bulkRefreshRetryRemaining =>
+      'Retry uses the original source for failed and unfinished titles only.';
+
+  @override
+  String get bulkRefreshPartialTitle => 'Some titles couldn’t be updated';
 
   @override
   String mangaDetailsMetadataSource(String source, String date) {
@@ -1323,23 +2172,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'No metadata yet. Lookup uses Shikimori and works offline once cached.';
 
   @override
-  String get mangaMetadataFetch => 'Fetch automatically';
-
-  @override
-  String get mangaMetadataFetchHint => 'Find and apply the best match';
-
-  @override
-  String get mangaMetadataSearch => 'Search manually';
-
-  @override
   String get mangaMetadataSearchOptionHint =>
       'Pick a match from Shikimori results';
 
   @override
   String get mangaMetadataSearchTitle => 'Search Shikimori';
-
-  @override
-  String get mangaMetadataSearchHint => 'Manga title';
 
   @override
   String get mangaMetadataSearchAction => 'Search';
@@ -1366,4 +2203,141 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsClearCacheTitle => 'Clear cached files';
+
+  @override
+  String get settingsClearCacheDescription =>
+      'Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.';
+
+  @override
+  String get settingsClearCacheConfirmTitle => 'Clear cached files?';
+
+  @override
+  String get settingsClearCacheConfirmBody =>
+      'Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.';
+
+  @override
+  String get settingsClearCacheButton => 'Clear cache';
+
+  @override
+  String get settingsAnimeLibraryTitle => 'Remove anime library';
+
+  @override
+  String get settingsAnimeLibraryDescription =>
+      'Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.';
+
+  @override
+  String get settingsAnimeLibraryConfirmTitle => 'Remove anime library?';
+
+  @override
+  String get settingsAnimeLibraryConfirmBody =>
+      'This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.';
+
+  @override
+  String get settingsMangaLibraryTitle => 'Remove manga library';
+
+  @override
+  String get settingsMangaLibraryDescription =>
+      'Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.';
+
+  @override
+  String get settingsMangaLibraryConfirmTitle => 'Remove manga library?';
+
+  @override
+  String get settingsMangaLibraryConfirmBody =>
+      'This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.';
+
+  @override
+  String get settingsResetSettingsSection => 'Reset settings';
+
+  @override
+  String get settingsResetAppearance => 'Reset appearance settings';
+
+  @override
+  String get settingsResetPlayback => 'Reset playback settings';
+
+  @override
+  String get settingsResetLibrary => 'Reset library settings';
+
+  @override
+  String get settingsResetReader => 'Reset reader settings';
+
+  @override
+  String get settingsResetIntegrations => 'Reset integration settings';
+
+  @override
+  String get settingsResetAllSettings => 'Reset all settings';
+
+  @override
+  String get settingsCategoryResetDescription =>
+      'Restores defaults for this category only. Other settings and library data are kept.';
+
+  @override
+  String get settingsCategoryResetConfirmBody =>
+      'Defaults for this settings category will be restored. Other categories and your library are kept.';
+
+  @override
+  String get settingsResetButton => 'Reset';
+
+  @override
+  String get settingsResetAllSettingsDescription =>
+      'Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.';
+
+  @override
+  String get settingsResetAllSettingsConfirmBody =>
+      'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.';
+
+  @override
+  String settingsResetPartialBody(String done, String remaining) {
+    return 'Completed: $done. Remaining: $remaining. Try again to finish only the remaining steps.';
+  }
+
+  @override
+  String get settingsResetStepNone => 'None';
+
+  @override
+  String get settingsResetStepAnimeLibrary => 'Anime library';
+
+  @override
+  String get settingsResetStepAnimePreferences => 'Anime preferences';
+
+  @override
+  String get settingsResetStepMangaLibrary => 'Manga library';
+
+  @override
+  String get settingsResetStepMangaPreferences => 'Manga preferences';
+
+  @override
+  String get settingsResetStepPreferences => 'Preferences';
+
+  @override
+  String get settingsResetStepSettings => 'Settings';
+
+  @override
+  String get settingsResetStepCovers => 'Cached covers';
+
+  @override
+  String get settingsResetStepArchiveCache => 'Archive cache';
+
+  @override
+  String get settingsResetStepImageCache => 'Image cache';
+
+  @override
+  String get settingsFullResetTitle => 'Reset app data';
+
+  @override
+  String get settingsFullResetDescription =>
+      'Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.';
+
+  @override
+  String get settingsFullResetConfirmTitle => 'Reset all app data?';
+
+  @override
+  String get settingsFullResetConfirmBody =>
+      'This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.';
+
+  @override
+  String get settingsFullResetButton => 'Reset app data';
 }

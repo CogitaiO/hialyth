@@ -229,11 +229,23 @@ abstract class AppLocalizations {
   /// **'Change your query or reset filters.'**
   String get libraryNoResultsBody;
 
-  /// No description provided for @libraryDatabaseError.
+  /// No description provided for @libraryLoadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Database error: {error}'**
-  String libraryDatabaseError(Object error);
+  /// **'Couldn’t load the library.'**
+  String get libraryLoadFailed;
+
+  /// No description provided for @libraryLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading library…'**
+  String get libraryLoading;
+
+  /// No description provided for @libraryStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing saved data. Updates failed.'**
+  String get libraryStale;
 
   /// No description provided for @networkRecommendationTitle.
   ///
@@ -244,7 +256,7 @@ abstract class AppLocalizations {
   /// No description provided for @networkRecommendationBody.
   ///
   /// In en, this message translates to:
-  /// **'Hialyth uses the external services Shikimori and AniSkip to load posters, descriptions, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
+  /// **'Hialyth uses the external services AniList, Shikimori, Jikan and AniSkip to load posters, descriptions, genres, and skip timestamps.\n\nSome providers may block these services in certain regions.\n\nIf you experience errors or endless loading, enable a VPN (for example, with routing for specific IPs) or another workaround.'**
   String get networkRecommendationBody;
 
   /// No description provided for @networkRecommendationGotIt.
@@ -277,11 +289,77 @@ abstract class AppLocalizations {
   /// **'Episodes'**
   String get detailsEpisodesLabel;
 
-  /// No description provided for @detailsError.
+  /// No description provided for @detailsGenres.
   ///
   /// In en, this message translates to:
-  /// **'Error: {error}'**
-  String detailsError(Object error);
+  /// **'Genres'**
+  String get detailsGenres;
+
+  /// No description provided for @detailsMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata'**
+  String get detailsMetadata;
+
+  /// No description provided for @detailsProgressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get detailsProgressLabel;
+
+  /// No description provided for @detailsMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: {source}'**
+  String detailsMetadataSource(String source);
+
+  /// No description provided for @detailsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load title details.'**
+  String get detailsLoadFailed;
+
+  /// No description provided for @editAnimeTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title.'**
+  String get editAnimeTitleRequired;
+
+  /// No description provided for @editAnimeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the changes. Try again.'**
+  String get editAnimeSaveFailed;
+
+  /// No description provided for @editAnimeImagePickerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the image picker. Try again.'**
+  String get editAnimeImagePickerFailed;
+
+  /// No description provided for @mangaCoverInvalidPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid page number.'**
+  String get mangaCoverInvalidPage;
+
+  /// No description provided for @mangaCoverNoPages.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no pages.'**
+  String get mangaCoverNoPages;
+
+  /// No description provided for @mangaCoverSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the cover change. Try again.'**
+  String get mangaCoverSaveFailed;
+
+  /// No description provided for @detailsOpenFolderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the folder. Make sure a file manager is available and try again.'**
+  String get detailsOpenFolderFailed;
 
   /// No description provided for @detailsCollection.
   ///
@@ -372,6 +450,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Data updated successfully!'**
   String get detailsMetadataUpdated;
+
+  /// No description provided for @detailsMetadataNoData.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to find data on {source}'**
+  String detailsMetadataNoData(String source);
+
+  /// No description provided for @detailsSearchMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Search metadata'**
+  String get detailsSearchMetadata;
 
   /// No description provided for @detailsShikimoriNoData.
   ///
@@ -517,6 +607,18 @@ abstract class AppLocalizations {
   /// **'File missing'**
   String get detailsMissingFile;
 
+  /// No description provided for @detailsFileAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'File access denied'**
+  String get detailsFileAccessDenied;
+
+  /// No description provided for @detailsFileUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'File temporarily unavailable'**
+  String get detailsFileUnavailable;
+
   /// No description provided for @detailsMarkWatched.
   ///
   /// In en, this message translates to:
@@ -613,12 +715,6 @@ abstract class AppLocalizations {
   /// **'Playlist is empty'**
   String get playerPlaylistEmpty;
 
-  /// No description provided for @playerLoadingError.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading error'**
-  String get playerLoadingError;
-
   /// No description provided for @playerEpisodeNumber.
   ///
   /// In en, this message translates to:
@@ -636,12 +732,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a note to the current frame...'**
   String get playerAddNoteHint;
-
-  /// No description provided for @playerErrorDetail.
-  ///
-  /// In en, this message translates to:
-  /// **'Error: {error}'**
-  String playerErrorDetail(Object error);
 
   /// No description provided for @playerNoNotes.
   ///
@@ -666,6 +756,504 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get playerTrackOff;
+
+  /// No description provided for @playerTrackDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Track details'**
+  String get playerTrackDetails;
+
+  /// No description provided for @playerTrackDetailsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Details for {name}'**
+  String playerTrackDetailsFor(String name);
+
+  /// No description provided for @playerTrackEmbedded.
+  ///
+  /// In en, this message translates to:
+  /// **'Embedded'**
+  String get playerTrackEmbedded;
+
+  /// No description provided for @playerTrackExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External'**
+  String get playerTrackExternal;
+
+  /// No description provided for @playerTrackOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get playerTrackOriginal;
+
+  /// No description provided for @playerTrackDub.
+  ///
+  /// In en, this message translates to:
+  /// **'Dub'**
+  String get playerTrackDub;
+
+  /// No description provided for @playerTrackMvo.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-voice translation'**
+  String get playerTrackMvo;
+
+  /// No description provided for @playerTrackDvo.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-voice translation'**
+  String get playerTrackDvo;
+
+  /// No description provided for @playerTrackVo.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice-over'**
+  String get playerTrackVo;
+
+  /// No description provided for @playerTrackCommentary.
+  ///
+  /// In en, this message translates to:
+  /// **'Commentary'**
+  String get playerTrackCommentary;
+
+  /// No description provided for @playerTrackDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio description'**
+  String get playerTrackDescription;
+
+  /// No description provided for @playerTrackFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full subtitles'**
+  String get playerTrackFull;
+
+  /// No description provided for @playerTrackSigns.
+  ///
+  /// In en, this message translates to:
+  /// **'Signs & songs'**
+  String get playerTrackSigns;
+
+  /// No description provided for @playerTrackForced.
+  ///
+  /// In en, this message translates to:
+  /// **'Forced'**
+  String get playerTrackForced;
+
+  /// No description provided for @playerTrackSdh.
+  ///
+  /// In en, this message translates to:
+  /// **'SDH'**
+  String get playerTrackSdh;
+
+  /// No description provided for @playerTrackKaraoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Karaoke'**
+  String get playerTrackKaraoke;
+
+  /// No description provided for @playerTrackDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get playerTrackDefault;
+
+  /// No description provided for @playerTrackUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain'**
+  String get playerTrackUncertain;
+
+  /// No description provided for @playerTrackMultiple.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiple languages'**
+  String get playerTrackMultiple;
+
+  /// No description provided for @playerTrackStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get playerTrackStudio;
+
+  /// No description provided for @playerTrackRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get playerTrackRole;
+
+  /// No description provided for @playerTrackLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get playerTrackLanguage;
+
+  /// No description provided for @playerTrackLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Labels'**
+  String get playerTrackLabels;
+
+  /// No description provided for @playerTrackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Original title'**
+  String get playerTrackTitle;
+
+  /// No description provided for @playerTrackFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File name'**
+  String get playerTrackFile;
+
+  /// No description provided for @playerTrackRawLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language tag'**
+  String get playerTrackRawLanguage;
+
+  /// No description provided for @playerTrackWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong result?'**
+  String get playerTrackWrong;
+
+  /// No description provided for @feedbackStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a parsing error'**
+  String get feedbackStart;
+
+  /// No description provided for @feedbackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Check a specific file'**
+  String get feedbackMissing;
+
+  /// No description provided for @feedbackPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'One example only. Nothing is saved or sent automatically.'**
+  String get feedbackPrivacy;
+
+  /// No description provided for @feedbackIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'What went wrong?'**
+  String get feedbackIssue;
+
+  /// No description provided for @feedbackSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Track selection'**
+  String get feedbackSelection;
+
+  /// No description provided for @feedbackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get feedbackTitle;
+
+  /// No description provided for @feedbackSeason.
+  ///
+  /// In en, this message translates to:
+  /// **'Season'**
+  String get feedbackSeason;
+
+  /// No description provided for @feedbackEpisode.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode'**
+  String get feedbackEpisode;
+
+  /// No description provided for @feedbackGrouping.
+  ///
+  /// In en, this message translates to:
+  /// **'Series grouping'**
+  String get feedbackGrouping;
+
+  /// No description provided for @feedbackObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Local result'**
+  String get feedbackObserved;
+
+  /// No description provided for @feedbackExpected.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected result'**
+  String get feedbackExpected;
+
+  /// No description provided for @feedbackExpectedLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected language (e.g. English or ja)'**
+  String get feedbackExpectedLanguage;
+
+  /// No description provided for @feedbackExpectedGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected series title'**
+  String get feedbackExpectedGroup;
+
+  /// No description provided for @feedbackExpectedFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected filename with extension'**
+  String get feedbackExpectedFile;
+
+  /// No description provided for @feedbackCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check in this episode’s folder'**
+  String get feedbackCheck;
+
+  /// No description provided for @feedbackNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'No track of this type was found with that name.'**
+  String get feedbackNoFile;
+
+  /// No description provided for @feedbackDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Several files have this name. A single match couldn’t be confirmed.'**
+  String get feedbackDuplicate;
+
+  /// No description provided for @feedbackUnmatched.
+  ///
+  /// In en, this message translates to:
+  /// **'The file was found but didn’t match this episode.'**
+  String get feedbackUnmatched;
+
+  /// No description provided for @feedbackAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'The player already lists this file as attached.'**
+  String get feedbackAttached;
+
+  /// No description provided for @feedbackNotAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'The file matched this episode, but the player didn’t attach it.'**
+  String get feedbackNotAttached;
+
+  /// No description provided for @feedbackUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get feedbackUnknown;
+
+  /// No description provided for @feedbackPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'A · Before your change'**
+  String get feedbackPrevious;
+
+  /// No description provided for @feedbackPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'A · Player choice'**
+  String get feedbackPlaying;
+
+  /// No description provided for @feedbackIntended.
+  ///
+  /// In en, this message translates to:
+  /// **'B · Expected track'**
+  String get feedbackIntended;
+
+  /// No description provided for @feedbackReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on'**
+  String get feedbackReason;
+
+  /// No description provided for @feedbackNoEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching clues'**
+  String get feedbackNoEvidence;
+
+  /// No description provided for @feedbackConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicting clues'**
+  String get feedbackConflict;
+
+  /// No description provided for @feedbackNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Nearby episode names'**
+  String get feedbackNearby;
+
+  /// No description provided for @feedbackCheckReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching rule'**
+  String get feedbackCheckReason;
+
+  /// No description provided for @feedbackExpectedVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'I expected this file to appear in the track list.'**
+  String get feedbackExpectedVisible;
+
+  /// No description provided for @feedbackNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional names'**
+  String get feedbackNames;
+
+  /// No description provided for @feedbackNamesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The example includes the result, rule details and your correction. Names are optional. Remove personal details before sharing.'**
+  String get feedbackNamesHint;
+
+  /// No description provided for @feedbackVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video filename'**
+  String get feedbackVideo;
+
+  /// No description provided for @feedbackTrackFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Track filename'**
+  String get feedbackTrackFile;
+
+  /// No description provided for @feedbackUnsafe.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a short name without paths, links, IDs or contact details.'**
+  String get feedbackUnsafe;
+
+  /// No description provided for @feedbackInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your correction and any included names. Use a known language, a number up to five digits, or a short name as appropriate.'**
+  String get feedbackInvalid;
+
+  /// No description provided for @feedbackPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview JSON'**
+  String get feedbackPreview;
+
+  /// No description provided for @feedbackReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review this exact text before copying or sharing. You can go back and edit it.'**
+  String get feedbackReview;
+
+  /// No description provided for @feedbackCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy JSON'**
+  String get feedbackCopy;
+
+  /// No description provided for @feedbackShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share JSON'**
+  String get feedbackShare;
+
+  /// No description provided for @feedbackCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to clipboard.'**
+  String get feedbackCopied;
+
+  /// No description provided for @feedbackExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open sharing or copy the example. Try again.'**
+  String get feedbackExportFailed;
+
+  /// No description provided for @playerTrackCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the original names and select the track you want.'**
+  String get playerTrackCompare;
+
+  /// No description provided for @playerTrackShowOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Show original names'**
+  String get playerTrackShowOriginal;
+
+  /// No description provided for @playerTrackShowParsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Show parsed labels'**
+  String get playerTrackShowParsed;
+
+  /// No description provided for @playerTrackMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing a track?'**
+  String get playerTrackMissing;
+
+  /// No description provided for @playerTrackCheckAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Check external audio'**
+  String get playerTrackCheckAudio;
+
+  /// No description provided for @playerTrackCheckSubs.
+  ///
+  /// In en, this message translates to:
+  /// **'Check external subtitles'**
+  String get playerTrackCheckSubs;
+
+  /// No description provided for @playerTrackChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking local files…'**
+  String get playerTrackChecking;
+
+  /// No description provided for @playerTrackCheckSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Files found: {files} · Matched: {matched} · Attached: {attached}'**
+  String playerTrackCheckSummary(int files, int matched, int attached);
+
+  /// No description provided for @playerTrackUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t check this folder. Make sure the player can read the episode and its track folders.'**
+  String get playerTrackUnavailable;
+
+  /// No description provided for @playerTrackNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported files of this type were found. Check the file extension and the folder next to the episode.'**
+  String get playerTrackNoFiles;
+
+  /// No description provided for @playerTrackNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No file matched this episode. Check that the series, season and episode numbers agree with the video.'**
+  String get playerTrackNoMatch;
+
+  /// No description provided for @playerTrackAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files couldn’t be linked to this episode with confidence. Check that their names match the video.'**
+  String get playerTrackAmbiguous;
+
+  /// No description provided for @playerTrackNotAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'Some matching files didn’t load. Check that they’re readable and contain a playable track, then reopen the episode.'**
+  String get playerTrackNotAttached;
+
+  /// No description provided for @playerTrackAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The matching files appear to be loaded. Compare the original names in the track list to find yours.'**
+  String get playerTrackAvailable;
 
   /// No description provided for @playerTrackFallback.
   ///
@@ -696,6 +1284,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete note'**
   String get playerDeleteNote;
+
+  /// No description provided for @playerNoteSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not saved. Your text is still here.'**
+  String get playerNoteSaveFailed;
+
+  /// No description provided for @playerNoteDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Note was not deleted. Try again.'**
+  String get playerNoteDeleteFailed;
 
   /// No description provided for @playerBack.
   ///
@@ -985,6 +1585,36 @@ abstract class AppLocalizations {
   /// **'Theme & Colors'**
   String get settingsThemeColors;
 
+  /// No description provided for @settingsThemePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme preset'**
+  String get settingsThemePreset;
+
+  /// No description provided for @settingsThemePresetClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic dark'**
+  String get settingsThemePresetClassic;
+
+  /// No description provided for @settingsThemePresetNamidaDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Namida dark'**
+  String get settingsThemePresetNamidaDark;
+
+  /// No description provided for @settingsThemePresetLinenDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen dark'**
+  String get settingsThemePresetLinenDark;
+
+  /// No description provided for @settingsThemePresetLinenLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Linen light'**
+  String get settingsThemePresetLinenLight;
+
   /// No description provided for @settingsReduceTransparencyDescription.
   ///
   /// In en, this message translates to:
@@ -1273,6 +1903,60 @@ abstract class AppLocalizations {
   /// **'Remove from sources'**
   String get settingsRemoveFolder;
 
+  /// No description provided for @settingsDirectAccessSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access'**
+  String get settingsDirectAccessSection;
+
+  /// No description provided for @settingsDirectAccessRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all files access'**
+  String get settingsDirectAccessRestore;
+
+  /// No description provided for @settingsDirectAccessRestoreDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Android revoked all files access for saved folders that use direct access. Restore it to scan and play them again without adding them again.'**
+  String get settingsDirectAccessRestoreDescription;
+
+  /// No description provided for @settingsDirectAccessRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'All files access restored. Rescan folders to refresh the library.'**
+  String get settingsDirectAccessRestored;
+
+  /// No description provided for @settingsDirectAccessFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t restore all files access. Try again.'**
+  String get settingsDirectAccessFailed;
+
+  /// No description provided for @directAccessDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow all files access?'**
+  String get directAccessDialogTitle;
+
+  /// No description provided for @directAccessDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Hialyth read your selected folders directly for faster scans and external subtitles and audio playback. Android grants access to all files, but Hialyth only scans and plays folders you add. You can stay with system folder access instead.'**
+  String get directAccessDialogBody;
+
+  /// No description provided for @directAccessOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get directAccessOpenSettings;
+
+  /// No description provided for @directAccessStayWithSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay with system access'**
+  String get directAccessStayWithSystem;
+
   /// No description provided for @settingsLastScan.
   ///
   /// In en, this message translates to:
@@ -1459,6 +2143,48 @@ abstract class AppLocalizations {
   /// **'Watching'**
   String get statusWatching;
 
+  /// No description provided for @statusReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading'**
+  String get statusReading;
+
+  /// No description provided for @mangaReadingStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading status'**
+  String get mangaReadingStatus;
+
+  /// No description provided for @mangaTotalPages.
+  ///
+  /// In en, this message translates to:
+  /// **'Total pages'**
+  String get mangaTotalPages;
+
+  /// No description provided for @mangaLastRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Last read'**
+  String get mangaLastRead;
+
+  /// No description provided for @metadataFetchOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch automatically'**
+  String get metadataFetchOption;
+
+  /// No description provided for @metadataManualOption.
+  ///
+  /// In en, this message translates to:
+  /// **'Search manually'**
+  String get metadataManualOption;
+
+  /// No description provided for @metadataFetchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the linked entry or look for an exact match.'**
+  String get metadataFetchOptionHint;
+
   /// No description provided for @statusCompleted.
   ///
   /// In en, this message translates to:
@@ -1537,6 +2263,42 @@ abstract class AppLocalizations {
   /// **'Reset filters'**
   String get libraryResetFilters;
 
+  /// No description provided for @libraryFilterGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get libraryFilterGenres;
+
+  /// No description provided for @libraryFilterGenresActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 genre filter active} other{{count} genre filters active}}'**
+  String libraryFilterGenresActive(int count);
+
+  /// No description provided for @genreFilterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by genre'**
+  String get genreFilterTitle;
+
+  /// No description provided for @genreFilterNoGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'No genres'**
+  String get genreFilterNoGenres;
+
+  /// No description provided for @genreFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get genreFilterClear;
+
+  /// No description provided for @genreFilterMixedSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres in this library come from more than one source ({sources}). Labels are shown exactly as saved and may differ.'**
+  String genreFilterMixedSources(String sources);
+
   /// No description provided for @libraryNavigation.
   ///
   /// In en, this message translates to:
@@ -1554,6 +2316,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to scan the folder. Check access and try again.'**
   String get libraryScanError;
+
+  /// No description provided for @scanPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan incomplete. Imported titles are kept.'**
+  String get scanPartial;
+
+  /// No description provided for @scanPartialDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan incomplete. Reconnect folders with denied access.'**
+  String get scanPartialDenied;
+
+  /// No description provided for @scanPartialWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles imported. Couldn’t save the folder.'**
+  String get scanPartialWrite;
+
+  /// No description provided for @scanAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder access denied. Select the folder again to reconnect.'**
+  String get scanAccessDenied;
+
+  /// No description provided for @scanMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder not found. Check its location.'**
+  String get scanMissing;
+
+  /// No description provided for @scanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder temporarily unavailable. Try again later.'**
+  String get scanUnavailable;
+
+  /// No description provided for @scanTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'The folder took too long to respond.'**
+  String get scanTimedOut;
+
+  /// No description provided for @scanWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save scan changes. Check storage and retry.'**
+  String get scanWriteFailed;
+
+  /// No description provided for @scanSkippedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {name}'**
+  String scanSkippedItem(String name);
 
   /// No description provided for @libraryMetadataWarning.
   ///
@@ -1585,6 +2401,42 @@ abstract class AppLocalizations {
   /// **'Check that the file is available and can be decoded, then try again.'**
   String get playerLoadFailedBody;
 
+  /// No description provided for @playerMissingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The file was not found in the selected folder. Check that it still exists, then try again.'**
+  String get playerMissingBody;
+
+  /// No description provided for @playerAccessDeniedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage access was denied. Choose another file or check access to this folder.'**
+  String get playerAccessDeniedBody;
+
+  /// No description provided for @playerUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video temporarily unavailable'**
+  String get playerUnavailableTitle;
+
+  /// No description provided for @playerUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage did not respond. Your saved progress is kept. Try again.'**
+  String get playerUnavailableBody;
+
+  /// No description provided for @playerIncompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify this video'**
+  String get playerIncompleteTitle;
+
+  /// No description provided for @playerIncompleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage returned incomplete details. Try again.'**
+  String get playerIncompleteBody;
+
   /// No description provided for @startupFailed.
   ///
   /// In en, this message translates to:
@@ -1594,8 +2446,56 @@ abstract class AppLocalizations {
   /// No description provided for @startupFailedBody.
   ///
   /// In en, this message translates to:
-  /// **'The media engine or local library could not be opened. Check the log for details and try again.'**
+  /// **'Try again to resume from this step.'**
   String get startupFailedBody;
+
+  /// No description provided for @startupWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the application'**
+  String get startupWaiting;
+
+  /// No description provided for @startupWaitingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This step is still running. If it stays here, close and reopen the app.'**
+  String get startupWaitingBody;
+
+  /// No description provided for @startupMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the media engine'**
+  String get startupMedia;
+
+  /// No description provided for @startupSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading settings'**
+  String get startupSettings;
+
+  /// No description provided for @startupStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessing local storage'**
+  String get startupStorage;
+
+  /// No description provided for @startupAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the anime library'**
+  String get startupAnime;
+
+  /// No description provided for @startupManga.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the manga library'**
+  String get startupManga;
+
+  /// No description provided for @startupApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting up the application'**
+  String get startupApplication;
 
   /// No description provided for @librarySort.
   ///
@@ -1674,6 +2574,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View application logs'**
   String get settingsViewLogs;
+
+  /// No description provided for @settingsDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostics'**
+  String get settingsDiagnostics;
+
+  /// No description provided for @settingsRawLogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Raw logs can contain private details. Use a diagnostic report to share safely.'**
+  String get settingsRawLogWarning;
+
+  /// No description provided for @settingsCreateReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Create diagnostic report'**
+  String get settingsCreateReport;
+
+  /// No description provided for @settingsCreateReportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review a filtered ZIP before choosing where to share it.'**
+  String get settingsCreateReportHint;
+
+  /// No description provided for @diagnosticTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnostic report'**
+  String get diagnosticTitle;
+
+  /// No description provided for @diagnosticPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes the app version, device model, Android version, selected settings, library counts and recent events. Excludes media names, paths, notes, raw messages and stack traces.'**
+  String get diagnosticPrivacy;
+
+  /// No description provided for @diagnosticPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review files'**
+  String get diagnosticPreview;
+
+  /// No description provided for @diagnosticSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} events · {size} KB'**
+  String diagnosticSummary(int count, int size);
+
+  /// No description provided for @diagnosticPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Include previous session'**
+  String get diagnosticPrevious;
+
+  /// No description provided for @diagnosticUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous session unavailable. Only this session is included.'**
+  String get diagnosticUnavailable;
+
+  /// No description provided for @diagnosticScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 200 recent events per session. Nothing is sent automatically.'**
+  String get diagnosticScope;
+
+  /// No description provided for @diagnosticPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some report details are unavailable. Review the files before sharing.'**
+  String get diagnosticPartial;
+
+  /// No description provided for @diagnosticStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes recent events and available app and device details. Library counts and settings are omitted.'**
+  String get diagnosticStartup;
+
+  /// No description provided for @diagnosticShareTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing took too long. Check whether the Android chooser opened before trying again.'**
+  String get diagnosticShareTimeout;
+
+  /// No description provided for @diagnosticShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share ZIP'**
+  String get diagnosticShare;
+
+  /// No description provided for @diagnosticAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a trusted recipient. Include what you did, what you expected and what happened in your message.'**
+  String get diagnosticAdvice;
+
+  /// No description provided for @diagnosticCreateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the report. Try again.'**
+  String get diagnosticCreateFailed;
+
+  /// No description provided for @diagnosticShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open sharing. Check your available storage and try again.'**
+  String get diagnosticShareFailed;
+
+  /// No description provided for @diagnosticEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No events recorded.'**
+  String get diagnosticEmpty;
 
   /// No description provided for @commonOperationFailed.
   ///
@@ -1903,6 +2917,12 @@ abstract class AppLocalizations {
   /// **'Not started'**
   String get mangaNotStarted;
 
+  /// No description provided for @mangaDetailsPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Ch. {chapter} · p. {page}'**
+  String mangaDetailsPosition(int chapter, int page);
+
   /// No description provided for @mangaChooseChapter.
   ///
   /// In en, this message translates to:
@@ -2017,6 +3037,78 @@ abstract class AppLocalizations {
   /// **'Page failed to load'**
   String get mangaReaderImageError;
 
+  /// No description provided for @mangaReaderPageTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'This page is too large to open safely.'**
+  String get mangaReaderPageTooLarge;
+
+  /// No description provided for @mangaReaderEntryCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'The page in this archive is damaged. Repair or replace the archive, then retry.'**
+  String get mangaReaderEntryCorrupt;
+
+  /// No description provided for @mangaReaderPageEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This page contains no image data.'**
+  String get mangaReaderPageEmpty;
+
+  /// No description provided for @mangaReaderEmptyChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'This chapter has no pages.'**
+  String get mangaReaderEmptyChapter;
+
+  /// No description provided for @mangaReaderLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t open manga'**
+  String get mangaReaderLoadFailed;
+
+  /// No description provided for @mangaReaderLoadFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the chapters or reading position. Try again.'**
+  String get mangaReaderLoadFailedBody;
+
+  /// No description provided for @mangaReaderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga unavailable'**
+  String get mangaReaderUnavailable;
+
+  /// No description provided for @mangaReaderUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This manga is no longer in the library. Check the folder and rescan it.'**
+  String get mangaReaderUnavailableBody;
+
+  /// No description provided for @mangaProgressSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save your reading position. Try again before leaving.'**
+  String get mangaProgressSaveFailed;
+
+  /// No description provided for @mangaCompletionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t mark this manga as finished. Try again.'**
+  String get mangaCompletionFailed;
+
+  /// No description provided for @mangaCompletionMirrorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as finished. Couldn’t update your reading position in settings.'**
+  String get mangaCompletionMirrorFailed;
+
+  /// No description provided for @mangaCompletionReloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as finished. Couldn’t reload the manga.'**
+  String get mangaCompletionReloadFailed;
+
   /// No description provided for @mangaReaderLoading.
   ///
   /// In en, this message translates to:
@@ -2058,6 +3150,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The saved chapter is no longer available. Choose a chapter to continue reading; the saved position is kept until then.'**
   String get mangaProgressUnavailableBody;
+
+  /// No description provided for @mangaProgressCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved position could not be read'**
+  String get mangaProgressCorrupt;
+
+  /// No description provided for @mangaProgressCorruptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved reading position was preserved in quarantine so it is not overwritten silently. Choose a chapter to continue reading.'**
+  String get mangaProgressCorruptBody;
+
+  /// No description provided for @mangaRestorePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from ignored items, but the folder could not be rescanned. Try scanning again.'**
+  String get mangaRestorePartial;
+
+  /// No description provided for @mangaMergedPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'The titles were merged, but some duplicate details could not be cleaned up.'**
+  String get mangaMergedPartial;
 
   /// No description provided for @mangaChapterNoticeClose.
   ///
@@ -2323,12 +3439,6 @@ abstract class AppLocalizations {
   /// **'Author'**
   String get mangaDetailsAuthor;
 
-  /// No description provided for @mangaDetailsGenres.
-  ///
-  /// In en, this message translates to:
-  /// **'Genres'**
-  String get mangaDetailsGenres;
-
   /// No description provided for @mangaDetailsStatus.
   ///
   /// In en, this message translates to:
@@ -2341,11 +3451,341 @@ abstract class AppLocalizations {
   /// **'Year'**
   String get mangaDetailsYear;
 
-  /// No description provided for @mangaDetailsMetadata.
+  /// No description provided for @metadataSearchTitle.
   ///
   /// In en, this message translates to:
-  /// **'Metadata'**
-  String get mangaDetailsMetadata;
+  /// **'Search {source}'**
+  String metadataSearchTitle(String source);
+
+  /// No description provided for @metadataSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get metadataSourceLabel;
+
+  /// No description provided for @metadataAnimeSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime title'**
+  String get metadataAnimeSearchHint;
+
+  /// No description provided for @mangaMetadataSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga title'**
+  String get mangaMetadataSearchHint;
+
+  /// No description provided for @metadataSourceOverrideHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not your default source. Genres and matches may differ.'**
+  String get metadataSourceOverrideHint;
+
+  /// No description provided for @metadataNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found on {source}'**
+  String metadataNoResults(String source);
+
+  /// No description provided for @metadataSearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get metadataSearchAction;
+
+  /// No description provided for @metadataUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata updated'**
+  String get metadataUpdated;
+
+  /// No description provided for @metadataFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to fetch metadata'**
+  String get metadataFailed;
+
+  /// No description provided for @metadataEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches found.'**
+  String get metadataEmpty;
+
+  /// No description provided for @metadataAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'No unique match. Use manual search to choose a title.'**
+  String get metadataAmbiguous;
+
+  /// No description provided for @metadataOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach the source. Check your connection and try again.'**
+  String get metadataOffline;
+
+  /// No description provided for @metadataTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The lookup timed out. Try again later.'**
+  String get metadataTimeout;
+
+  /// No description provided for @metadataRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'The source limits requests. Try again later.'**
+  String get metadataRateLimited;
+
+  /// No description provided for @metadataRetryAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Request limit reached. Try again in {seconds} s.'**
+  String metadataRetryAfter(int seconds);
+
+  /// No description provided for @metadataRemoteFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'The source could not complete the request. Try again later.'**
+  String get metadataRemoteFailure;
+
+  /// No description provided for @metadataInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The source returned invalid data.'**
+  String get metadataInvalidResponse;
+
+  /// No description provided for @metadataWriteRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save metadata. Check the title and retry.'**
+  String get metadataWriteRejected;
+
+  /// No description provided for @metadataCoverUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata saved. The cover could not be updated.'**
+  String get metadataCoverUnavailable;
+
+  /// No description provided for @metadataConflictsUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check the library. Existing titles may use other sources. Keep their saved metadata and switch the default for new lookups?'**
+  String get metadataConflictsUnknown;
+
+  /// No description provided for @libraryUnclassified.
+  ///
+  /// In en, this message translates to:
+  /// **'Files with no usable title: {count}.'**
+  String libraryUnclassified(int count);
+
+  /// No description provided for @metadataSearchOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a match from {source} results'**
+  String metadataSearchOptionHint(String source);
+
+  /// No description provided for @metadataDetailsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No metadata yet. Lookup uses {source} and works offline once cached.'**
+  String metadataDetailsNone(String source);
+
+  /// No description provided for @settingsMetadataSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata sources'**
+  String get settingsMetadataSources;
+
+  /// No description provided for @settingsAnimeMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime source'**
+  String get settingsAnimeMetadataSource;
+
+  /// No description provided for @settingsMangaMetadataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga source'**
+  String get settingsMangaMetadataSource;
+
+  /// No description provided for @settingsMetadataSourcesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Genres come directly from each site and are not translated. Mixing sources can reduce genre filter consistency.'**
+  String get settingsMetadataSourcesNote;
+
+  /// No description provided for @metadataSourceSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch {kind} metadata source?'**
+  String metadataSourceSwitchTitle(String kind);
+
+  /// No description provided for @metadataSourceSwitchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 title keeps its current metadata source.} other{{count} titles keep their current metadata sources.}} New lookups use {source}. Existing titles are not refreshed automatically; genres and descriptions may differ between sites (for example, Экшен vs Action).'**
+  String metadataSourceSwitchBody(int count, String source);
+
+  /// No description provided for @metadataSourceSwitchConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get metadataSourceSwitchConfirm;
+
+  /// No description provided for @bulkRefreshAnimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh anime metadata'**
+  String get bulkRefreshAnimeTitle;
+
+  /// No description provided for @bulkRefreshMangaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh manga metadata'**
+  String get bulkRefreshMangaTitle;
+
+  /// No description provided for @bulkRefreshSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh titles with the active source'**
+  String get bulkRefreshSubtitle;
+
+  /// No description provided for @bulkRefreshUsesSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses {source}. Matching happens one title at a time; ambiguous titles stay unchanged for manual search.'**
+  String bulkRefreshUsesSource(String source);
+
+  /// No description provided for @bulkRefreshModeMissingMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing metadata only'**
+  String get bulkRefreshModeMissingMetadata;
+
+  /// No description provided for @bulkRefreshModeMissingMetadataDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles without saved metadata'**
+  String get bulkRefreshModeMissingMetadataDescription;
+
+  /// No description provided for @bulkRefreshModeMissingGenres.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing genres only'**
+  String get bulkRefreshModeMissingGenres;
+
+  /// No description provided for @bulkRefreshModeMissingGenresDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Titles that have metadata but no genres'**
+  String get bulkRefreshModeMissingGenresDescription;
+
+  /// No description provided for @bulkRefreshModeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All titles from the active source'**
+  String get bulkRefreshModeAll;
+
+  /// No description provided for @bulkRefreshModeAllDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-fetch every title using {source}'**
+  String bulkRefreshModeAllDescription(String source);
+
+  /// No description provided for @bulkRefreshStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get bulkRefreshStart;
+
+  /// No description provided for @bulkRefreshCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel refresh'**
+  String get bulkRefreshCancel;
+
+  /// No description provided for @bulkRefreshRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing {processed} of {total}'**
+  String bulkRefreshRunning(int processed, int total);
+
+  /// No description provided for @bulkRefreshCompleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh complete'**
+  String get bulkRefreshCompleteTitle;
+
+  /// No description provided for @bulkRefreshCancelledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh cancelled'**
+  String get bulkRefreshCancelledTitle;
+
+  /// No description provided for @bulkRefreshReportUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {count}'**
+  String bulkRefreshReportUpdated(int count);
+
+  /// No description provided for @bulkRefreshReportSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: {count}'**
+  String bulkRefreshReportSkipped(int count);
+
+  /// No description provided for @bulkRefreshReportAmbiguous.
+  ///
+  /// In en, this message translates to:
+  /// **'Left unchanged (ambiguous): {count}'**
+  String bulkRefreshReportAmbiguous(int count);
+
+  /// No description provided for @bulkRefreshReportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {count}'**
+  String bulkRefreshReportFailed(int count);
+
+  /// No description provided for @bulkRefreshError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to start metadata refresh'**
+  String get bulkRefreshError;
+
+  /// No description provided for @bulkRefreshReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read the library. Check storage access and try again.'**
+  String get bulkRefreshReadFailed;
+
+  /// No description provided for @bulkRefreshStoppedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata refresh stopped'**
+  String get bulkRefreshStoppedTitle;
+
+  /// No description provided for @bulkRefreshStoppedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t finish metadata refresh. Try again.'**
+  String get bulkRefreshStoppedBody;
+
+  /// No description provided for @bulkRefreshStoppedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped after {processed} of {total}'**
+  String bulkRefreshStoppedAt(int processed, int total);
+
+  /// No description provided for @bulkRefreshRetryRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry uses the original source for failed and unfinished titles only.'**
+  String get bulkRefreshRetryRemaining;
+
+  /// No description provided for @bulkRefreshPartialTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Some titles couldn’t be updated'**
+  String get bulkRefreshPartialTitle;
 
   /// No description provided for @mangaDetailsMetadataSource.
   ///
@@ -2359,24 +3799,6 @@ abstract class AppLocalizations {
   /// **'No metadata yet. Lookup uses Shikimori and works offline once cached.'**
   String get mangaDetailsMetadataNone;
 
-  /// No description provided for @mangaMetadataFetch.
-  ///
-  /// In en, this message translates to:
-  /// **'Fetch automatically'**
-  String get mangaMetadataFetch;
-
-  /// No description provided for @mangaMetadataFetchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Find and apply the best match'**
-  String get mangaMetadataFetchHint;
-
-  /// No description provided for @mangaMetadataSearch.
-  ///
-  /// In en, this message translates to:
-  /// **'Search manually'**
-  String get mangaMetadataSearch;
-
   /// No description provided for @mangaMetadataSearchOptionHint.
   ///
   /// In en, this message translates to:
@@ -2388,12 +3810,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search Shikimori'**
   String get mangaMetadataSearchTitle;
-
-  /// No description provided for @mangaMetadataSearchHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Manga title'**
-  String get mangaMetadataSearchHint;
 
   /// No description provided for @mangaMetadataSearchAction.
   ///
@@ -2430,6 +3846,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 chapter} other{{count} chapters}}'**
   String mangaDetailsChapterCount(int count);
+
+  /// No description provided for @settingsClearCacheTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files'**
+  String get settingsClearCacheTitle;
+
+  /// No description provided for @settingsClearCacheDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes generated covers, metadata images, and temporary archive copies. Library, settings, and media files on disk are kept.'**
+  String get settingsClearCacheDescription;
+
+  /// No description provided for @settingsClearCacheConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached files?'**
+  String get settingsClearCacheConfirmTitle;
+
+  /// No description provided for @settingsClearCacheConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers and temporary archive copies will be rebuilt when needed. Your library, settings, and media files are not deleted.'**
+  String get settingsClearCacheConfirmBody;
+
+  /// No description provided for @settingsClearCacheButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cache'**
+  String get settingsClearCacheButton;
+
+  /// No description provided for @settingsAnimeLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library'**
+  String get settingsAnimeLibraryTitle;
+
+  /// No description provided for @settingsAnimeLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed anime titles, watch progress, notes, and collections from Hialyth. Folders, settings, and video files on disk are kept.'**
+  String get settingsAnimeLibraryDescription;
+
+  /// No description provided for @settingsAnimeLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove anime library?'**
+  String get settingsAnimeLibraryConfirmTitle;
+
+  /// No description provided for @settingsAnimeLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all anime titles, progress, notes, and collections from Hialyth. Video files on disk are NOT deleted.'**
+  String get settingsAnimeLibraryConfirmBody;
+
+  /// No description provided for @settingsMangaLibraryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library'**
+  String get settingsMangaLibraryTitle;
+
+  /// No description provided for @settingsMangaLibraryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes indexed manga titles, reading progress, merge decisions, and ignore metadata from Hialyth. Folders, settings, and manga files on disk are kept.'**
+  String get settingsMangaLibraryDescription;
+
+  /// No description provided for @settingsMangaLibraryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove manga library?'**
+  String get settingsMangaLibraryConfirmTitle;
+
+  /// No description provided for @settingsMangaLibraryConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes all indexed manga titles, reading progress, merge decisions, and ignore entries from Hialyth. Manga files on disk are NOT deleted.'**
+  String get settingsMangaLibraryConfirmBody;
+
+  /// No description provided for @settingsResetSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset settings'**
+  String get settingsResetSettingsSection;
+
+  /// No description provided for @settingsResetAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset appearance settings'**
+  String get settingsResetAppearance;
+
+  /// No description provided for @settingsResetPlayback.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset playback settings'**
+  String get settingsResetPlayback;
+
+  /// No description provided for @settingsResetLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset library settings'**
+  String get settingsResetLibrary;
+
+  /// No description provided for @settingsResetReader.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset reader settings'**
+  String get settingsResetReader;
+
+  /// No description provided for @settingsResetIntegrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset integration settings'**
+  String get settingsResetIntegrations;
+
+  /// No description provided for @settingsResetAllSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all settings'**
+  String get settingsResetAllSettings;
+
+  /// No description provided for @settingsCategoryResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores defaults for this category only. Other settings and library data are kept.'**
+  String get settingsCategoryResetDescription;
+
+  /// No description provided for @settingsCategoryResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Defaults for this settings category will be restored. Other categories and your library are kept.'**
+  String get settingsCategoryResetConfirmBody;
+
+  /// No description provided for @settingsResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get settingsResetButton;
+
+  /// No description provided for @settingsResetAllSettingsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Restores all app settings to defaults. Indexed library titles and saved progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsDescription;
+
+  /// No description provided for @settingsResetAllSettingsConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All appearance, playback, library, reader, and integration settings return to defaults. Indexed titles and progress are kept; library folders are cleared.'**
+  String get settingsResetAllSettingsConfirmBody;
+
+  /// No description provided for @settingsResetPartialBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed: {done}. Remaining: {remaining}. Try again to finish only the remaining steps.'**
+  String settingsResetPartialBody(String done, String remaining);
+
+  /// No description provided for @settingsResetStepNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get settingsResetStepNone;
+
+  /// No description provided for @settingsResetStepAnimeLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime library'**
+  String get settingsResetStepAnimeLibrary;
+
+  /// No description provided for @settingsResetStepAnimePreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime preferences'**
+  String get settingsResetStepAnimePreferences;
+
+  /// No description provided for @settingsResetStepMangaLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga library'**
+  String get settingsResetStepMangaLibrary;
+
+  /// No description provided for @settingsResetStepMangaPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Manga preferences'**
+  String get settingsResetStepMangaPreferences;
+
+  /// No description provided for @settingsResetStepPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get settingsResetStepPreferences;
+
+  /// No description provided for @settingsResetStepSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsResetStepSettings;
+
+  /// No description provided for @settingsResetStepCovers.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached covers'**
+  String get settingsResetStepCovers;
+
+  /// No description provided for @settingsResetStepArchiveCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive cache'**
+  String get settingsResetStepArchiveCache;
+
+  /// No description provided for @settingsResetStepImageCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Image cache'**
+  String get settingsResetStepImageCache;
+
+  /// No description provided for @settingsFullResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetTitle;
+
+  /// No description provided for @settingsFullResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes both libraries, saved progress, cached files, and all settings from Hialyth. Media files on disk are NOT deleted.'**
+  String get settingsFullResetDescription;
+
+  /// No description provided for @settingsFullResetConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all app data?'**
+  String get settingsFullResetConfirmTitle;
+
+  /// No description provided for @settingsFullResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes both libraries, progress, caches, and every preference from Hialyth. Your media files on disk are NOT deleted.'**
+  String get settingsFullResetConfirmBody;
+
+  /// No description provided for @settingsFullResetButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset app data'**
+  String get settingsFullResetButton;
 }
 
 class _AppLocalizationsDelegate

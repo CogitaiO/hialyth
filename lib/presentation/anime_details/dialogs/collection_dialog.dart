@@ -1,21 +1,69 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/l10n.dart';
+import '../../../core/operation.dart';
+import '../../../domain/media_details.dart';
+import '../../../providers/manga_provider.dart';
+import '../../../providers/media_collections.dart';
+import '../../../providers/repositories_provider.dart';
 import '../../../theme/app_icons.dart';
-import '../../../theme/app_palette.dart';
-import '../../../theme/app_surfaces.dart';
+import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
+import '../../../widgets/artwork_theme_scope.dart';
+import '../../../widgets/dialog_cancel_button.dart';
+
+Future<void> showMediaCollectionDialog(
+  BuildContext context,
+  MediaDetails item, {
+  Color? accentColor,
+  String? artworkSource,
+}) => showDialog<void>(
+  context: context,
+  animationStyle: AppMotion.isReduced(context)
+      ? AnimationStyle.noAnimation
+      : null,
+  builder: (_) => ArtworkThemeScope(
+    artworkColor: accentColor,
+    artworkSource: artworkSource ?? item.cover,
+    builder: (context) => Consumer(
+      builder: (context, ref, _) => CollectionDialog(
+        collections: ref
+            .watch(mediaCollectionNamesProvider)
+            .where((name) => !item.collections.contains(name))
+            .toList(),
+        accentColor: context.appTheme.accent,
+        onSave: (name) async {
+          if (item.collections.contains(name)) return;
+          if (item.isManga) {
+            final saved = await ref
+                .read(mangaRepoProvider)
+                .addToCollection(item.id, name);
+            if (!saved) throw StateError('Manga is no longer available');
+          } else {
+            final outcome = await ref
+                .read(animeRepoProvider)
+                .addToCollection(item.id, name);
+            if (outcome is OperationFailure) {
+              Error.throwWithStackTrace(outcome.cause, outcome.stack);
+            }
+          }
+        },
+      ),
+    ),
+  ),
+);
 
 class CollectionDialog extends StatefulWidget {
   const CollectionDialog({
     super.key,
     required this.collections,
-    required this.accentColor,
+    this.accentColor,
     required this.onSave,
   });
 
   final List<String> collections;
-  final Color accentColor;
+  final Color? accentColor;
   final Future<void> Function(String name) onSave;
 
   @override
@@ -120,10 +168,11 @@ class _CollectionDialogState extends State<CollectionDialog> {
       color: tokens.textMuted,
       fontWeight: FontWeight.w600,
     );
-    final accentInk = AppSurfaces.accentInk(widget.accentColor);
-    final selectedSurface = AppSurfaces.controlSurface(
-      widget.accentColor,
+    final accent = widget.accentColor ?? tokens.accent;
+    final accentInk = tokens.accentInkFor(accent);
+    final selectedSurface = tokens.controlSurfaceOn(
       tokens.containerHigh,
+      color: accent,
     );
     final availableHeight =
         MediaQuery.sizeOf(context).height -
@@ -136,9 +185,6 @@ class _CollectionDialogState extends State<CollectionDialog> {
       child: AlertDialog(
         scrollable: true,
         backgroundColor: tokens.containerHigh,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-        ),
         title: Text(context.l10n.detailsCollection),
         content: SizedBox(
           width: 300,
@@ -224,10 +270,9 @@ class _CollectionDialogState extends State<CollectionDialog> {
           ),
         ),
         actions: [
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+          DialogCancelButton(
+            foreground: accentInk,
             onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: Text(context.l10n.dialogCancel),
           ),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,
@@ -240,8 +285,8 @@ class _CollectionDialogState extends State<CollectionDialog> {
                 key: const ValueKey('collection-save'),
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(64, 48),
-                  backgroundColor: widget.accentColor,
-                  foregroundColor: AppPalette.onAccent(widget.accentColor),
+                  backgroundColor: accent,
+                  foregroundColor: tokens.onAccentFor(accent),
                   disabledBackgroundColor: tokens.containerHigh,
                   disabledForegroundColor: tokens.textMuted,
                 ),

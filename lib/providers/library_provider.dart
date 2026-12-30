@@ -5,13 +5,28 @@ import 'package:nekaido_pre/data/services/file_discovery_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/debouncer.dart';
+import '../core/persisted_value.dart';
+import '../data/services/preferences_store.dart';
+import 'anime_metadata_provider.dart';
 import 'repositories_provider.dart';
 import 'standalone_notifier.dart';
+import '../data/services/genre_facets.dart';
 import '../domain/anime.dart';
+import 'genre_filter_provider.dart';
 
 final libraryProvider = StreamProvider<List<Anime>>((ref) {
   final repo = ref.watch(animeRepoProvider);
   return repo.watchLibrary();
+});
+
+final animeGenreFacetsProvider = Provider<GenreFacetData>((ref) {
+  final items = ref.watch(libraryProvider).value ?? const <Anime>[];
+  return buildGenreFacets(
+    items.map(
+      (anime) =>
+          GenreFacetItem(genres: anime.genres, source: anime.boundSource),
+    ),
+  );
 });
 
 final searchQueryProvider = NotifierProvider<SearchQueryNotifier, String>(
@@ -127,11 +142,13 @@ final _sortedAnimeIdsProvider = Provider<List<int>>((ref) {
   final query = ref.watch(searchQueryProvider).toLowerCase();
   final index = ref.watch(selectedSidebarIndexProvider);
   final selectedCollection = ref.watch(selectedCollectionProvider);
+  final selectedGenres = ref.watch(selectedAnimeGenresProvider);
   final sort = ref.watch(libraryViewProvider).sort;
   bool matches(Anime anime) {
     if (query.isNotEmpty && !anime.title.toLowerCase().contains(query)) {
       return false;
     }
+    if (!selectedGenres.matches(anime.genres)) return false;
 
     switch (index) {
       case 1:
@@ -252,7 +269,11 @@ final animeDetailsProvider = StreamProvider.autoDispose.family<Anime?, int>((
 
 final scannerProvider = Provider<FileDiscoveryService>((ref) {
   final repo = ref.watch(animeRepoProvider);
-  return FileDiscoveryService(repo);
+  return FileDiscoveryService(
+    repo,
+    metadataLookup: (title, request) =>
+        ref.read(animeMetadataFetcherProvider)(title, request),
+  );
 });
 
 final sharedPrefsProvider = Provider<SharedPreferences>((ref) {
@@ -273,39 +294,76 @@ final libraryViewProvider =
     );
 
 class LibraryViewController extends StandaloneNotifier<LibraryView> {
-  LibraryViewController(SharedPreferences prefs) : _prefs = prefs {
-    initDetached(_viewFrom(prefs));
+  LibraryViewController(SharedPreferences prefs)
+    : _store = PreferencesStore(prefs) {
+    final initial = _viewFrom(_store);
+    initDetached(initial);
+    _bind(initial);
   }
 
   LibraryViewController.fromProvider();
 
-  late SharedPreferences _prefs;
+  late PreferencesStore _store;
+  int _generation = 0;
+  late PersistedValue<LibrarySort> _sort;
+  late PersistedValue<bool> _list;
 
-  static LibraryView _viewFrom(SharedPreferences prefs) => LibraryView(
+  static LibraryView _viewFrom(PreferencesStore store) => LibraryView(
     sort:
         LibrarySort.values
-            .where((s) => s.name == prefs.getString('library_sort'))
+            .where((s) => s.name == store.readLibrarySort())
             .firstOrNull ??
         LibrarySort.title,
-    list: prefs.getBool('library_list') ?? false,
+    list: store.readLibraryList(),
   );
+
+  void _bind(LibraryView initial) {
+    if (_generation > 0) {
+      _sort.dispose();
+      _list.dispose();
+    }
+    final generation = ++_generation;
+    PersistedValue<T> field<T>({
+      required T initialValue,
+      required Future<bool> Function(T value) write,
+      required void Function(T value) publish,
+    }) => PersistedValue<T>(
+      initial: initialValue,
+      write: write,
+      publish: (value) {
+        if (mounted && generation == _generation) publish(value);
+      },
+      isAlive: () => mounted && generation == _generation,
+      onFailure: (error, stack) => logPreferenceWriteFailure(
+        error,
+        stack,
+        source: 'library_view',
+        stage: 'library',
+      ),
+    );
+    _sort = field<LibrarySort>(
+      initialValue: initial.sort,
+      write: (value) => _store.writeLibrarySort(value.name),
+      publish: (value) => state = LibraryView(sort: value, list: state.list),
+    );
+    _list = field<bool>(
+      initialValue: initial.list,
+      write: _store.writeLibraryList,
+      publish: (value) => state = LibraryView(sort: state.sort, list: value),
+    );
+  }
 
   @override
   LibraryView build() {
-    final prefs = ref.watch(sharedPrefsProvider);
-    _prefs = prefs;
-    return attach(_viewFrom(prefs));
+    _store = PreferencesStore(ref.watch(sharedPrefsProvider));
+    final initial = _viewFrom(_store);
+    _bind(initial);
+    return attach(initial);
   }
 
-  void sortBy(LibrarySort value) {
-    state = LibraryView(sort: value, list: state.list);
-    _prefs.setString('library_sort', value.name);
-  }
+  Future<bool> sortBy(LibrarySort value) => _sort.set(value);
 
-  void showList(bool value) {
-    state = LibraryView(sort: state.sort, list: value);
-    _prefs.setBool('library_list', value);
-  }
+  Future<bool> showList(bool value) => _list.set(value);
 }
 
 final librarySearchFocusProvider = Provider.autoDispose<FocusNode>((ref) {

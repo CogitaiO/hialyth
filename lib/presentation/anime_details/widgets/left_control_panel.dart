@@ -1,37 +1,36 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../theme/app_motion.dart';
-import '../../../theme/app_surfaces.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../../domain/anime.dart';
-import '../../../../widgets/anime_artwork.dart';
-import '../../../../providers/repositories_provider.dart';
-import '../../../../utils/os_utils.dart';
-import '../../../../widgets/primary_action_button.dart';
-import '../../player/player_screen.dart';
-import '../dialogs/anime_dialogs.dart';
-import '../../../theme/app_icons.dart';
-import '../../../theme/app_theme_extension.dart';
 import '../../../core/localization/l10n.dart';
+import '../../../core/operation.dart';
+import '../../../domain/anime.dart';
+import '../../../providers/repositories_provider.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme_extension.dart';
+import '../../../utils/os_utils.dart';
+import '../../../widgets/anime_artwork.dart';
+import '../../../widgets/details_progress.dart';
+import '../../../widgets/primary_action_button.dart';
+import '../../player/player_screen.dart';
+import '../anime_metadata_actions.dart';
+import '../dialogs/anime_dialogs.dart';
 
 class LeftControlPanel extends ConsumerWidget {
   final Anime anime;
-  final Color accentColor;
   final String heroTag;
   final bool showPoster;
 
   const LeftControlPanel({
     super.key,
     required this.anime,
-    required this.accentColor,
     required this.heroTag,
     this.showPoster = true,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final accent = context.appTheme.accent;
     final paths = anime.sortedEpisodes;
     final targetPath = anime.nextEpisodeToPlay ?? paths.firstOrNull;
     final continueLabel = targetPath == null
@@ -41,19 +40,34 @@ class LeftControlPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showPoster)
+        if (showPoster) ...[
           AspectRatio(
             aspectRatio: 2 / 3,
             child: Hero(
               tag: heroTag,
+              flightShuttleBuilder: AnimePosterFlightShuttle.builder(
+                cover: anime.coverUrl,
+                title: anime.title,
+              ),
               child: AnimeArtwork(
                 cover: anime.coverUrl,
                 title: anime.title,
-                radius: 16,
+                radius: AppRadii.xl,
               ),
             ),
           ),
-        if (showPoster) const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (paths.isNotEmpty) ...[
+          DetailsProgress(
+            progressKey: const ValueKey('anime-details-progress'),
+            label: anime.progressFraction,
+            percent: anime.progressPercentage,
+            value: anime.watchProgress,
+            semanticsLabel: context.l10n.detailsProgressLabel,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (targetPath != null && continueLabel != null) ...[
           PrimaryActionButton(
             buttonKey: const ValueKey('anime-details-continue'),
@@ -74,11 +88,11 @@ class LeftControlPanel extends ConsumerWidget {
         LayoutBuilder(
           builder: (context, constraints) {
             final textScale = MediaQuery.textScalerOf(context).scale(1);
-            if (constraints.maxWidth < 300 || textScale > 1.3) {
+            if (constraints.maxWidth < 260 || textScale > 1.3) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _StatusMenu(anime: anime, accentColor: accentColor),
+                  _StatusMenu(anime: anime),
                   const SizedBox(height: AppSpacing.xs),
                   Row(
                     children: [
@@ -86,22 +100,16 @@ class LeftControlPanel extends ConsumerWidget {
                         child: _HoverButton(
                           icon: AppIcons.collectionAdd,
                           tooltip: context.l10n.detailsCollection,
-                          accentColor: accentColor,
                           onTap: () => AnimeDialogs.showCollectionDialog(
                             context,
                             ref,
                             anime,
-                            accentColor,
+                            accent,
                           ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: _MoreMenu(
-                          anime: anime,
-                          accentColor: accentColor,
-                        ),
-                      ),
+                      Expanded(child: _MoreMenu(anime: anime)),
                     ],
                   ),
                 ],
@@ -109,30 +117,23 @@ class LeftControlPanel extends ConsumerWidget {
             }
             return Row(
               children: [
-                Expanded(
-                  flex: 2,
-                  child: _StatusMenu(anime: anime, accentColor: accentColor),
-                ),
+                Expanded(flex: 2, child: _StatusMenu(anime: anime)),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   flex: 1,
                   child: _HoverButton(
                     icon: AppIcons.collectionAdd,
                     tooltip: context.l10n.detailsCollection,
-                    accentColor: accentColor,
                     onTap: () => AnimeDialogs.showCollectionDialog(
                       context,
                       ref,
                       anime,
-                      accentColor,
+                      accent,
                     ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  flex: 1,
-                  child: _MoreMenu(anime: anime, accentColor: accentColor),
-                ),
+                Expanded(flex: 1, child: _MoreMenu(anime: anime)),
               ],
             );
           },
@@ -156,8 +157,7 @@ class LeftControlPanel extends ConsumerWidget {
 
 class _StatusMenu extends ConsumerWidget {
   final Anime anime;
-  final Color accentColor;
-  const _StatusMenu({required this.anime, required this.accentColor});
+  const _StatusMenu({required this.anime});
 
   String _label(BuildContext context, AnimeStatus status) => switch (status) {
     AnimeStatus.planned => context.l10n.statusPlanned,
@@ -169,12 +169,10 @@ class _StatusMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
-    final ink = AppSurfaces.accentInk(accentColor);
+    final ink = tokens.accentInk;
     return MenuAnchor(
       style: MenuStyle(
-        backgroundColor: WidgetStateProperty.all(
-          AppSurfaces.artworkMenu(accentColor),
-        ),
+        backgroundColor: WidgetStateProperty.all(tokens.menuSurface),
         shape: WidgetStateProperty.all(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.lg),
@@ -193,12 +191,30 @@ class _StatusMenu extends ConsumerWidget {
                     states.contains(WidgetState.hovered) ||
                         states.contains(WidgetState.focused) ||
                         states.contains(WidgetState.pressed)
-                    ? AppSurfaces.controlSurface(accentColor, AppSurfaces.quiet)
+                    ? tokens.quietSelectionSurface
                     : Colors.transparent,
               ),
             ),
-            onPressed: () =>
-                ref.read(animeRepoProvider).updateStatus(anime.id, status),
+            onPressed: () async {
+              OperationOutcome<bool> outcome;
+              try {
+                outcome = await ref
+                    .read(animeRepoProvider)
+                    .updateStatus(anime.id, status);
+              } catch (error, stack) {
+                outcome = OperationFailure(
+                  OperationAttempt('mutation'),
+                  'updateStatus',
+                  error,
+                  stack,
+                );
+              }
+              if (context.mounted && outcome is OperationFailure) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(content: Text(context.l10n.commonOperationFailed)),
+                );
+              }
+            },
             child: Text(
               _label(context, status),
               style: TextStyle(
@@ -209,11 +225,7 @@ class _StatusMenu extends ConsumerWidget {
       ],
       builder: (context, controller, child) {
         return Material(
-          color: AppSurfaces.artworkWash(
-            accentColor,
-            AppSurfaces.quiet,
-            strength: .12,
-          ),
+          color: tokens.detailsChipSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadii.lg),
           ),
@@ -272,16 +284,17 @@ class _StatusMenu extends ConsumerWidget {
 
 class _MoreMenu extends ConsumerWidget {
   final Anime anime;
-  final Color accentColor;
-  const _MoreMenu({required this.anime, required this.accentColor});
+  const _MoreMenu({required this.anime});
 
   PopupMenuItem<String> _menuItem(
     AppThemeExtension tokens,
     String value,
     IconData icon,
-    String label,
-  ) {
+    String label, {
+    Key? key,
+  }) {
     return PopupMenuItem(
+      key: key,
       value: value,
       child: Row(
         children: [
@@ -304,7 +317,8 @@ class _MoreMenu extends ConsumerWidget {
       platform: platform,
     );
     return PopupMenuButton<String>(
-      color: AppSurfaces.artworkMenu(accentColor),
+      popUpAnimationStyle: AppMotion.popup(context),
+      color: tokens.menuSurface,
       tooltip: context.l10n.detailsMoreOptions,
       offset: const Offset(0, 50),
       itemBuilder: (context) => [
@@ -334,28 +348,58 @@ class _MoreMenu extends ConsumerWidget {
           AppIcons.edit,
           context.l10n.detailsEditPoster,
         ),
+        _menuItem(
+          tokens,
+          'metadata',
+          AppIcons.info,
+          context.l10n.detailsMetadata,
+          key: const ValueKey('anime-metadata-action'),
+        ),
       ],
       onSelected: (value) async {
         switch (value) {
+          case 'metadata':
+            await openAnimeMetadataOptions(context, ref, anime);
           case 'folder':
             if (canOpenFolder) {
-              await AnimeDialogs.openFolderInOs(
+              final opened = await AnimeDialogs.openFolderInOs(
                 anime.folderPath,
                 platform: platform,
               );
+              if (!opened && context.mounted) {
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
+                );
+              }
             }
           case 'edit':
-            AnimeDialogs.showEditDialog(context, ref, anime, accentColor);
+            AnimeDialogs.showEditDialog(context, ref, anime, tokens.accent);
           case 'stats':
-            AnimeDialogs.showAnimeStatsDialog(context, anime, accentColor);
+            AnimeDialogs.showAnimeStatsDialog(context, anime, tokens.accent);
           case 'mark_all':
-            await ref.read(animeRepoProvider).markAllEpisodesWatched(anime.id);
+            OperationOutcome<bool> outcome;
+            try {
+              outcome = await ref
+                  .read(animeRepoProvider)
+                  .markAllEpisodesWatched(anime.id);
+            } catch (error, stack) {
+              outcome = OperationFailure(
+                OperationAttempt('mutation'),
+                'markAllWatched',
+                error,
+                stack,
+              );
+            }
+            if (context.mounted && outcome is OperationFailure) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text(context.l10n.commonOperationFailed)),
+              );
+            }
         }
       },
       child: _HoverButton(
         icon: AppIcons.more,
         tooltip: context.l10n.detailsOptions,
-        accentColor: accentColor,
       ),
     );
   }
@@ -364,15 +408,9 @@ class _MoreMenu extends ConsumerWidget {
 class _HoverButton extends StatefulWidget {
   final IconData icon;
   final String tooltip;
-  final Color accentColor;
   final VoidCallback? onTap;
 
-  const _HoverButton({
-    required this.icon,
-    required this.tooltip,
-    required this.accentColor,
-    this.onTap,
-  });
+  const _HoverButton({required this.icon, required this.tooltip, this.onTap});
 
   @override
   State<_HoverButton> createState() => _HoverButtonState();
@@ -400,21 +438,11 @@ class _HoverButtonState extends State<_HoverButton> {
             height: AppSpacing.s48,
             decoration: BoxDecoration(
               color: isHovered
-                  ? AppSurfaces.controlSurface(
-                      widget.accentColor,
-                      AppSurfaces.quiet,
-                    )
+                  ? tokens.quietSelectionSurface
                   : tokens.surfaceSubtle,
               borderRadius: BorderRadius.circular(AppRadii.lg),
-              border: Border.all(
-                color: isHovered ? widget.accentColor : tokens.borderSubtle,
-              ),
             ),
-            child: Icon(
-              widget.icon,
-              color: AppSurfaces.accentInk(widget.accentColor),
-              size: 24,
-            ),
+            child: Icon(widget.icon, color: tokens.accentInk, size: 24),
           ),
         ),
       ),

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/app_surfaces.dart';
 import '../theme/app_theme_extension.dart';
 
 /// Shared tonal surface with a 3 dp start-edge side bar for the current row.
@@ -28,7 +27,13 @@ class CurrentRowHighlight extends StatelessWidget {
     if (!selected) return child;
     final tokens = context.appTheme;
     final accent = accentColor ?? Theme.of(context).colorScheme.primary;
-    final surface = AppSurfaces.controlSurface(accent, tokens.container);
+    final surface = tokens.controlSurfaceOn(tokens.container, color: accent);
+    final barColor =
+        accentColor != null &&
+            (tokens.preset.flatSurfaces ||
+                tokens.preset.brightness == Brightness.light)
+        ? tokens.accentInkFor(accent)
+        : accent;
     return Semantics(
       selected: true,
       child: ClipRRect(
@@ -43,7 +48,7 @@ class CurrentRowHighlight extends StatelessWidget {
               width: sideBarWidth,
               child: ColoredBox(
                 key: const ValueKey('current-row-bar'),
-                color: accent,
+                color: barColor,
               ),
             ),
             child,

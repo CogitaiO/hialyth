@@ -3,13 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../widgets/animated_state_icon.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/logger.dart';
+import '../../../core/operation.dart';
+
 import 'package:nekaido_pre/providers/repositories_provider.dart';
 
 import '../../../../providers/player/player_provider.dart';
 import '../../../../providers/library_provider.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../theme/app_icons.dart';
-import '../../../theme/app_surfaces.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_typography.dart';
@@ -175,14 +178,12 @@ class PlayerSidebar extends ConsumerWidget {
 
     return animeAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => Center(
-        child: Text(
-          context.l10n.playerLoadingError,
-          style: TextStyle(color: tokens.textSecondary),
-        ),
-      ),
+      error: (_, _) =>
+          Center(child: SingleChildScrollView(child: _TitleReadError(animeId))),
       data: (anime) {
-        if (anime == null) return const SizedBox.shrink();
+        if (anime == null) {
+          return Center(child: Text(context.l10n.detailsTitleNotFound));
+        }
         final labels = MediaLabelFormatter.fileLabels(playlist);
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
@@ -192,8 +193,9 @@ class PlayerSidebar extends ConsumerWidget {
             final isCurrent = path == currentVideo;
             final isWatched = anime.watchedEpisodes.contains(path);
             final fileName = labels[index];
-            final accent = Theme.of(context).colorScheme.primary;
-            final accentInk = AppSurfaces.accentInk(accent);
+            final tokens = context.appTheme;
+            final accent = tokens.accent;
+            final accentInk = tokens.accentInk;
 
             return CurrentRowHighlight(
               selected: isCurrent,
@@ -261,6 +263,27 @@ class PlayerSidebar extends ConsumerWidget {
   }
 }
 
+class _TitleReadError extends ConsumerWidget {
+  const _TitleReadError(this.animeId);
+
+  final int animeId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(context.l10n.detailsLoadFailed, textAlign: TextAlign.center),
+        TextButton(
+          onPressed: () => ref.invalidate(animeDetailsProvider(animeId)),
+          child: Text(context.l10n.commonRetry),
+        ),
+      ],
+    ),
+  );
+}
+
 class _EpisodeNoteTab extends ConsumerStatefulWidget {
   const _EpisodeNoteTab();
 
@@ -271,6 +294,10 @@ class _EpisodeNoteTab extends ConsumerStatefulWidget {
 class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  bool _savingNote = false;
+  bool _saveFailed = false;
+  ({int animeId, String episodePath, int seconds, String text})? _failedNote;
+  final Set<DateTime> _deletingNotes = {};
 
   @override
   void initState() {
@@ -298,18 +325,122 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
     return '$m:$s';
   }
 
-  void _saveNote(int animeId, String episodePath) {
-    final text = _textController.text.trim();
-    if (text.isEmpty) return;
+  Future<void> _saveNote(
+    int animeId,
+    String episodePath, {
+    ({int animeId, String episodePath, int seconds, String text})? retry,
+  }) async {
+    if (_savingNote) return;
+    final pending =
+        retry ??
+        (() {
+          final text = _textController.text.trim();
+          if (text.isEmpty) return null;
+          return (
+            animeId: animeId,
+            episodePath: episodePath,
+            seconds: ref.read(playerProvider).position.inSeconds,
+            text: text,
+          );
+        })();
+    if (pending == null) return;
 
-    final currentPositionSeconds = ref.read(playerProvider).position.inSeconds;
+    setState(() {
+      _savingNote = true;
+      _saveFailed = false;
+    });
+    OperationOutcome<bool> outcome;
+    try {
+      outcome = await ref
+          .read(animeRepoProvider)
+          .addNote(
+            pending.animeId,
+            pending.episodePath,
+            pending.seconds,
+            pending.text,
+          );
+    } catch (error, stack) {
+      outcome = OperationFailure(
+        OperationAttempt('mutation'),
+        'saveNote',
+        error,
+        stack,
+      );
+    }
+    if (!mounted) return;
+    final succeeded = outcome.isSuccess;
+    // Only clear the exact draft that was saved. Text edited while the write
+    // was in flight is newer and must stay in the editor.
+    final clearDraft = succeeded && _textController.text.trim() == pending.text;
+    setState(() {
+      _savingNote = false;
+      _saveFailed = !succeeded;
+      _failedNote = succeeded ? null : pending;
+    });
+    if (succeeded) {
+      if (clearDraft) {
+        _textController.clear();
+        _focusNode.unfocus();
+      }
+      return;
+    }
+    if (outcome is! OperationFailure) {
+      AppLog.error(
+        'Note save failed.',
+        event: 'anime.mutation.failed',
+        source: 'player_sidebar',
+        data: {
+          ...OperationAttempt('mutation').fields,
+          'stage': 'saveNote',
+          'reason': FailureReason.unknown.name,
+          'animeId': pending.animeId,
+        },
+      );
+    }
+  }
 
-    ref
-        .read(animeRepoProvider)
-        .addNote(animeId, episodePath, currentPositionSeconds, text);
-
-    _textController.clear();
-    _focusNode.unfocus();
+  Future<void> _deleteNote(int animeId, DateTime createdAt) async {
+    if (_deletingNotes.contains(createdAt)) return;
+    setState(() => _deletingNotes.add(createdAt));
+    OperationOutcome<bool> outcome;
+    try {
+      outcome = await ref
+          .read(animeRepoProvider)
+          .deleteNote(animeId, createdAt);
+    } catch (error, stack) {
+      outcome = OperationFailure(
+        OperationAttempt('mutation'),
+        'deleteNote',
+        error,
+        stack,
+      );
+    }
+    if (!mounted) return;
+    setState(() => _deletingNotes.remove(createdAt));
+    if (outcome.isSuccess) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(context.l10n.playerNoteDeleteFailed),
+        action: SnackBarAction(
+          label: context.l10n.commonRetry,
+          onPressed: () => _deleteNote(animeId, createdAt),
+        ),
+      ),
+    );
+    if (outcome is! OperationFailure) {
+      AppLog.error(
+        'Note delete failed.',
+        event: 'anime.mutation.failed',
+        source: 'player_sidebar',
+        data: {
+          ...OperationAttempt('mutation').fields,
+          'stage': 'deleteNote',
+          'reason': FailureReason.unknown.name,
+          'animeId': animeId,
+        },
+      );
+    }
   }
 
   @override
@@ -399,6 +530,14 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
                             vertical: AppSpacing.sm,
                           ),
                         ),
+                        onChanged: (_) {
+                          if (_saveFailed || _failedNote != null) {
+                            setState(() {
+                              _saveFailed = false;
+                              _failedNote = null;
+                            });
+                          }
+                        },
                         onSubmitted: (_) => _saveNote(animeId, currentPath),
                       ),
                     ),
@@ -412,10 +551,48 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
                         backgroundColor: accent.withValues(alpha: 0.18),
                       ),
                       icon: Icon(AppIcons.add, color: accent),
-                      onPressed: () => _saveNote(animeId, currentPath),
+                      onPressed: _savingNote
+                          ? null
+                          : () => _saveNote(animeId, currentPath),
                     ),
                   ],
                 ),
+                if (_saveFailed && _failedNote != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.playerNoteSaveFailed,
+                            key: const ValueKey('player-note-save-error'),
+                            style: TextStyle(
+                              color: tokens.warning,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          key: const ValueKey('player-note-save-retry'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: _savingNote
+                              ? null
+                              : () {
+                                  final retry = _failedNote;
+                                  if (retry == null) return;
+                                  _saveNote(
+                                    retry.animeId,
+                                    retry.episodePath,
+                                    retry: retry,
+                                  );
+                                },
+                          child: Text(l10n.commonRetry),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -432,19 +609,17 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
               ),
             ),
           ],
-          error: (e, _) => [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  l10n.playerErrorDetail(e.toString()),
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
-            ),
+          error: (_, _) => [
+            SliverToBoxAdapter(child: _TitleReadError(animeId)),
           ],
           data: (anime) {
-            if (anime == null) return const <Widget>[];
+            if (anime == null) {
+              return [
+                SliverToBoxAdapter(
+                  child: Center(child: Text(l10n.detailsTitleNotFound)),
+                ),
+              ];
+            }
             final episodeNotes =
                 anime.notes.where((n) => n.episodePath == currentPath).toList()
                   ..sort(
@@ -552,13 +727,11 @@ class _EpisodeNoteTabState extends ConsumerState<_EpisodeNoteTab> {
                           color: tokens.textSecondary,
                           size: 20,
                         ),
-                        onPressed: () {
-                          if (note.createdAt != null) {
-                            ref
-                                .read(animeRepoProvider)
-                                .deleteNote(animeId, note.createdAt!);
-                          }
-                        },
+                        onPressed:
+                            note.createdAt == null ||
+                                _deletingNotes.contains(note.createdAt)
+                            ? null
+                            : () => _deleteNote(animeId, note.createdAt!),
                       ),
                     );
                   },

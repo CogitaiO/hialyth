@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
+import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/data/services/manga_source.dart';
+import 'package:nekaido_pre/domain/manga.dart';
 
 import 'manga_test_support.dart';
 
@@ -161,6 +164,36 @@ void main() {
     },
   );
 
+  test(
+    'rescan skips automatic cover generation until manual selection is reset',
+    () async {
+      final root = Directory('${temp.path}/Manual')..createSync();
+      _write('${root.path}/cover.png', [7]);
+      _write('${root.path}/001.png', [1]);
+      final first = (await scanner.scan(root.path)).mangas.single;
+      final generated = File(first.coverCachePath!)..deleteSync();
+      final manual = File('${cacheDirectory.path}/chosen.cover')
+        ..writeAsBytesSync([8]);
+      first
+        ..coverCachePath = manual.path
+        ..coverSourceKey = 'manual:right';
+      final second = (await scanner.scan(
+        root.path,
+        cachedLibrary: [first],
+      )).mangas.single;
+      expect(generated.existsSync(), isFalse);
+      // The repository owns the override; the scan supplies no replacement.
+      expect(second.coverCachePath, isNull);
+      expect(second.coverSourceKey, isNull);
+      expect(manual.readAsBytesSync(), [8]);
+      first
+        ..coverCachePath = null
+        ..coverSourceKey = null;
+      await scanner.scan(root.path, cachedLibrary: [first]);
+      expect(generated.readAsBytesSync(), [7]);
+    },
+  );
+
   test('root with images only becomes one manga with a cached cover', () async {
     final root = Directory('${temp.path}/One Shot')..createSync();
     _write('${root.path}/cover.jpg', [7]);
@@ -278,7 +311,72 @@ void main() {
     final emptyResult = await scanner.scan(onlyBad.path);
     expect(emptyResult.mangas, isEmpty);
     expect(emptyResult.warnings, hasLength(1));
+    expect(emptyResult.failures, hasLength(1));
   });
+
+  test(
+    'a readable archive without images is not authoritative empty',
+    () async {
+      final folder = Directory('${temp.path}/EmptyArchive')..createSync();
+      final mangaDir = Directory('${folder.path}/Series')..createSync();
+      final archivePath = '${mangaDir.path}/Volume 01.cbz';
+      _write(
+        archivePath,
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+
+      final result = await scanner.scan(folder.path);
+      expect(result.failedLocations, contains(archivePath));
+      expect(result.warnings.single, contains('Volume 01.cbz'));
+      expect(result.failures.single.location, archivePath);
+    },
+  );
+
+  test(
+    'cached archive with empty pages is re-listed and reported as failed',
+    () async {
+      final root = Directory('${temp.path}/CachedEmpty')..createSync();
+      final archivePath = '${root.path}/Series/Volume 01.cbz';
+      final archive = _write(
+        archivePath,
+        buildCbz({
+          'notes.txt': [1, 2, 3],
+        }),
+      );
+      final stat = archive.statSync();
+      final stamp = mangaArchiveSourceStamp(
+        size: stat.size,
+        lastModified: stat.modified.millisecondsSinceEpoch,
+      );
+      expect(stamp, isNotNull);
+      final cachedChapter = MangaChapter.from(
+        title: 'Volume 01',
+        source: archivePath,
+        isArchive: true,
+        stableKey: 'archive:Series/Volume 01.cbz',
+        pages: [],
+      )..sourceStamp = stamp;
+      applyMangaChapterFingerprints(cachedChapter);
+      final cachedManga = Manga()
+        ..sourceKey = '${root.path}::Series'
+        ..title = 'Series'
+        ..rootPath = root.path
+        ..relativePath = 'Series'
+        ..folderPath = '${root.path}/Series'
+        ..chapters = [cachedChapter];
+
+      final result = await scanner.scan(
+        root.path,
+        cachedLibrary: [cachedManga],
+      );
+      expect(result.mangas, isEmpty);
+      expect(result.failedLocations, contains(archivePath));
+      expect(result.failures.single.location, archivePath);
+      expect(result.warnings.single, contains('Volume 01.cbz'));
+    },
+  );
 
   test(
     'detects chapters inside archives and unifies mixed volume series',
@@ -511,6 +609,41 @@ void main() {
     );
     expect(cacheDirectory.listSync(), isNotEmpty);
   });
+
+  test(
+    'background cancellation stops at a chapter boundary and terminates',
+    () async {
+      final root = Directory('${temp.path}/background-many')..createSync();
+      for (var i = 0; i < 80; i++) {
+        _write('${root.path}/Series $i/cover.jpg', [i]);
+        _write('${root.path}/Series $i/01.jpg', [i]);
+      }
+      final cache = MangaCoverCache(cacheDirectory);
+      final backgroundScanner = MangaScanner(coverCache: cache);
+      final cancellation = Completer<void>();
+      final pending = backgroundScanner.scan(
+        root.path,
+        cancellation: cancellation.future,
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (cacheDirectory.listSync().isEmpty &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      expect(cacheDirectory.listSync(), isNotEmpty);
+
+      cancellation.complete();
+      final stopwatch = Stopwatch()..start();
+      await expectLater(pending, throwsA(isA<MangaScanCancelled>()));
+      stopwatch.stop();
+
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      final cached = cacheDirectory.listSync().length;
+      expect(cached, lessThan(80));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(cacheDirectory.listSync().length, cached);
+    },
+  );
 
   test('cancellation after scanning the tree stops before titles', () async {
     const rootUri = 'content://provider/tree/primary%3ACancelTree';

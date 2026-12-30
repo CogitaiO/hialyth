@@ -1,17 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/app_features.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/color_provider.dart';
 import '../../widgets/app_back_button.dart';
+import '../../widgets/artwork_theme_scope.dart';
 import '../../widgets/escapable.dart';
 import '../../widgets/custom_title_bar.dart';
 import '../../widgets/anime_artwork.dart';
-import '../../theme/app_palette.dart';
-import '../../theme/app_theme.dart';
 import '../../theme/app_theme_extension.dart';
-import '../../core/localization/l10n.dart';
+import '../library/library_load_state.dart';
 import 'widgets/ambient_background.dart';
 import 'widgets/left_control_panel.dart';
 import 'widgets/right_info_panel.dart';
@@ -39,33 +37,15 @@ class AnimeDetailsScreen extends ConsumerWidget {
             children: [
               const CustomTitleBar(),
               Expanded(
-                child: animeSync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (error, _) => Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(context.l10n.detailsTitleNotFound),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(animeDetailsProvider(animeId)),
-                          child: Text(context.l10n.commonRetry),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: buildLibraryView(
+                  context,
+                  animeSync,
+                  details: true,
+                  retry: () => ref.invalidate(animeDetailsProvider(animeId)),
                   data: (anime) {
-                    if (anime == null) {
-                      return Center(
-                        child: Text(context.l10n.detailsTitleNotFound),
-                      );
-                    }
                     final cachedAmbient = anime.ambientColorValue;
                     final Color? ambient;
-                    if (!AppFeatures.designV2) {
-                      ambient = null;
-                    } else if (cachedAmbient != null) {
+                    if (cachedAmbient != null) {
                       ambient = cachedAmbient == 0
                           ? null
                           : Color(cachedAmbient);
@@ -75,14 +55,13 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             .select((color) => color.value),
                       );
                     }
-                    final accent = ambient ?? AppPalette.neutralAccent;
-                    final artworkTheme = AppTheme.forArtworkContext(
-                      context,
-                      ambient,
-                    );
-                    return Theme(
-                      data: artworkTheme,
-                      child: Stack(
+                    final screenWidth = MediaQuery.sizeOf(context).width;
+                    final horizontalPadding = screenWidth < 1000
+                        ? AppSpacing.md
+                        : AppSpacing.lg;
+                    return ArtworkThemeScope(
+                      artworkColor: ambient,
+                      builder: (context) => Stack(
                         children: [
                           if (ambient != null)
                             Positioned(
@@ -96,11 +75,11 @@ class AnimeDetailsScreen extends ConsumerWidget {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 1200),
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  8,
-                                  24,
-                                  24,
+                                padding: EdgeInsets.fromLTRB(
+                                  horizontalPadding,
+                                  AppSpacing.xs,
+                                  horizontalPadding,
+                                  AppSpacing.lg,
                                 ),
                                 child: Column(
                                   children: [
@@ -120,17 +99,17 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                             final ultraCompact =
                                                 constraints.maxWidth < 300;
                                             final posterWidth = ultraCompact
-                                                ? 120.0
+                                                ? 112.0
+                                                : constraints.maxWidth < 420
+                                                ? 136.0
                                                 : 160.0;
-                                            final posterHeight = ultraCompact
-                                                ? 180.0
-                                                : 240.0;
+                                            final posterHeight =
+                                                posterWidth * 3 / 2;
                                             final posterGap = ultraCompact
-                                                ? 16.0
-                                                : 24.0;
+                                                ? AppSpacing.sm
+                                                : AppSpacing.md;
                                             return RightInfoPanel(
                                               anime: anime,
-                                              accentColor: accent,
                                               showTitle: false,
                                               header: Padding(
                                                 padding: EdgeInsets.only(
@@ -159,12 +138,21 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                           height: posterHeight,
                                                           child: Hero(
                                                             tag: heroTag,
+                                                            flightShuttleBuilder:
+                                                                AnimePosterFlightShuttle.builder(
+                                                                  cover: anime
+                                                                      .coverUrl,
+                                                                  title: anime
+                                                                      .title,
+                                                                ),
                                                             child: StickerPoster(
                                                               child: AnimeArtwork(
                                                                 cover: anime
                                                                     .coverUrl,
                                                                 title:
                                                                     anime.title,
+                                                                radius:
+                                                                    AppRadii.xl,
                                                               ),
                                                             ),
                                                           ),
@@ -198,7 +186,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                     const SizedBox(height: 16),
                                                     LeftControlPanel(
                                                       anime: anime,
-                                                      accentColor: accent,
                                                       heroTag: heroTag,
                                                       showPoster: false,
                                                     ),
@@ -216,7 +203,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                                 child: SingleChildScrollView(
                                                   child: LeftControlPanel(
                                                     anime: anime,
-                                                    accentColor: accent,
                                                     heroTag: heroTag,
                                                   ),
                                                 ),
@@ -225,7 +211,6 @@ class AnimeDetailsScreen extends ConsumerWidget {
                                               Expanded(
                                                 child: RightInfoPanel(
                                                   anime: anime,
-                                                  accentColor: accent,
                                                 ),
                                               ),
                                             ],

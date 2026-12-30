@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 import 'package:nekaido_pre/l10n/app_localizations.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_overlay.dart';
@@ -15,20 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_loading_test.dart' as player_fakes;
 
-class _PlayerStream extends Fake implements PlayerStream {
-  @override
-  Stream<Duration> get position => const Stream.empty();
-}
-
-class _Player extends Fake implements Player {
-  @override
-  PlayerStream get stream => _PlayerStream();
-}
-
-class _Backend extends player_fakes.Backend {
-  @override
-  Player get player => _Player();
-}
+class _Backend extends player_fakes.Backend {}
 
 Future<Widget> _harness({
   required bool sidebarOpen,

@@ -14,6 +14,7 @@ import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/domain/media_status.dart';
 
 /// A valid 1x1 white PNG used by reader/library widget tests.
 final Uint8List testPngBytes = base64Decode(
@@ -273,6 +274,25 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   }
 
   @override
+  Future<bool> updateReadingStatus(Id id, MediaStatus status) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return false;
+    manga.readingStatus = status;
+    manga.completed = status == MediaStatus.completed;
+    _notify();
+    return true;
+  }
+
+  @override
+  Future<bool> addToCollection(Id id, String name) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return false;
+    manga.customCollections = {...manga.customCollections, name}.toList();
+    _notify();
+    return true;
+  }
+
+  @override
   Future<MangaProgress?> saveProgress(Id id, int chapter, int page) async {
     final manga = await getMangaById(id);
     if (manga == null) return null;
@@ -356,10 +376,10 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
     ];
     manga.chapters = next;
     final currentKey = manga.currentChapterKey;
-    final pointsToRemoved =
-        currentKey.isEmpty ||
-        currentKey == removed.stableKey ||
-        removed.mergedSourceKeys.contains(currentKey);
+    final pointsToRemoved = currentKey.isEmpty
+        ? manga.currentChapter == index
+        : (currentKey == removed.stableKey ||
+              removed.mergedSourceKeys.contains(currentKey));
     if (pointsToRemoved && duplicates.isNotEmpty) {
       final replacement = duplicates.first;
       manga
@@ -370,6 +390,18 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
         ..currentPage = replacement.pages.isEmpty
             ? 0
             : manga.currentPage.clamp(0, replacement.pages.length - 1);
+    } else if (pointsToRemoved) {
+      if (currentKey.isEmpty) {
+        manga.currentChapterKey = removed.stableKey.isNotEmpty
+            ? removed.stableKey
+            : 'legacy:index:$index';
+      }
+      manga.currentChapter = next.isEmpty
+          ? 0
+          : manga.currentChapter.clamp(0, next.length - 1);
+      if (manga.currentPage < 0) manga.currentPage = 0;
+    } else if (currentKey.isEmpty && manga.currentChapter > index) {
+      manga.currentChapter = manga.currentChapter - 1;
     }
     _notify();
     return manga;
@@ -455,6 +487,7 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   @override
   Future<Manga?> updateMetadata(
     Id id, {
+    Manga? expected,
     required String? description,
     required List<String> genres,
     required List<String> alternativeTitles,
@@ -469,6 +502,13 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
   }) async {
     final manga = await getMangaById(id);
     if (manga == null) return null;
+    if (expected != null &&
+        (manga.sourceKey != expected.sourceKey ||
+            manga.metadataSource != expected.metadataSource ||
+            manga.externalId != expected.externalId ||
+            manga.metadataUpdatedAt != expected.metadataUpdatedAt)) {
+      return null;
+    }
     manga
       ..description = description
       ..genres = genres

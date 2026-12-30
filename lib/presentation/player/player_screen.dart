@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nekaido_pre/providers/settings_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:flutter/services.dart';
 import 'package:nekaido_pre/presentation/player/widgets/player_sidebar.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:nekaido_pre/providers/player/playback_video.dart';
 
 import '../../../providers/player/player_provider.dart';
 import 'widgets/seek_ripple_overlay.dart';
@@ -12,12 +11,15 @@ import 'widgets/player_overlay.dart';
 import '../player/widgets/intents.dart';
 import '../player/widgets/pip_overlay.dart';
 import '../../core/logger.dart';
+import '../../core/operation.dart';
 
 import 'dart:async';
 import 'dart:io';
 
 import '../../theme/app_theme_extension.dart';
 import '../../theme/app_motion.dart';
+import '../../widgets/artwork_theme_scope.dart';
+import 'widgets/player_progress_notice.dart';
 import 'widgets/player_status_overlay.dart';
 import 'widgets/player_subtitle_layer.dart';
 import 'widgets/next_episode_overlay.dart';
@@ -38,7 +40,8 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _playerUi = MethodChannel('hialyth/player_ui');
-  late final VideoController _videoController;
+  PlaybackVideoOutput? _videoOutput;
+  bool _outputFailed = false;
   late final AppLifecycleListener _lifecycleListener;
   final FocusNode _playerFocusNode = FocusNode();
   int _seekAccumulator = 0;
@@ -50,61 +53,157 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   void initState() {
     super.initState();
     if (Platform.isAndroid) {
-      unawaited(_playerUi.invokeMethod<void>('enterImmersive'));
+      unawaited(_setImmersive(true));
     }
-    talker.info('PlayerScreen: Initializing screen');
+    AppLog.info(
+      'Initializing player screen.',
+      event: 'player.screen.init',
+      source: 'player_screen',
+      data: {'animeId': widget.animeId},
+    );
     final playerNotifier = ref.read(playerProvider.notifier);
-    final hwdecMode = ref.read(settingsProvider).hwdec;
-    final isHardwareDisabled = (hwdecMode == 'no');
-
-    talker.debug(
-      'PlayerScreen: Create VideoController (hwdec: $hwdecMode, enableHardwareAcceleration: ${!isHardwareDisabled})',
-    );
-
-    _videoController = VideoController(
-      playerNotifier.player,
-      configuration: VideoControllerConfiguration(
-        hwdec: hwdecMode,
-        enableHardwareAcceleration: !isHardwareDisabled,
-      ),
-    );
-
-    (playerNotifier.player.platform as dynamic)?.setProperty(
-      'hwdec',
-      hwdecMode,
-    );
+    _initializeVideoOutput();
 
     _lifecycleListener = AppLifecycleListener(
       onHide: () {
-        talker.info('App minimized. Continuing playback in background');
+        AppLog.info(
+          'App hidden; continuing playback and flushing progress.',
+          event: 'player.screen.app.hidden',
+          source: 'player_screen',
+        );
+        unawaited(playerNotifier.flushProgress());
       },
+      onPause: () => unawaited(playerNotifier.flushProgress()),
+      onDetach: () => unawaited(playerNotifier.flushProgress()),
     );
 
     Future.microtask(() {
-      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
-      talker.info('PlayerScreen: Invoke loadVideo');
-      playerNotifier.loadVideo(widget.animeId, widget.videoPath);
+      if (!mounted || _videoOutput == null) return;
+      if (ModalRoute.isCurrentOf(context) == false) return;
+      _startPlayback();
     });
+  }
+
+  void _initializeVideoOutput() {
+    final playerNotifier = ref.read(playerProvider.notifier);
+    final settings = ref.read(settingsProvider);
+    AppLog.debug(
+      'Creating video output.',
+      event: 'player.screen.video.output.create',
+      source: 'player_screen',
+      data: {
+        'decoderProfile': settings.hwdec,
+        'hardwareAccelerationEnabled': settings.hardwareAccelerationEnabled,
+      },
+    );
+    try {
+      _videoOutput = playerNotifier.createVideoOutput(
+        PlaybackVideoConfig(
+          hardwareDecoderProfile: settings.hwdec,
+          hardwareAccelerationEnabled: settings.hardwareAccelerationEnabled,
+        ),
+      );
+      _outputFailed = false;
+    } catch (_) {
+      _videoOutput = null;
+      _outputFailed = true;
+    }
+  }
+
+  void _startPlayback() {
+    final playerNotifier = ref.read(playerProvider.notifier);
+    AppLog.info(
+      'Loading video into player.',
+      event: 'player.screen.load.video',
+      source: 'player_screen',
+      data: {'animeId': widget.animeId},
+    );
+    unawaited(playerNotifier.loadVideo(widget.animeId, widget.videoPath));
+  }
+
+  Future<void> _setImmersive(bool enter) async {
+    try {
+      await _playerUi.invokeMethod<void>(
+        enter ? 'enterImmersive' : 'exitImmersive',
+      );
+    } catch (error, stack) {
+      AppLog.warning(
+        'Failed to change immersive player mode.',
+        event: 'player.command.failed',
+        source: 'player_screen',
+        data: {
+          ...OperationAttempt('immersive').fields,
+          'stage': 'immersive',
+          'reason': failureReason(error).name,
+        },
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  Future<void> _disposeVideoOutput(PlaybackVideoOutput output) async {
+    try {
+      await output.dispose();
+    } catch (error, stack) {
+      AppLog.warning(
+        'Failed to dispose video output.',
+        event: 'player.command.failed',
+        source: 'player_screen',
+        data: {
+          ...OperationAttempt('videoOutput').fields,
+          'stage': 'teardown',
+          'reason': failureReason(error).name,
+        },
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  void _retryPlayback() {
+    final playerNotifier = ref.read(playerProvider.notifier);
+    if (_outputFailed || _videoOutput == null) {
+      _initializeVideoOutput();
+      if (!mounted) return;
+      setState(() {});
+      if (_videoOutput != null) _startPlayback();
+      return;
+    }
+    final current = ref.read(playerProvider);
+    unawaited(
+      playerNotifier.loadVideo(
+        current.animeId ?? widget.animeId,
+        current.videoPath ?? widget.videoPath,
+      ),
+    );
   }
 
   @override
   void dispose() {
     if (Platform.isAndroid) {
-      unawaited(_playerUi.invokeMethod<void>('exitImmersive'));
+      unawaited(_setImmersive(false));
     }
-    talker.info('PlayerScreen: Closing screen (dispose)');
+    AppLog.info(
+      'Disposing player screen.',
+      event: 'player.screen.dispose',
+      source: 'player_screen',
+      data: {'animeId': widget.animeId},
+    );
     _lifecycleListener.dispose();
-    try {
-      talker.info('PlayerScreen: VideoController destroyed successfully');
-    } catch (e, st) {
-      talker.handle(e, st, 'PlayerScreen: Error destroying VideoController');
-    }
+    final output = _videoOutput;
+    _videoOutput = null;
+    if (output != null) unawaited(_disposeVideoOutput(output));
     super.dispose();
     _playerFocusNode.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    return DarkPlayerThemeScope(builder: (context) => _buildPlayer(context));
+  }
+
+  Widget _buildPlayer(BuildContext context) {
     final notifier = ref.read(playerProvider.notifier);
     final playerState = ref.watch(
       playerProvider.select(
@@ -115,6 +214,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           isVideoCompleted: s.isVideoCompleted,
           isLoading: s.isLoading,
           errorCode: s.errorCode,
+          progressSaveFailed: s.progressSaveFailed,
           hasActiveSkip: s.activeSkip != null,
         ),
       ),
@@ -123,8 +223,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       settingsProvider.select((s) => s.reduceTransparency),
     );
     final tokens = context.appTheme;
-    final statusVisible =
-        playerState.isLoading || playerState.errorCode != null;
+    final outputFailed = _outputFailed || _videoOutput == null;
+    final statusErrorCode = outputFailed ? 'output' : playerState.errorCode;
+    final statusLoading = !outputFailed && playerState.isLoading;
+    final statusVisible = statusLoading || statusErrorCode != null;
     final mobile = Platform.isAndroid || Platform.isIOS;
 
     final player = Scaffold(
@@ -191,14 +293,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   return null;
                 }
 
-                final isDesktop =
-                    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-                if (isDesktop && await windowManager.isFullScreen()) {
-                  await windowManager.setFullScreen(false);
-                } else {
-                  if (!context.mounted) return null;
-                  Navigator.pop(context);
+                if (await notifier.exitFullScreenIfActive()) {
+                  return null;
                 }
+                if (!context.mounted) return null;
+                Navigator.pop(context);
                 return null;
               },
             ),
@@ -216,20 +315,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     onHover: (_) => notifier.showUi(),
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (!_playerFocusNode.hasPrimaryFocus) {
-                          _playerFocusNode.requestFocus();
-                        }
+                      onTap: statusVisible
+                          ? null
+                          : () {
+                              if (!_playerFocusNode.hasPrimaryFocus) {
+                                _playerFocusNode.requestFocus();
+                              }
 
-                        if (playerState.isSidebarOpen) {
-                          notifier.toggleSideBar();
-                          return;
-                        }
-                        if (Platform.isAndroid || Platform.isIOS) {
-                          notifier.toggleUi();
-                        }
-                      },
-                      onDoubleTapDown: (Platform.isAndroid || Platform.isIOS)
+                              if (playerState.isSidebarOpen) {
+                                notifier.toggleSideBar();
+                                return;
+                              }
+                              if (Platform.isAndroid || Platform.isIOS) {
+                                notifier.toggleUi();
+                              }
+                            },
+                      onDoubleTapDown:
+                          (statusVisible ||
+                              Platform.isAndroid ||
+                              Platform.isIOS)
                           ? null
                           : (TapDownDetails details) {
                               final screenWidth = MediaQuery.of(context)
@@ -294,22 +398,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                             child: Container(
                               color: tokens.videoSurface,
                               child: Center(
-                                child: Video(
-                                  controller: _videoController,
-                                  controls: NoVideoControls,
-                                  fit: BoxFit.contain,
-                                  subtitleViewConfiguration:
-                                      const SubtitleViewConfiguration(
-                                        visible: false,
-                                      ),
-                                ),
+                                child:
+                                    _videoOutput?.buildView() ??
+                                    const SizedBox.expand(),
                               ),
                             ),
                           ),
                           Positioned.fill(
                             child: PlayerSubtitleLayer(
-                              subtitleStream: notifier.player.stream.subtitle,
-                              initialSubtitle: notifier.player.state.subtitle,
+                              subtitleStream: notifier.subtitleStream,
+                              initialSubtitle: notifier.currentSubtitleLines,
                               sidebarOpen: playerState.isSidebarOpen,
                               hasSkip: playerState.hasActiveSkip,
                               visible: !statusVisible,
@@ -332,16 +430,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           if (statusVisible)
                             Positioned.fill(
                               child: PlayerStatusOverlay(
-                                loading: playerState.isLoading,
-                                errorCode: playerState.errorCode,
+                                loading: statusLoading,
+                                errorCode: statusErrorCode,
                                 onBack: () => Navigator.pop(context),
-                                onRetry: () {
-                                  final current = ref.read(playerProvider);
-                                  notifier.loadVideo(
-                                    current.animeId ?? widget.animeId,
-                                    current.videoPath ?? widget.videoPath,
-                                  );
-                                },
+                                onRetry: _retryPlayback,
+                              ),
+                            ),
+                          if (playerState.progressSaveFailed &&
+                              !statusVisible &&
+                              !playerState.isSidebarOpen)
+                            Positioned(
+                              top: AppSpacing.md,
+                              left: AppSpacing.md,
+                              right: AppSpacing.md,
+                              child: SafeArea(
+                                child: Center(
+                                  child: PlayerProgressNotice(
+                                    onRetry: () => unawaited(
+                                      notifier.retryPendingProgress(),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           AnimatedSwitcher(

@@ -2,6 +2,56 @@
 
 All notable changes to Hialyth are documented in this file.
 
+## [0.7.4] - 2026-12-30
+
+Stable release consolidating the 0.7.4 reliability, external track matching, and unified Anime/Manga metadata work.
+
+- **Unified Anime and Manga details & collections:** Shared automatic/manual metadata actions and source selection directly from both Anime and Manga details, added thumbnail previews in metadata search results, refreshed linked metadata entries by bound source and ID without auto-rebind, prioritized manga covers (`manual > metadata > scanned` with decode-failure fallback), and added personal reading statuses, statistics, and cross-media collections for manga.
+- **External audio/subtitle parser & track selector:** Added release media indexing, anime filename parsing with confidence rules, external audio/subtitle matching and attachment, persisted per-title track choices, localized track labels/details, missing-file checks, and voluntary JSON parser-feedback previews (Copy/Share only on explicit user action).
+- **Reliability, recovery & diagnostics:** Added bounded structured session logging and filtered Android diagnostic report previews, startup migration recovery, SAF document access/deletion confirmation, scan/playback/reader failure recovery, and preservation of library progress, covers, and manual overrides across reloads and resets.
+- **UI & themes (0.7.4-beta.1–0.7.4-beta.6):** Bottom Anime/Manga navigation, rounded poster hero transitions, `Namida dark` / `Linen dark` / `Linen light` presets, shared genre filters, AniList/Jikan metadata sources, and bulk metadata refresh.
+
+## [0.7.4-beta.6] - 2026-12-27
+
+- Metadata: Anime and Manga can each use Shikimori, AniList, or Jikan as their metadata source in Integrations, with a mixed-source warning, persisted per-title source bindings and genres, and manual per-title search from the action menu.
+- Metadata refresh: added explicit bulk refresh for missing metadata, missing genres, or all titles of the active source, with cancellation and a per-run report; descriptions now strip inline HTML tags and preserve line breaks.
+- Libraries: added a shared genre filter sheet to the Anime and Manga toolbars with genre counts, an active-filter badge, and reset; unified anime and manga grid/list cards, confirmation dialogs, menus, and bottom sheets while preserving existing routes, keys, performance caches, and `Classic dark` visuals.
+- Details: refined Anime and Manga details with genre chips, progress summaries, metadata source/update info, alternative titles, and separated secondary and dangerous actions.
+- Themes: added `Namida dark`, `Linen dark`, and `Linen light` presets alongside `Classic dark` in Settings > Appearance, with flat surfaces, contrast-safe accents, ink action buttons, outlined cards, and dark player chrome under light presets.
+- Player: reopening the player in the same app session now creates a fresh playback backend instead of reusing a disposed engine.
+
+## [0.7.4-beta.5] - 2026-12-27
+
+- Manga: clearing the cache preserves manually selected covers and reports cleanup failures. Rescanning restores generated covers without restarting the app and skips redundant generation for titles with manual covers.
+- Anime and manga: the description toggle now appears only when the text exceeds the collapsed line limit, accounting for available width and text scale.
+- Dialogs: aligned corner radii with the shared theme and improved Cancel contrast in the collection dialog.
+
+## [0.7.4-beta.4] - 2026-12-27
+
+- Theme: centralized visual theme resolution into replaceable presets and palette/surface tokens; app accent, neutral title, and artwork-tinted contexts now resolve through one theme architecture, with legacy screen-level theme branching and the unused alternate theme path removed.
+- Theme: preserved the existing dark styling, accent presets, dialog/menu/glass surfaces, and all existing golden screenshots; added a validated appearance preference for future visual presets with safe fallback and Appearance reset.
+- Theme: artwork-tinted details, reader, and dialog themes now inherit the active preset and platform through shared scopes instead of screen-level theme overrides.
+
+## [0.7.4-beta.3] - 2026-12-26
+
+- Settings: replaced the single Clear Database action with explicit scoped operations — clear caches, remove anime library, remove manga library, reset settings by category or all settings, and reset all app data — each confirmed explicitly and never deleting user media files.
+- Settings: centralized preferences in a typed store that preserves existing key names and defaults, validates or clamps stored values and safely falls back on corrupt data; added cache cleanup through the shared Android document channel.
+- Large libraries: cached manga grid text measurements, moved cover dimension probing off the UI thread with a bounded cache, paused and canceled library watchers while the library is hidden or behind reader/details, skipped unchanged manga writes during duplicate resolution, and indexed duplicate-title candidates instead of all-pairs scans.
+- Playback: isolated the MediaKit backend behind Hialyth playback contracts, separated overlay/window/session responsibilities, hardened progress finalization on close and background, and isolated Android anime filename grouping off the UI isolate.
+- Manga and desktop: shared desktop title bar for the manga library, disposed shared edit-dialog controllers, and kept manga scans/reader behavior covered by the extended regression suite.
+
+## [0.7.4-beta.2] - 2026-12-26
+
+- Guarded the newly opened episode from delayed playback events of the previous episode, preventing stale position, pause and completion signals from overwriting progress or triggering auto-next; completion now requires reaching the end of the current episode.
+- Serialized playback progress finalization and engine disposal across rapid close and reopen, and flush unsaved position when Android backgrounds the player.
+- Preserved both titles when a manually renamed anime collides with a newly scanned title; repeated rescans keep the same records without duplicates.
+- Restored ignored entries and saved progress when removing a manga from the library fails; cached cover deletion now happens after successful removal.
+
+## [0.7.4-beta.1] - 2026-12-26
+
+- Moved the Anime/Manga switcher from the shared top toolbar into a persistent bottom bar of two equal rounded tiles with an accent-tinted selected state, 48+ dp targets, centered 480 dp layout on wide screens, bottom safe-area handling, and hiding while the on-screen keyboard is open.
+- Fixed the anime poster briefly losing its rounded corners when returning from Details by keeping a 16 dp rounded clip in the shared Hero flight shuttle on both library and details posters; aligned the compact details poster radius to 16 dp.
+
 ## [0.7.3] - 2026-12-26
 
 Hialyth 0.7.3 — Anime Library Polish: resume-first phone layout and tighter anime library hierarchy.

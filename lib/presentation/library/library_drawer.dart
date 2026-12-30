@@ -5,15 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../domain/anime.dart';
+import '../../domain/media_status.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/media_collections.dart';
+import '../../providers/media_library_mode.dart';
 import '../../providers/scan_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_surfaces.dart';
 import '../../theme/app_theme_extension.dart';
 import '../manga/manga_folder_actions.dart';
+import '../manga/reading_status.dart';
 import '../settings/settings_screen.dart';
 import '../debug/showcase_console_screen.dart';
 import 'library_drawer_host.dart';
@@ -69,7 +72,6 @@ class _DrawerHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
       child: Row(
@@ -78,18 +80,10 @@ class _DrawerHeader extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: AppSurfaces.artworkWash(
-                scheme.primary,
-                tokens.containerHigh,
-                strength: .38,
-              ),
+              color: tokens.brandSurface,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(
-              AppIcons.appLogo,
-              color: AppSurfaces.accentInk(scheme.primary),
-              size: 22,
-            ),
+            child: Icon(AppIcons.appLogo, color: tokens.accentInk, size: 22),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -154,7 +148,7 @@ class _AnimeDrawerBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(selectedSidebarIndexProvider);
     final statusCounts = ref.watch(libraryStatusCountsProvider);
-    final collections = ref.watch(allCollectionsProvider);
+    final collections = ref.watch(mediaCollectionNamesProvider);
     final folders = ref.watch(savedFoldersProvider);
     final running = ref.watch(scanProvider).running;
 
@@ -310,9 +304,49 @@ class _MangaDrawerBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final folders = ref.watch(mangaFoldersProvider);
     final scan = ref.watch(mangaScanProvider);
+    final shelf = ref.watch(mangaShelfProvider);
+    final collections = ref.watch(mediaCollectionNamesProvider);
+    void select({MediaStatus? status, String? collection}) {
+      ref
+          .read(mangaShelfProvider.notifier)
+          .select(status: status, collection: collection);
+      LibraryDrawerHost.close(context);
+    }
+
     return Column(
       children: [
-        const Expanded(child: SizedBox.shrink()),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            children: [
+              _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
+              _DrawerDestination(
+                label: context.l10n.libraryAllTitles,
+                icon: AppIcons.all,
+                selected: shelf.collection == null && shelf.status == null,
+                onTap: () => select(),
+              ),
+              for (final status in MediaStatus.values) ...[
+                const SizedBox(height: AppSpacing.xs),
+                _DrawerDestination(
+                  key: ValueKey('manga-filter-${status.name}'),
+                  label: status.readingLabel(context),
+                  icon: status.readingIcon,
+                  selected: shelf.status == status,
+                  onTap: () => select(status: status),
+                ),
+              ],
+              if (collections.isNotEmpty)
+                _DrawerSectionHeader(context.l10n.libraryCollections),
+              for (final name in collections)
+                _CollectionDestination(
+                  name: name,
+                  selected: shelf.collection == name,
+                  onTap: () => select(collection: name),
+                ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
           child: Column(
@@ -418,16 +452,8 @@ class _DrawerDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final fill = selected
-        ? Color.alphaBlend(
-            scheme.primary.withValues(alpha: .28),
-            tokens.containerHigh,
-          )
-        : tokens.containerHigh;
-    final ink = selected
-        ? AppSurfaces.accentInk(scheme.primary)
-        : tokens.textSecondary;
+    final fill = selected ? tokens.drawerSelectedSurface : tokens.containerHigh;
+    final ink = selected ? tokens.accentInk : tokens.textSecondary;
 
     return AnimatedContainer(
       duration: AppMotion.resolveDuration(context, AppMotion.normal),
@@ -505,7 +531,6 @@ class _CollectionDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
@@ -521,7 +546,9 @@ class _CollectionDestination extends StatelessWidget {
                 Icon(
                   AppIcons.folder,
                   size: 18,
-                  color: selected ? scheme.primary : tokens.textMuted,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : tokens.textMuted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

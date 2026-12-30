@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/artwork_source.dart';
 import '../core/localization/l10n.dart';
 import '../data/services/manga_cover_cache.dart';
 import '../data/services/manga_image_dimensions.dart';
@@ -15,9 +16,15 @@ import 'cover_image.dart';
 /// states. Landscape spreads use the saved focus (front half by default) and
 /// are decoded at a resolution sufficient for that crop.
 class MangaCover extends StatefulWidget {
-  const MangaCover({super.key, required this.manga, this.onStateChanged});
+  const MangaCover({
+    super.key,
+    required this.manga,
+    this.lastScan,
+    this.onStateChanged,
+  });
 
   final Manga manga;
+  final DateTime? lastScan;
   final ValueChanged<MangaCoverState>? onStateChanged;
 
   @override
@@ -28,6 +35,8 @@ class _MangaCoverState extends State<MangaCover> {
   MangaCoverState _state = const MangaCoverState.missing();
   MangaImageDimensions? _dimensions;
   String _resolvedSignature = '';
+  bool _probeInFlight = false;
+  final Set<String> _failedPaths = <String>{};
 
   @override
   void initState() {
@@ -38,40 +47,102 @@ class _MangaCoverState extends State<MangaCover> {
   @override
   void didUpdateWidget(MangaCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_signature(widget.manga) != _resolvedSignature) _resolve();
+    // A cached image can fail during decoding when cleanup removes its file.
+    // Retry once per completed scan, even if the stable path did not change.
+    if (_signature(widget.manga) != _resolvedSignature ||
+        ((_state.isError || _failedPaths.isNotEmpty) &&
+            widget.lastScan != oldWidget.lastScan)) {
+      _resolve();
+    }
   }
 
   static String _signature(Manga manga) =>
       '${manga.coverCachePath ?? ''}|'
       '${manga.metadataCoverCachePath ?? ''}|'
-      '${manga.coverSourceKey ?? ''}';
+      '${manga.coverSourceKey ?? ''}|${manga.metadataUpdatedAt}';
 
   void _resolve() {
-    _resolvedSignature = _signature(widget.manga);
+    final signature = _signature(widget.manga);
+    _resolvedSignature = signature;
     _dimensions = null;
-    var state = MangaCoverCache.resolveState(widget.manga);
+    _probeInFlight = false;
+    _failedPaths.clear();
+    final state = MangaCoverCache.resolveState(
+      widget.manga,
+      probeHeaders: false,
+    );
     if (state.isLoading && state.path != null) {
-      try {
-        _dimensions = MangaCoverCache.probeDimensionsSync(state.path!);
-        state = MangaCoverState.loading(
-          path: state.path!,
-          origin: state.origin,
-          focus: state.focus,
-          hasCachedFile: true,
-          dimensions: _dimensions,
-        );
-      } on FileSystemException {
-        state = MangaCoverState.error(
-          failure: MangaCoverFailure.unreadable,
-          path: state.path,
-          origin: state.origin,
-          focus: state.focus,
-          hasCachedFile: true,
-        );
-      }
+      _state = state;
+      _notify();
+      _probeInFlight = true;
+      _probeDimensions(state.path!, signature);
+      return;
     }
     _state = state;
     _notify();
+  }
+
+  Future<void> _probeDimensions(String path, String signature) async {
+    MangaImageDimensions? dimensions;
+    try {
+      dimensions = await MangaCoverCache.probeDimensionsAsync(path);
+    } on FileSystemException {
+      if (!mounted || signature != _resolvedSignature) return;
+      final current = _state;
+      if (current.path != path || !current.isLoading) return;
+      _failCandidate(path, MangaCoverFailure.unreadable, signature);
+      return;
+    }
+    if (!mounted || signature != _resolvedSignature) return;
+    final current = _state;
+    if (current.path != path || !current.isLoading) return;
+    if (dimensions == null) {
+      _failCandidate(path, MangaCoverFailure.decodeFailed, signature);
+      return;
+    }
+    setState(() {
+      _probeInFlight = false;
+      _dimensions = dimensions;
+      _state = current.copyWith(dimensions: dimensions);
+    });
+    _notify();
+  }
+
+  void _failCandidate(
+    String path,
+    MangaCoverFailure failure,
+    String signature,
+  ) {
+    if (!mounted || signature != _resolvedSignature) return;
+    final current = _state;
+    if (current.path != path) return;
+    _failedPaths.add(path);
+    if (failure == MangaCoverFailure.decodeFailed) {
+      MangaCoverCache.recordDecodeFailure(path);
+    }
+    final fallback = MangaCoverCache.resolveFallback(
+      widget.manga,
+      failedPaths: _failedPaths,
+    );
+    if (fallback != null && fallback.path != null) {
+      setState(() {
+        _dimensions = null;
+        _probeInFlight = true;
+        _state = fallback;
+      });
+      _notify();
+      _probeDimensions(fallback.path!, signature);
+      return;
+    }
+    _setState(
+      MangaCoverState.error(
+        failure: failure,
+        path: path,
+        origin: current.origin,
+        focus: current.focus,
+        hasCachedFile: true,
+      ),
+    );
   }
 
   void _notify() {
@@ -85,6 +156,7 @@ class _MangaCoverState extends State<MangaCover> {
 
   void _setState(MangaCoverState next) {
     if (!mounted) return;
+    _probeInFlight = false;
     setState(() => _state = next);
     _notify();
   }
@@ -101,15 +173,7 @@ class _MangaCoverState extends State<MangaCover> {
         ),
       );
     } else if (status == CoverLoadStatus.error && !_state.isError) {
-      _setState(
-        MangaCoverState.error(
-          failure: MangaCoverFailure.decodeFailed,
-          path: path,
-          origin: _state.origin,
-          focus: _state.focus,
-          hasCachedFile: true,
-        ),
-      );
+      _failCandidate(path, MangaCoverFailure.decodeFailed, _resolvedSignature);
     }
   }
 
@@ -187,6 +251,9 @@ class _MangaCoverState extends State<MangaCover> {
     if (state.isError) {
       return _semanticFrame(context, _errorPlaceholder(context));
     }
+    if (_probeInFlight) {
+      return _semanticFrame(context, _loadingPlaceholder(context));
+    }
     final path = state.path!;
     return _semanticFrame(
       context,
@@ -198,7 +265,7 @@ class _MangaCoverState extends State<MangaCover> {
             _dimensions?.aspectRatio,
           );
           return CoverImage(
-            source: FileImage(File(path)),
+            source: RevisionFileImage.fromPath(path),
             placeholder: _loadingPlaceholder(context),
             loading: _loadingPlaceholder(context),
             error: _errorPlaceholder(context),

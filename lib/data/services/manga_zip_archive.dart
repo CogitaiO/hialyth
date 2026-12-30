@@ -2,8 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart' show getCrc32;
+
 import 'manga_archive_types.dart';
 import 'manga_comic_info.dart';
+import 'manga_image_limits.dart';
 
 class MangaZipException implements Exception {
   const MangaZipException(this.message);
@@ -43,7 +46,7 @@ class MangaZipArchive {
   final _ZipRandomAccess _random;
   final Map<String, MangaZipEntry> entries;
 
-  static const int maxEntryBytes = 256 * 1024 * 1024;
+  static const int maxEntryBytes = maxMangaImageBytes;
 
   static Future<MangaZipArchive> openFile(String path) async {
     final file = await File(path).open();
@@ -228,6 +231,8 @@ class MangaZipArchive {
     final Uint8List bytes;
     try {
       bytes = await readEntry(name, maxBytes: maxMangaComicInfoBytes);
+    } on MangaArchiveException {
+      return null;
     } on MangaZipException {
       return null;
     }
@@ -236,7 +241,7 @@ class MangaZipArchive {
   }
 
   Future<Uint8List> readEntry(String entryName, {int? maxBytes}) async {
-    final limit = maxBytes ?? maxEntryBytes;
+    final limit = (maxBytes ?? maxEntryBytes).clamp(0, maxEntryBytes);
     final target = normalizeArchivePath(entryName);
     final entry = entries[target];
     if (entry == null) {
@@ -250,15 +255,15 @@ class MangaZipArchive {
       );
     }
     if (entry.uncompressedSize > limit || entry.compressedSize > limit) {
-      throw MangaZipException('Archive entry "$entryName" is too large.');
+      throw const MangaEntryTooLarge();
     }
     final length = await _random.length();
     if (entry.localHeaderOffset < 0 || entry.localHeaderOffset + 30 > length) {
-      throw MangaZipException('Corrupt ZIP entry "$entryName".');
+      throw const CorruptMangaEntry();
     }
     final localHeader = await _random.read(entry.localHeaderOffset, 30);
     if (_readU32(localHeader, 0) != 0x04034b50) {
-      throw MangaZipException('Corrupt ZIP entry "$entryName".');
+      throw const CorruptMangaEntry();
     }
     final nameLength = _readU16(localHeader, 26);
     final extraLength = _readU16(localHeader, 28);
@@ -266,28 +271,23 @@ class MangaZipArchive {
     if (dataOffset < 0 ||
         entry.compressedSize < 0 ||
         dataOffset + entry.compressedSize > length) {
-      throw MangaZipException('Corrupt ZIP entry "$entryName".');
+      throw const CorruptMangaEntry();
     }
     final compressed = await _random.read(dataOffset, entry.compressedSize);
     final Uint8List output;
     switch (entry.method) {
       case 0:
         if (entry.compressedSize != entry.uncompressedSize) {
-          throw MangaZipException('Corrupt ZIP entry "$entryName".');
-        }
-        if (compressed.length > limit) {
-          throw MangaZipException('Archive entry "$entryName" is too large.');
+          throw const CorruptMangaEntry();
         }
         output = compressed;
       case 8:
         try {
-          output = _inflateRawBounded(compressed, limit, entryName);
-        } on MangaZipException {
+          output = _inflateRawBounded(compressed, limit);
+        } on MangaArchiveException {
           rethrow;
-        } catch (error) {
-          throw MangaZipException(
-            'Unable to extract "$entryName" from ZIP archive: $error',
-          );
+        } catch (error, stack) {
+          Error.throwWithStackTrace(CorruptMangaEntry(cause: error), stack);
         }
       default:
         throw MangaZipException(
@@ -295,8 +295,9 @@ class MangaZipArchive {
           'for "$entryName".',
         );
     }
-    if (entry.uncompressedSize > 0 && output.length != entry.uncompressedSize) {
-      throw MangaZipException('Corrupt ZIP entry "$entryName".');
+    if (output.length != entry.uncompressedSize ||
+        (getCrc32(output) & 0xffffffff) != entry.crc32) {
+      throw const CorruptMangaEntry();
     }
     return output;
   }
@@ -310,17 +311,13 @@ class MangaZipArchive {
       _readU32(b, o) + (_readU32(b, o + 4) * 0x100000000);
 }
 
-Uint8List _inflateRawBounded(
-  Uint8List compressed,
-  int limit,
-  String entryName,
-) {
+Uint8List _inflateRawBounded(Uint8List compressed, int limit) {
   final builder = BytesBuilder(copy: true);
   var total = 0;
   final sink = _BoundedByteConversionSink((chunk) {
     total += chunk.length;
     if (total > limit) {
-      throw MangaZipException('Archive entry "$entryName" is too large.');
+      throw const MangaEntryTooLarge();
     }
     builder.add(chunk);
   });

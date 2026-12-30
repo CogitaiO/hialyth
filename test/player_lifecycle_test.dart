@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:nekaido_pre/providers/player/playback_types.dart';
 import 'package:nekaido_pre/providers/player/player_lifecycle.dart';
 
 void main() {
@@ -14,10 +14,10 @@ void main() {
       Duration? duration;
       bool? playing;
       double? volume;
-      Tracks? tracks;
-      Track? track;
+      PlaybackTracks? tracks;
+      PlaybackTrackSelection? track;
       bool? completed;
-      PlayerLog? log;
+      PlaybackLogEvent? log;
 
       final lifecycle = PlayerLifecycle(
         positionStream: streams.position.stream,
@@ -46,11 +46,16 @@ void main() {
       streams.duration.add(const Duration(minutes: 24));
       streams.playing.add(true);
       streams.volume.add(55);
-      streams.tracks.add(const Tracks());
-      streams.track.add(const Track());
+      streams.tracks.add(const PlaybackTracks());
+      streams.track.add(const PlaybackTrackSelection());
       streams.completed.add(true);
-      streams.log
-          .add(const PlayerLog(prefix: 'mpv', level: 'info', text: 'ok'));
+      streams.log.add(
+        const PlaybackLogEvent(
+          prefix: 'mpv',
+          level: PlaybackLogLevel.info,
+          text: 'ok',
+        ),
+      );
 
       await pumpEventQueue();
 
@@ -58,8 +63,8 @@ void main() {
       expect(duration, const Duration(minutes: 24));
       expect(playing, isTrue);
       expect(volume, 55);
-      expect(tracks, const Tracks());
-      expect(track, const Track());
+      expect(tracks, const PlaybackTracks());
+      expect(track, const PlaybackTrackSelection());
       expect(completed, isTrue);
       expect(log?.text, 'ok');
     });
@@ -92,7 +97,7 @@ void main() {
       );
 
       lifecycle.start();
-      lifecycle.scheduleUiHide(
+      lifecycle.scheduleNextEpisode(
         const Duration(milliseconds: 20),
         () => timerCalled = true,
       );
@@ -173,6 +178,48 @@ void main() {
 
       expect(called, isTrue);
     });
+
+    test('rescheduling timers cancels earlier callbacks and double dispose is safe', () async {
+      final streams = _LifecycleStreams();
+      addTearDown(streams.close);
+
+      final events = <String>[];
+      final lifecycle = PlayerLifecycle(
+        positionStream: streams.position.stream,
+        durationStream: streams.duration.stream,
+        playingStream: streams.playing.stream,
+        volumeStream: streams.volume.stream,
+        tracksStream: streams.tracks.stream,
+        trackStream: streams.track.stream,
+        completedStream: streams.completed.stream,
+        logStream: streams.log.stream,
+        handlers: PlayerLifecycleHandlers(
+          onPosition: (_) {},
+          onDuration: (_) {},
+          onPlaying: (_) {},
+          onVolume: (_) {},
+          onTracks: (_) {},
+          onTrack: (_) {},
+          onCompleted: (_) {},
+          onLog: (_) {},
+        ),
+      );
+
+      lifecycle.scheduleNextEpisode(
+        const Duration(milliseconds: 10),
+        () => events.add('first-next'),
+      );
+      lifecycle.scheduleNextEpisode(
+        const Duration(milliseconds: 25),
+        () => events.add('second-next'),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(events, ['second-next']);
+
+      lifecycle.dispose();
+      lifecycle.dispose();
+    });
   });
 }
 
@@ -181,10 +228,10 @@ class _LifecycleStreams {
   final duration = StreamController<Duration>.broadcast();
   final playing = StreamController<bool>.broadcast();
   final volume = StreamController<double>.broadcast();
-  final tracks = StreamController<Tracks>.broadcast();
-  final track = StreamController<Track>.broadcast();
+  final tracks = StreamController<PlaybackTracks>.broadcast();
+  final track = StreamController<PlaybackTrackSelection>.broadcast();
   final completed = StreamController<bool>.broadcast();
-  final log = StreamController<PlayerLog>.broadcast();
+  final log = StreamController<PlaybackLogEvent>.broadcast();
 
   Future<void> close() async {
     await Future.wait([
