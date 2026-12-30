@@ -2,14 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/l10n.dart';
-import '../core/operation.dart';
 import '../data/services/metadata_request.dart';
 import '../domain/anime.dart';
 import '../presentation/anime_details/anime_details_screen.dart';
 import '../presentation/anime_details/anime_metadata_actions.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
 import '../presentation/anime_details/dialogs/edit_anime_dialog.dart';
-import '../presentation/player/player_screen.dart';
+
 import '../providers/anime_metadata_provider.dart';
 import '../providers/repositories_provider.dart';
 import '../providers/settings_provider.dart';
@@ -17,8 +16,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
 import 'anime_artwork.dart';
-import 'artwork_theme_scope.dart';
-import 'confirmation_dialog.dart';
+import '../presentation/anime_details/dialogs/remove_anime_dialog.dart';
 import 'library_card.dart';
 import 'media_action_sheet.dart';
 
@@ -108,7 +106,7 @@ Future<void> showAnimeActionsSheet(
         icon: AppIcons.delete,
         label: l10n.detailsRemoveFromLibrary,
         destructive: true,
-        onSelected: () => _confirmDeleteAnime(
+        onSelected: () => confirmDeleteAnime(
           context,
           ref,
           anime,
@@ -118,48 +116,6 @@ Future<void> showAnimeActionsSheet(
       ),
     ],
   );
-}
-
-Future<void> _confirmDeleteAnime(
-  BuildContext context,
-  WidgetRef ref,
-  Anime anime, {
-  Color? artworkColor,
-  String? artworkSource,
-}) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (_) => ArtworkThemeScope(
-      artworkColor: artworkColor,
-      artworkSource: artworkSource,
-      builder: (dialogContext) {
-        final l10n = dialogContext.l10n;
-        return ConfirmationDialog(
-          title: l10n.detailsRemoveConfirmTitle(anime.title),
-          body: l10n.detailsRemoveConfirmBody,
-          confirmLabel: l10n.dialogDelete,
-          destructive: true,
-        );
-      },
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
-  OperationOutcome<bool> outcome;
-  try {
-    outcome = await ref.read(animeRepoProvider).deleteAnime(anime.id);
-  } catch (error, stack) {
-    outcome = OperationFailure(
-      OperationAttempt('mutation'),
-      'delete',
-      error,
-      stack,
-    );
-  }
-  if (context.mounted && outcome is OperationFailure) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(context.l10n.commonOperationFailed)),
-    );
-  }
 }
 
 Future<void> _searchAnimeMetadata(
@@ -261,36 +217,13 @@ class AnimeCard extends ConsumerWidget {
     );
   }
 
-  void _play(BuildContext context) {
-    final path = anime.nextEpisodeToPlay ?? anime.sortedEpisodes.firstOrNull;
-    if (path != null) {
-      Navigator.push(
-        context,
-        AppMotion.pageRoute(
-          context,
-          builder: (_) => PlayerScreen(animeId: anime.id, videoPath: path),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
-    final theme = Theme.of(context);
     final swatch = anime.ambientColorValue;
     final progressInk = tokens.accentInkFor(
       swatch == null ? tokens.accent : Color(swatch),
     );
-    final titleStyle = theme.textTheme.titleMedium!.copyWith(
-      color: tokens.textPrimary,
-      height: 1.2,
-    );
-    final textScaler = MediaQuery.textScalerOf(context);
-    final infoStyle = theme.textTheme.bodySmall!;
-    final infoLineHeight =
-        textScaler.scale(infoStyle.fontSize!) * (infoStyle.height ?? 1.3);
-    final infoHeight = infoLineHeight > 14 ? infoLineHeight : 14.0;
     final watched = anime.episodePaths
         .toSet()
         .intersection(anime.watchedEpisodes.toSet())
@@ -308,136 +241,127 @@ class AnimeCard extends ConsumerWidget {
       AnimeStatus.dropped => (context.l10n.statusDropped, tokens.statusDropped),
     };
 
-    return LibraryGridCard(
-      borderRadius: AppRadii.xl,
+    return MediaGridCard(
       onTap: () => _openDetails(context),
       onLongPress: () => showAnimeActionsSheet(context, ref, anime),
-      coverBuilder: (context, active) => Hero(
+      title: anime.title,
+      cover: Hero(
         tag: 'poster_${anime.id}_library',
         flightShuttleBuilder: AnimePosterFlightShuttle.builder(
           cover: anime.coverUrl,
           title: anime.title,
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimeArtwork(cover: anime.coverUrl, title: anime.title, radius: 0),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 72,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [tokens.scrim(0.75), Colors.transparent],
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                ignoring: !active,
-                child: ExcludeSemantics(
-                  excluding: !active,
-                  child: AnimatedOpacity(
-                    opacity: active ? 1 : 0,
-                    duration: AppMotion.resolveDuration(
-                      context,
-                      AppMotion.medium,
-                    ),
-                    curve: AppMotion.enter,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: tokens.scrim(0.28)),
-                        if (anime.episodePaths.isNotEmpty)
-                          Center(
-                            child: IconButton.filled(
-                              tooltip: context.l10n.detailsContinue(
-                                anime.sortedEpisodes.indexOf(
-                                      anime.nextEpisodeToPlay ??
-                                          anime.sortedEpisodes.first,
-                                    ) +
-                                    1,
-                              ),
-                              iconSize: 30,
-                              padding: const EdgeInsets.all(16),
-                              onPressed: () => _play(context),
-                              icon: const Icon(AppIcons.play),
-                            ),
-                          ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: IconButton(
-                            tooltip: context.l10n.detailsMoreOptions,
-                            style: IconButton.styleFrom(
-                              backgroundColor: tokens.surfaceOverlay,
-                              foregroundColor: tokens.textPrimary,
-                            ),
-                            icon: const Icon(AppIcons.more),
-                            onPressed: () =>
-                                showAnimeActionsSheet(context, ref, anime),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: AppSpacing.xs,
-              left: AppSpacing.xs,
-              child: LibraryCardBadge(
-                label: statusLabel,
-                textColor: statusColor,
-                borderColor: tokens.borderFaint,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (anime.watchProgress > 0)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: LibraryCardProgress(
-                  value: anime.watchProgress,
-                  color: progressInk,
-                  backgroundColor: tokens.surfaceOverlay,
-                ),
-              ),
-          ],
+        child: AnimeArtwork(
+          cover: anime.coverUrl,
+          title: anime.title,
+          radius: 0,
         ),
       ),
-      title: anime.title,
-      titleStyle: titleStyle,
-      subtitle: SizedBox(
-        height: infoHeight,
-        child: Semantics(
-          label: context.l10n.detailsWatched(
-            anime.episodePaths.length,
-            watched,
+      statusLabel: statusLabel,
+      statusColor: statusColor,
+      progress: anime.watchProgress,
+      progressInk: progressInk,
+      progressLabel: anime.progressFraction,
+      progressSemantics: context.l10n.detailsWatched(
+        anime.episodePaths.length,
+        watched,
+      ),
+    );
+  }
+}
+
+class MediaGridCard extends StatelessWidget {
+  const MediaGridCard({
+    super.key,
+    this.cardKey,
+    this.progressKey,
+    required this.title,
+    required this.cover,
+    required this.statusLabel,
+    required this.statusColor,
+    required this.progress,
+    required this.progressInk,
+    required this.progressLabel,
+    required this.progressSemantics,
+    required this.onTap,
+    required this.onLongPress,
+    this.badge,
+  });
+  final Key? cardKey, progressKey;
+  final String title, statusLabel, progressLabel, progressSemantics;
+  final Color statusColor, progressInk;
+  final double progress;
+  final Widget cover;
+  final Widget? badge;
+  final VoidCallback onTap, onLongPress;
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    return LibraryGridCard(
+      cardKey: cardKey,
+      semanticsLabel: '$title. $progressSemantics. $statusLabel',
+      borderRadius: AppRadii.xl,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      cover: Stack(
+        fit: StackFit.expand,
+        children: [
+          cover,
+          Positioned(
+            top: AppSpacing.xs,
+            left: AppSpacing.xs,
+            right: AppSpacing.xs,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: LibraryCardBadge(
+                label: statusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textColor: statusColor,
+                borderColor: tokens.borderFaint,
+              ),
+            ),
           ),
-          excludeSemantics: true,
-          child: Row(
-            children: [
-              Icon(AppIcons.checkCircle, size: 14, color: tokens.textMuted),
-              const SizedBox(width: AppSpacing.xxs),
-              Expanded(
+          if (badge != null)
+            Positioned(
+              left: AppSpacing.xs,
+              bottom: AppSpacing.xs,
+              child: badge!,
+            ),
+          if (progress > 0)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: LibraryCardProgress(
+                value: progress,
+                color: progressInk,
+                backgroundColor: tokens.surfaceOverlay,
+              ),
+            ),
+        ],
+      ),
+      title: title,
+      subtitle: Semantics(
+        label: progressSemantics,
+        excludeSemantics: true,
+        child: Row(
+          children: [
+            Icon(AppIcons.checkCircle, size: 14, color: tokens.textMuted),
+            const SizedBox(width: AppSpacing.xxs),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Text(
-                  anime.progressFraction,
+                  progressLabel,
+                  key: progressKey,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: infoStyle,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

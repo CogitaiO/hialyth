@@ -20,10 +20,10 @@ import 'package:nekaido_pre/presentation/manga_reader/reader_behavior.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
-import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 File _write(String path, [List<int>? bytes]) {
   final file = File(path);
@@ -78,7 +78,7 @@ Future<void> _pumpUntil(
 }
 
 Future<void> _tapMangaRescan(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('manga-folders')));
+  await openMangaFolders(tester);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('manga-rescan')));
   await tester.pump();
@@ -174,7 +174,7 @@ void main() {
       size: const Size(640, 320),
       textScale: 2,
     );
-    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await openMangaFolders(tester);
     await tester.pumpAndSettle();
     final rescan = find.byKey(const ValueKey('manga-rescan'));
     await tester.ensureVisible(rescan);
@@ -200,7 +200,7 @@ void main() {
     for (final key in const [
       'library-menu-button',
       'manga-view-toggle',
-      'manga-folders',
+      'manga-toolbar-add-folder',
     ]) {
       final size = tester.getSize(find.byKey(ValueKey(key)));
       expect(size.height, greaterThanOrEqualTo(48), reason: key);
@@ -214,7 +214,7 @@ void main() {
       semantics.dispose();
     }
 
-    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await openMangaFolders(tester);
     await tester.pumpAndSettle();
     for (final key in const ['manga-add-folder', 'manga-rescan']) {
       final size = tester.getSize(find.byKey(ValueKey(key)));
@@ -259,7 +259,7 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
@@ -269,11 +269,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
 
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 2').evaluate().isNotEmpty,
       );
       final manga = repository.mangasForTest.single;
       expect(
@@ -289,8 +289,12 @@ void main() {
         ),
       );
 
-      // Reopen on the saved page, change the reading mode and return.
-      await tester.tap(find.text('Series'));
+      // The separate resume button opens the saved page directly.
+      final resume = find.byKey(ValueKey('manga-resume-${manga.id}'));
+      expect(find.text('Continue reading'), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: resume, matching: find.text('Ch. 1 · p. 2')),
+      );
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
@@ -303,10 +307,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(mounted.prefs.getString('manga_reader_mode'), 'pagedLtr');
-      await tester.tap(find.byType(AppBackButton));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Series'));
+      expect(resume, findsOneWidget);
+      await tapMangaAction(tester, 'manga-filter-chip-1');
+      expect(resume, findsNothing);
+      expect(find.text('Series'), findsOneWidget);
+      await tapMangaAction(tester, 'manga-filter-chip-2');
+      expect(find.text('Series'), findsNothing);
+      await tester.drag(
+        find.byKey(const ValueKey('manga-filter-strip')),
+        const Offset(400, 0),
+      );
+      await tester.pumpAndSettle();
+      await tapMangaAction(tester, 'manga-filter-chip-0');
+      expect(resume, findsOneWidget);
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
@@ -399,8 +415,9 @@ void main() {
     );
 
     final manga = repository.mangasForTest.single;
-    expect(find.text('Series'), findsOneWidget);
-    final chapterButton = find.byKey(ValueKey('manga-chapters-${manga.id}'));
+    expect(find.text('Series'), findsWidgets);
+    final chapterButton = find.byKey(const ValueKey('manga-details-chapters'));
+    await openMangaDetails(tester, title: manga.title);
     expect(tester.getSize(chapterButton).width, greaterThanOrEqualTo(48));
     await tester.tap(chapterButton);
     await tester.pumpAndSettle();
@@ -418,13 +435,14 @@ void main() {
     );
     expect(find.text('1 / 2'), findsOneWidget);
     expect(find.text('Page failed to load'), findsNothing);
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 2 · p. 1').evaluate().isNotEmpty,
+      () => find.text('Ch. 2 · p. 1').evaluate().isNotEmpty,
     );
 
+    await openMangaDetails(tester, title: manga.title);
     await tester.tap(chapterButton);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ch 3'));
@@ -458,7 +476,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await openMangaFolders(tester);
     await tester.pumpAndSettle();
     expect(find.text('Manga folders'), findsOneWidget);
     await tester.tap(find.byTooltip('Remove folder'));
@@ -496,7 +514,7 @@ void main() {
           'manga_folders': [MangaRepository.normalizeRoot(root.path)],
         },
       );
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
 
       _write('${root.path}/Second/Ch 1/01.png');
       await _tapMangaRescan(tester);
@@ -506,8 +524,8 @@ void main() {
             find.text('Second').evaluate().isNotEmpty &&
             find.text('Skipped: broken.cbr').evaluate().isNotEmpty,
       );
-      expect(find.text('Series'), findsOneWidget);
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
       expect(
         find.text('Scan incomplete. Imported titles are kept.'),
         findsOneWidget,
@@ -539,7 +557,7 @@ void main() {
             'manga_folders': [MangaRepository.normalizeRoot(root.path)],
           },
         );
-        expect(find.text('Series'), findsOneWidget);
+        expect(find.text('Series'), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );
@@ -567,16 +585,16 @@ void main() {
         'manga_folders': [MangaRepository.normalizeRoot(root.path)],
       },
     );
-    expect(find.text('Series'), findsOneWidget);
+    expect(find.text('Series'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byTooltip('List view'));
     await tester.pumpAndSettle();
-    expect(find.text('Series'), findsOneWidget);
+    expect(find.text('Series'), findsWidgets);
     final manga = repository.mangasForTest.single;
     expect(
       tester
-          .getSize(find.byKey(ValueKey('manga-list-chapters-${manga.id}')))
+          .getSize(find.byKey(ValueKey('manga-list-card-${manga.id}')))
           .height,
       greaterThanOrEqualTo(48),
     );
@@ -605,7 +623,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('List view'));
     await tester.pumpAndSettle();
-    expect(find.text('Series'), findsOneWidget);
+    expect(find.text('Series'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -641,7 +659,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
@@ -698,7 +716,7 @@ void main() {
     );
     final manga = repository.mangasForTest.single;
 
-    await tester.tap(find.text('Series'));
+    await startReading(tester);
     await _pumpUntil(
       tester,
       () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
@@ -712,11 +730,11 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.byType(MangaReaderScreen), findsOneWidget);
 
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 2 · p. 1').evaluate().isNotEmpty,
+      () => find.text('Ch. 2 · p. 1').evaluate().isNotEmpty,
     );
     final progress = await repository.getProgress(manga.id);
     expect(progress!.chapterKey, 'folder:Series/Ch 2');
@@ -738,9 +756,9 @@ void main() {
     );
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 2 · p. 1').evaluate().isNotEmpty,
+      () => find.text('Ch. 2 · p. 1').evaluate().isNotEmpty,
     );
-    await tester.tap(find.text('Series'));
+    await startReading(tester);
     await _pumpUntil(
       tester,
       () =>
@@ -773,7 +791,7 @@ void main() {
     );
     final manga = repository.mangasForTest.single;
 
-    await tester.tap(find.text('Series'));
+    await startReading(tester);
     await _pumpUntil(
       tester,
       () =>
@@ -790,11 +808,11 @@ void main() {
       () => find.text('Page failed to load').evaluate().isNotEmpty,
     );
     expect(find.text('2 / 2'), findsOneWidget);
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+      () => find.text('Ch. 1 · p. 2').evaluate().isNotEmpty,
     );
     final progress = await repository.getProgress(manga.id);
     expect(progress!.chapterKey, 'folder:Series/Ch 1');
@@ -845,7 +863,8 @@ void main() {
     ]);
     expect(find.text('Vagabond'), findsOneWidget);
 
-    await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+    await openMangaDetails(tester, title: manga.title);
+    await tapMangaAction(tester, 'manga-details-chapters');
     await tester.pumpAndSettle();
     expect(find.text('Volume 01'), findsOneWidget);
     expect(find.text('Chapter 022'), findsOneWidget);
@@ -863,11 +882,11 @@ void main() {
     await tester.tap(find.text('Next chapter'));
     await _pumpUntil(tester, () => find.text('1 / 2').evaluate().isNotEmpty);
     expect(find.text('1 / 2'), findsOneWidget);
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 3 · p. 1').evaluate().isNotEmpty,
+      () => find.text('Ch. 3 · p. 1').evaluate().isNotEmpty,
     );
     final progress = await repository.getProgress(manga.id);
     expect(progress!.chapterKey, 'archive:Volume 03.rar#Volume 03/Chapter 023');
@@ -896,7 +915,7 @@ void main() {
     );
     final manga = repository.mangasForTest.single;
 
-    await tester.tap(find.text('Series'));
+    await startReading(tester);
     await _pumpUntil(
       tester,
       () =>
@@ -911,13 +930,19 @@ void main() {
     final raw = mounted.prefs.getString('manga_progress_${manga.id}');
     expect(raw, contains('"completed":true'));
 
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
       () => find.text('Completed').evaluate().isNotEmpty,
     );
-    expect(find.text('Completed'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(ValueKey('manga-grid-progress-${manga.id}')))
+          .data,
+      'Completed',
+    );
+    expect(find.text('Continue reading'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -934,8 +959,13 @@ void main() {
       tester,
       () => find.text('Completed').evaluate().isNotEmpty,
     );
-    expect(find.text('Completed'), findsOneWidget);
-    await tester.tap(find.text('Series'));
+    expect(
+      tester
+          .widget<Text>(find.byKey(ValueKey('manga-grid-progress-${manga.id}')))
+          .data,
+      'Completed',
+    );
+    await startReading(tester);
     await _pumpUntil(
       tester,
       () =>
@@ -975,7 +1005,7 @@ void main() {
       );
 
       expect(find.text('Position unavailable'), findsOneWidget);
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await tester.pumpAndSettle();
       expect(
         find.textContaining('saved chapter is no longer available'),
@@ -991,11 +1021,11 @@ void main() {
             find.text('1 / 2').evaluate().isNotEmpty,
       );
       expect(find.text('1 / 2'), findsOneWidget);
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 1').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 1').evaluate().isNotEmpty,
       );
       expect(manga.currentChapterKey, 'folder:Series/Ch 1');
     },
@@ -1025,7 +1055,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () =>
@@ -1033,11 +1063,11 @@ void main() {
             find.text('2 / 2').evaluate().isNotEmpty,
       );
       expect(find.text('2 / 2'), findsOneWidget);
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 2').evaluate().isNotEmpty,
       );
       expect(
         mounted.prefs.getString('manga_progress_${manga.id}'),
@@ -1070,7 +1100,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () =>
@@ -1114,16 +1144,16 @@ void main() {
         'archive:Series/Ch 1.cbz',
         1,
       );
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
       );
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 2').evaluate().isNotEmpty,
       );
 
       await tester.runAsync(() async {
@@ -1138,8 +1168,8 @@ void main() {
         find.text('Scan incomplete. Imported titles are kept.'),
         findsOneWidget,
       );
-      expect(find.text('Series'), findsOneWidget);
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
       expect(find.text('Try again'), findsOneWidget);
       final kept = await repository.getProgress(manga.id);
       expect(kept!.chapterKey, 'archive:Series/Ch 1.cbz');
@@ -1154,11 +1184,14 @@ void main() {
       await _pumpUntil(
         tester,
         () =>
-            find.byType(LinearProgressIndicator).evaluate().isEmpty &&
+            find
+                .byKey(const ValueKey('manga-scan-cancel'))
+                .evaluate()
+                .isEmpty &&
             find.text('Skipped: Ch 1.cbz').evaluate().isEmpty,
       );
-      expect(find.text('Series'), findsOneWidget);
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
       expect((await repository.getProgress(manga.id))!.page, 1);
     },
   );
@@ -1186,16 +1219,16 @@ void main() {
       final manga = repository.mangasForTest.single;
       await repository.saveProgressByKey(manga.id, 'folder:Series/Ch 1', 1);
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () => find.byType(MangaReaderScreen).evaluate().isNotEmpty,
       );
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 2').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 2').evaluate().isNotEmpty,
       );
 
       await tester.runAsync(() => root.delete(recursive: true));
@@ -1205,8 +1238,8 @@ void main() {
         () => find.textContaining('unavailable').evaluate().isNotEmpty,
       );
       expect(find.textContaining('unavailable'), findsOneWidget);
-      expect(find.text('Series'), findsOneWidget);
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
       expect(find.text('Try again'), findsOneWidget);
       final kept = await repository.getProgress(manga.id);
       expect(kept!.chapterKey, 'folder:Series/Ch 1');
@@ -1221,11 +1254,14 @@ void main() {
       await _pumpUntil(
         tester,
         () =>
-            find.byType(LinearProgressIndicator).evaluate().isEmpty &&
+            find
+                .byKey(const ValueKey('manga-scan-cancel'))
+                .evaluate()
+                .isEmpty &&
             find.textContaining('unavailable').evaluate().isEmpty,
       );
-      expect(find.text('Series'), findsOneWidget);
-      expect(find.text('Continue: Ch. 1 · p. 2'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
+      expect(find.text('Ch. 1 · p. 2'), findsWidgets);
       final after = await repository.getProgress(manga.id);
       expect(after!.chapterKey, 'folder:Series/Ch 1');
       expect(after.page, 1);
@@ -1256,7 +1292,13 @@ void main() {
       ]);
     });
     await _mountManga(tester, repository, coverDir);
-    expect(find.text('3 manga'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('manga-filter-chip-0')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
 
     Future<void> openFilter() async {
       await tester.tap(find.byKey(const ValueKey('manga-genre-filter-button')));
@@ -1303,7 +1345,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('genre-filter-no-genres')));
     await tester.pumpAndSettle();
     await closeFilter();
-    expect(find.text('3 manga'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('manga-filter-chip-0')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Gamma Plain'), findsOneWidget);
 
     await openFilter();
@@ -1333,7 +1381,13 @@ void main() {
     expect(find.byKey(const ValueKey('manga-filtered-empty')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('manga-reset-filters')));
     await tester.pumpAndSettle();
-    expect(find.text('3 manga'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('manga-filter-chip-0')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Alpha Action'), findsOneWidget);
     expect(find.text('Beta Drama'), findsOneWidget);
     expect(find.text('Gamma Plain'), findsOneWidget);
@@ -1372,7 +1426,8 @@ void main() {
           'manga_folders': [MangaRepository.normalizeRoot(root.path)],
         },
       );
-      await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+      await openMangaDetails(tester, title: manga.title);
+      await tapMangaAction(tester, 'manga-details-chapters');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ch 3'));
       await _pumpUntil(
@@ -1414,13 +1469,13 @@ void main() {
       expect(progress!.chapterKey, 'folder:Series/Ch 3');
       expect(progress.page, 1);
 
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 2 · p. 2').evaluate().isNotEmpty,
+        () => find.text('Ch. 2 · p. 2').evaluate().isNotEmpty,
       );
-      expect(find.text('Continue: Ch. 2 · p. 2'), findsOneWidget);
+      expect(find.text('Ch. 2 · p. 2'), findsWidgets);
     },
   );
 
@@ -1446,7 +1501,7 @@ void main() {
     );
     final manga = repository.mangasForTest.single;
 
-    await tester.tap(find.text('Series'));
+    await startReading(tester);
     await _pumpUntil(tester, () => find.text('1 / 1').evaluate().isNotEmpty);
     await tester.tap(find.text('Finish'));
     await _pumpUntil(

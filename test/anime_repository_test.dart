@@ -9,6 +9,8 @@ import 'package:nekaido_pre/data/repositories/anime_repository.dart';
 import 'package:nekaido_pre/data/services/metadata_source.dart';
 import 'package:nekaido_pre/domain/anime.dart';
 
+import 'manga_test_support.dart' show testPngBytes;
+
 void main() {
   late Directory databaseDirectory;
   late Isar isar;
@@ -124,6 +126,45 @@ void main() {
       expect(saved.genres, ['Action', 'Экшен']);
     },
   );
+
+  test('gallery cover survives picker cleanup, metadata refresh and invalid replacement', () async {
+    final anime = Anime()
+      ..title = 'Manual artwork'
+      ..customCollections = ['Keep']
+      ..ambientColorValue = 123;
+    await repository.saveAnime(anime);
+    final source = File('${databaseDirectory.path}/picker.png');
+    await source.writeAsBytes(testPngBytes);
+    await repository.saveGalleryCover(anime, source.path);
+    await source.delete();
+    final saved = (await repository.getAnimeById(anime.id))!;
+    expect(saved.manualCover, isTrue);
+    expect(saved.ambientColorValue, isNull);
+    expect(await File(saved.coverUrl!).readAsBytes(), testPngBytes);
+    await source.writeAsString('not an image');
+    await expectLater(
+      repository.saveGalleryCover(anime, source.path),
+      throwsException,
+    );
+    await repository.applyMetadata(
+      anime.id,
+      const MetadataDetails(
+        source: 'anilist',
+        externalId: '101',
+        title: 'Manual artwork',
+        coverUrl: 'https://example.org/poster',
+      ),
+      replaceCover: true,
+    );
+    await repository.updateMetadata(
+      anime.id,
+      coverUrl: 'https://example.org/new',
+    );
+    final updated = (await repository.getAnimeById(anime.id))!;
+    expect(updated.coverUrl, saved.coverUrl);
+    expect(updated.customCollections, ['Keep']);
+    expect(updated.metadataExternalId, '101');
+  });
 
   test('persists anime without evaluating derived episode getters', () async {
     final anime = _AnimeWithGuardedGetters()

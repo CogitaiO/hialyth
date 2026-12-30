@@ -22,7 +22,6 @@ import 'package:nekaido_pre/providers/player/player_provider.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:nekaido_pre/widgets/app_back_button.dart';
-import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -227,18 +226,12 @@ void main() {
         await tester.tap(find.text('Open details'));
         await tester.pumpAndSettle();
         if (size.width < size.height) {
-          final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor));
-          expect(
-            menu.style!.backgroundColor!.resolve({}),
-            AppSurfaces.artworkMenu(Colors.blue),
-          );
-          await tester.scrollUntilVisible(
-            find.text('Episode 1'),
-            120,
-            scrollable: find.byType(Scrollable).first,
-          );
+          final episodes = find.byKey(const ValueKey('anime-details-episodes'));
+          await tester.ensureVisible(episodes);
           await tester.pumpAndSettle();
-          expect(find.text('Episode 1'), findsOneWidget);
+          await tester.tap(episodes);
+          await tester.pumpAndSettle();
+          expect(find.text('Episode 1').hitTestable(), findsOneWidget);
         }
         final back = find.byKey(const ValueKey('details-back'));
         final rect = tester.getRect(back);
@@ -299,7 +292,7 @@ void main() {
         final searchButton = find.byKey(
           const ValueKey('library-search-button'),
         );
-        final sort = find.byTooltip('Sort library');
+        final addFolder = find.byKey(const ValueKey('anime-add-folder'));
         final list = find.byTooltip('List view');
         expect(searchButton, findsOneWidget);
         await tester.tap(searchButton);
@@ -307,7 +300,7 @@ void main() {
         final search = find.byType(TextField);
         expect(
           tester.getCenter(search).dy,
-          greaterThan(tester.getCenter(sort).dy + 20),
+          greaterThan(tester.getCenter(addFolder).dy + 20),
         );
         await tester.tap(list);
         await tester.pumpAndSettle();
@@ -333,6 +326,8 @@ void main() {
           greaterThanOrEqualTo(32),
         );
         await tester.tap(find.byTooltip('Library navigation'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Settings').last);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Settings').last);
       }

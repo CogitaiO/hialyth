@@ -108,15 +108,31 @@ void main() {
           find.byKey(const ValueKey('library-menu-button')),
         );
         final menuOffsetFromToolbar = menuRect.top - toolbarRect.top;
+        void checkOrder(String prefix, String add) {
+          double last = menuRect.right;
+          for (final key in [
+            '$prefix-genre-filter-button',
+            '$prefix-search-button',
+            '$prefix-view-toggle',
+            add,
+          ]) {
+            final rect = tester.getRect(find.byKey(ValueKey(key)));
+            expect(rect.left, greaterThanOrEqualTo(last));
+            expect(rect.height, greaterThanOrEqualTo(48));
+            last = rect.right;
+          }
+        }
+
+        checkOrder('library', 'anime-add-folder');
         for (final key in const [
           'media-mode-anime',
           'media-mode-manga',
-          'sort',
+          'library-genre-filter-button',
+          'anime-add-folder',
           'view',
           'search',
         ]) {
           final finder = switch (key) {
-            'sort' => find.byTooltip('Sort library'),
             'view' => find.byTooltip('List view'),
             'search' => find.byKey(const ValueKey('library-search-button')),
             _ => find.byKey(ValueKey(key)),
@@ -223,7 +239,8 @@ void main() {
           tester.getSize(find.byKey(const ValueKey('media-mode-manga'))).width,
           greaterThanOrEqualTo(48),
         );
-        expect(find.byTooltip('Manga folders'), findsOneWidget);
+        expect(find.byTooltip('Add manga folder'), findsOneWidget);
+        checkOrder('manga', 'manga-toolbar-add-folder');
         expect(find.byTooltip('Sort library'), findsNothing);
         expect(find.byTooltip('List view'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -238,7 +255,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('library-menu-button')));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
-    for (final label in ['Browse', 'Status', 'Watching', 'Add folder']) {
+    for (final label in [
+      'Anime',
+      'Anime folders',
+      'All titles',
+      'My collections',
+      'Browse',
+      'Status',
+      'Watching',
+      'Add folder',
+    ]) {
       expect(
         find.descendant(of: find.byType(Drawer), matching: find.text(label)),
         findsOneWidget,
@@ -248,7 +274,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(Drawer),
-        matching: find.text('Rescan Library'),
+        matching: find.text('Rescan Anime'),
       ),
       findsOneWidget,
     );
@@ -267,6 +293,9 @@ void main() {
     expect(find.byType(Drawer), findsOneWidget);
     for (final label in [
       'Browse',
+      'Status',
+      'All titles',
+      'My collections',
       'Reading',
       'Planned',
       'Completed',

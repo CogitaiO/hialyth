@@ -26,6 +26,7 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 File _write(String path, [List<int>? bytes]) {
   final file = File(path);
@@ -285,7 +286,9 @@ void main() {
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+    await tester.longPress(find.byKey(ValueKey('manga-grid-card-${manga.id}')));
+    await tester.pumpAndSettle();
+    await tapMangaAction(tester, 'manga-action-chapters-${manga.id}');
     await tester.pumpAndSettle();
     expect(find.text('Duplicate'), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('manga-chapter-menu-0')));
@@ -325,7 +328,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('manga-empty-add-folder')));
     await _pumpUntil(tester, () => find.text('Series').evaluate().isNotEmpty);
     final manga = repository.mangasForTest.single;
-    await tester.tap(find.byKey(ValueKey('manga-chapters-${manga.id}')));
+    await tester.longPress(find.byKey(ValueKey('manga-grid-card-${manga.id}')));
+    await tester.pumpAndSettle();
+    await tapMangaAction(tester, 'manga-action-chapters-${manga.id}');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-chapter-menu-0')));
     await tester.pumpAndSettle();
@@ -357,7 +362,7 @@ void main() {
     final lastScanBeforeRescan = mounted.container
         .read(mangaScanProvider)
         .lastScan;
-    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await openMangaFolders(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-rescan')));
     await _pumpUntil(tester, () {
@@ -407,6 +412,7 @@ void main() {
         findsWidgets,
       );
       repository.failWrite = true;
+      await tapMangaAction(tester, 'manga-details-more');
       await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
@@ -420,6 +426,7 @@ void main() {
       expect(repository.mangasForTest.single.hasMetadata, isFalse);
       expect(find.textContaining('private write failure'), findsNothing);
       repository.failWrite = false;
+      await tapMangaAction(tester, 'manga-details-more');
       await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
@@ -476,6 +483,7 @@ void main() {
       coverDir: coverDir,
       metadataService: service,
     );
+    await tapMangaAction(tester, 'manga-details-more');
     await tester.tap(find.byKey(const ValueKey('manga-metadata-action')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('manga-metadata-fetch')));
@@ -656,7 +664,7 @@ void main() {
       );
 
       expect(repository.mangasForTest, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await openMangaFolders(tester);
       await tester.pumpAndSettle();
       expect(
         tester

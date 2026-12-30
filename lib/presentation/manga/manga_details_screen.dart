@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +23,7 @@ import '../../theme/app_theme_extension.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/app_sheet.dart';
 import '../../widgets/artwork_theme_scope.dart';
+import '../../widgets/details_actions.dart';
 import '../../widgets/details_progress.dart';
 import '../../widgets/dialog_cancel_button.dart';
 import '../../widgets/expandable_description.dart';
@@ -443,221 +442,225 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final stream = ref.watch(mangaByIdProvider(widget.mangaId));
     return Scaffold(
       backgroundColor: context.appTheme.pageSurface,
-      body: SafeArea(
-        child: buildLibraryView(
-          context,
-          stream,
-          details: true,
-          retry: () => ref.invalidate(mangaByIdProvider(widget.mangaId)),
-          data: (manga) {
-            final metadataRegistry = ref.watch(metadataRegistryProvider);
-            final coverState = MangaCoverCache.resolveState(manga);
-            final coverPath = coverState.isError ? null : coverState.path;
-            void coverChanged(MangaCoverState state) {
-              if (!mounted || !state.isReady || state.path == coverPath) return;
-              // A truncated image can pass the header probe. The widget has
-              // recorded that failure; resolve the accent from its fallback.
-              if (MangaCoverCache.resolveState(manga).path == state.path) {
-                setState(() {});
-              }
+      body: buildLibraryView(
+        context,
+        stream,
+        details: true,
+        retry: () => ref.invalidate(mangaByIdProvider(widget.mangaId)),
+        data: (manga) {
+          final metadataRegistry = ref.watch(metadataRegistryProvider);
+          final coverState = MangaCoverCache.resolveState(manga);
+          final coverPath = coverState.isError ? null : coverState.path;
+          void coverChanged(MangaCoverState state) {
+            if (!mounted || !state.isReady || state.path == coverPath) return;
+            // A truncated image can pass the header probe. The widget has
+            // recorded that failure; resolve the accent from its fallback.
+            if (MangaCoverCache.resolveState(manga).path == state.path) {
+              setState(() {});
             }
+          }
 
-            final metadataController = ref.watch(mangaMetadataProvider);
-            final defaultMetadataSourceName = metadataController.sources
-                .firstWhere(
-                  (source) => source.id == metadataController.sourceId,
-                  orElse: () => metadataController.sources.first,
-                )
-                .displayName;
-            final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
-            final liveLibrary = routeCurrent
-                ? ref.watch(mangaLibraryProvider).value
-                : null;
-            if (liveLibrary != null) _lastLibrary = liveLibrary;
-            final library = liveLibrary ?? _lastLibrary ?? const <Manga>[];
-            final duplicates = _linkedDuplicates(manga, library);
-            return ArtworkThemeScope(
-              artworkSource: coverPath,
-              builder: (context) {
-                final tokens = context.appTheme;
-                final coverColor = tokens.artworkColor;
-                final actions = _buildActions(
-                  context,
-                  manga,
-                  artworkColor: coverColor,
-                  artworkSource: coverPath,
-                );
-                final progress = _buildProgress(context, manga);
-                final sections = _buildInfoSections(
-                  context,
-                  manga,
-                  registry: metadataRegistry,
-                  duplicates: duplicates,
-                  defaultMetadataSourceName: defaultMetadataSourceName,
-                );
-                return Stack(
-                  children: [
-                    if (coverColor != null)
-                      Positioned(
-                        key: const ValueKey('manga-details-backdrop'),
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 440,
-                        child: AmbientBackground(color: coverColor),
-                      ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final wide =
-                            constraints.maxWidth >=
-                            AppBreakpoints.detailTwoColumnThreshold;
-                        if (!wide) {
-                          return SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              AppSpacing.xs,
-                              AppSpacing.md,
-                              AppSpacing.xl,
-                            ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 860,
+          final metadataController = ref.watch(mangaMetadataProvider);
+          final defaultMetadataSourceName = metadataController.sources
+              .firstWhere(
+                (source) => source.id == metadataController.sourceId,
+                orElse: () => metadataController.sources.first,
+              )
+              .displayName;
+          final routeCurrent = ModalRoute.isCurrentOf(context) ?? true;
+          final liveLibrary = routeCurrent
+              ? ref.watch(mangaLibraryProvider).value
+              : null;
+          if (liveLibrary != null) _lastLibrary = liveLibrary;
+          final library = liveLibrary ?? _lastLibrary ?? const <Manga>[];
+          final duplicates = _linkedDuplicates(manga, library);
+          return ArtworkThemeScope(
+            artworkSource: coverPath,
+            builder: (context) {
+              final tokens = context.appTheme;
+              final coverColor = tokens.artworkColor;
+              final actions = _buildActions(
+                context,
+                manga,
+                artworkColor: coverColor,
+                artworkSource: coverPath,
+              );
+              final progress = _buildProgress(context, manga);
+              final sections = _buildInfoSections(
+                context,
+                manga,
+                registry: metadataRegistry,
+                duplicates: duplicates,
+                defaultMetadataSourceName: defaultMetadataSourceName,
+              );
+              return ColoredBox(
+                key: const ValueKey('manga-details-surface'),
+                color: tokens.pageSurface,
+                child: SafeArea(
+                  child: Stack(
+                    children: [
+                      if (coverColor != null)
+                        Positioned(
+                          key: const ValueKey('manga-details-backdrop'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 440,
+                          child: AmbientBackground(color: coverColor),
+                        ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final wide =
+                              constraints.maxWidth >=
+                              AppBreakpoints.detailTwoColumnThreshold;
+                          if (!wide) {
+                            return SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                AppSpacing.xs,
+                                AppSpacing.md,
+                                AppSpacing.xl,
+                              ),
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 860,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _backButton(context),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      _DetailsHeader(
+                                        manga: manga,
+                                        onCoverChanged: coverChanged,
+                                      ),
+                                      if (progress != null) ...[
+                                        const SizedBox(height: AppSpacing.md),
+                                        progress,
+                                      ],
+                                      const SizedBox(height: AppSpacing.sm),
+                                      _readButton(context, manga),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      actions,
+                                      ...sections,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          return Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: AppBreakpoints.maxContentDetails,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.lg,
+                                  AppSpacing.xs,
+                                  AppSpacing.lg,
+                                  AppSpacing.lg,
                                 ),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    _backButton(context),
-                                    const SizedBox(height: AppSpacing.xs),
-                                    _DetailsHeader(
-                                      manga: manga,
-                                      onCoverChanged: coverChanged,
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: _backButton(context),
                                     ),
-                                    if (progress != null) ...[
-                                      const SizedBox(height: AppSpacing.md),
-                                      progress,
-                                    ],
-                                    const SizedBox(height: AppSpacing.sm),
-                                    _readButton(context, manga),
                                     const SizedBox(height: AppSpacing.xs),
-                                    actions,
-                                    ...sections,
+                                    Expanded(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          SizedBox(
+                                            width: 280,
+                                            child: SingleChildScrollView(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  AspectRatio(
+                                                    aspectRatio: 2 / 3,
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            AppRadii.lg,
+                                                          ),
+                                                      child: MangaCover(
+                                                        key: ValueKey(
+                                                          'manga-cover-${manga.id}',
+                                                        ),
+                                                        manga: manga,
+                                                        onStateChanged:
+                                                            coverChanged,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (progress != null) ...[
+                                                    const SizedBox(
+                                                      height: AppSpacing.md,
+                                                    ),
+                                                    progress,
+                                                  ],
+                                                  const SizedBox(
+                                                    height: AppSpacing.sm,
+                                                  ),
+                                                  _readButton(context, manga),
+                                                  const SizedBox(
+                                                    height: AppSpacing.xs,
+                                                  ),
+                                                  actions,
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.xl),
+                                          Expanded(
+                                            child: SingleChildScrollView(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  _MangaHeaderInfo(
+                                                    manga: manga,
+                                                    titleStyle: Theme.of(
+                                                      context,
+                                                    ).textTheme.displayLarge,
+                                                    titleMaxLines: 2,
+                                                  ),
+                                                  ...sections,
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
                           );
-                        }
-                        return Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: AppBreakpoints.maxContentDetails,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.lg,
-                                AppSpacing.xs,
-                                AppSpacing.lg,
-                                AppSpacing.lg,
-                              ),
-                              child: Column(
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: _backButton(context),
-                                  ),
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Expanded(
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        SizedBox(
-                                          width: 280,
-                                          child: SingleChildScrollView(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.stretch,
-                                              children: [
-                                                AspectRatio(
-                                                  aspectRatio: 2 / 3,
-                                                  child: ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          AppRadii.lg,
-                                                        ),
-                                                    child: MangaCover(
-                                                      key: ValueKey(
-                                                        'manga-cover-${manga.id}',
-                                                      ),
-                                                      manga: manga,
-                                                      onStateChanged:
-                                                          coverChanged,
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (progress != null) ...[
-                                                  const SizedBox(
-                                                    height: AppSpacing.md,
-                                                  ),
-                                                  progress,
-                                                ],
-                                                const SizedBox(
-                                                  height: AppSpacing.sm,
-                                                ),
-                                                _readButton(context, manga),
-                                                const SizedBox(
-                                                  height: AppSpacing.xs,
-                                                ),
-                                                actions,
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpacing.xl),
-                                        Expanded(
-                                          child: SingleChildScrollView(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.stretch,
-                                              children: [
-                                                _MangaHeaderInfo(
-                                                  manga: manga,
-                                                  titleStyle: Theme.of(context)
-                                                      .textTheme
-                                                      .displayLarge,
-                                                  titleMaxLines: 2,
-                                                ),
-                                                ...sections,
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    if (_busy)
-                      const Positioned(
-                        key: ValueKey('manga-details-busy'),
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: LinearProgressIndicator(minHeight: 2),
+                        },
                       ),
-                  ],
-                );
-              },
-            );
-          },
-        ),
+                      if (_busy)
+                        const Positioned(
+                          key: ValueKey('manga-details-busy'),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -674,11 +677,18 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final l10n = context.l10n;
     return PrimaryActionButton(
       buttonKey: const ValueKey('manga-details-read'),
-      icon: AppIcons.play,
+      icon: AppIcons.chapters,
       label: manga.hasReadingProgress && !manga.completed
           ? l10n.mangaReadContinue
           : l10n.mangaReadStart,
-      onPressed: () => openMangaReader(context, manga),
+      onPressed: manga.isProgressUnresolved
+          ? () => _showChapters(
+              context,
+              manga,
+              artworkColor: context.appTheme.artworkColor,
+              artworkSource: MangaCoverCache.resolveState(manga).path,
+            )
+          : () => openMangaReader(context, manga),
     );
   }
 
@@ -719,61 +729,48 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       (chapter) => chapter.pages.isNotEmpty,
     );
     final item = MediaDetails.manga(manga, cover: artworkSource);
-    return _DetailsActionGrid(
-      actions: [
-        _DetailsAction(
-          key: const ValueKey('manga-details-chapters'),
-          icon: AppIcons.chapters,
-          label: l10n.mangaChaptersButton,
-          onPressed: () => _showChapters(
-            context,
-            manga,
-            artworkColor: artworkColor,
-            artworkSource: artworkSource,
-          ),
+    return DetailsActions(
+      prefix: 'manga',
+      status: item.status.readingLabel(context),
+      onStatus: () => _changeStatus(context, item),
+      contents: DetailsOption(
+        AppIcons.chapters,
+        l10n.mangaChaptersButton,
+        () => _showChapters(
+          context,
+          manga,
+          artworkColor: artworkColor,
+          artworkSource: artworkSource,
         ),
-        _DetailsAction(
+        key: const ValueKey('manga-details-chapters'),
+      ),
+      onCollection: () =>
+          showMediaCollectionDialog(context, item, accentColor: artworkColor),
+      options: [
+        DetailsOption(
+          AppIcons.image,
+          l10n.mangaSetCover,
+          _busy || !hasAnyPages ? null : () => _openCoverDialog(context, manga),
           key: const ValueKey('manga-set-cover'),
-          icon: AppIcons.image,
-          label: l10n.mangaSetCover,
-          onPressed: _busy || !hasAnyPages
-              ? null
-              : () => _openCoverDialog(context, manga),
         ),
-        _DetailsAction(
+        DetailsOption(
+          AppIcons.info,
+          l10n.detailsMetadata,
+          _busy ? null : () => _openMetadataOptions(context, manga),
           key: const ValueKey('manga-metadata-action'),
-          icon: AppIcons.info,
-          label: l10n.detailsMetadata,
-          onPressed: _busy ? null : () => _openMetadataOptions(context, manga),
         ),
-        _DetailsAction(
-          key: const ValueKey('manga-reading-status'),
-          icon: item.status.readingIcon,
-          label: item.status.readingLabel(context),
-          onPressed: () => _changeStatus(context, item),
-        ),
-        _DetailsAction(
-          key: const ValueKey('manga-add-collection'),
-          icon: AppIcons.collectionAdd,
-          label: l10n.detailsCollection,
-          onPressed: () => showMediaCollectionDialog(
-            context,
-            item,
-            accentColor: artworkColor,
-          ),
-        ),
-        _DetailsAction(
+        DetailsOption(
+          AppIcons.stats,
+          l10n.detailsStatistics,
+          () => _showStatistics(context, manga),
           key: const ValueKey('manga-statistics'),
-          icon: AppIcons.stats,
-          label: l10n.detailsStatistics,
-          onPressed: () => _showStatistics(context, manga),
         ),
-        _DetailsAction(
-          key: const ValueKey('manga-details-remove'),
-          icon: AppIcons.delete,
-          label: l10n.mangaDetailsRemoveShort,
+        DetailsOption(
+          AppIcons.delete,
+          l10n.mangaRemoveFromLibrary,
+          _busy ? null : () => _removeFromLibrary(context, manga),
           danger: true,
-          onPressed: () => _removeFromLibrary(context, manga),
+          key: const ValueKey('manga-details-remove'),
         ),
       ],
     );
@@ -1001,92 +998,6 @@ class _MangaHeaderInfo extends StatelessWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-class _DetailsAction {
-  const _DetailsAction({
-    required this.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    this.danger = false,
-  });
-
-  final Key key;
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-  final bool danger;
-}
-
-class _DetailsActionGrid extends StatelessWidget {
-  const _DetailsActionGrid({required this.actions});
-
-  final List<_DetailsAction> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.appTheme;
-    final scaler = MediaQuery.textScalerOf(context);
-    final labelLine = scaler.scale(12) * (16 / 12);
-    final tileHeight = math.max(64.0, 8 + 20 + 4 + labelLine * 2);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = AppSpacing.xs;
-        final columns = constraints.maxWidth >= 520 ? 4 : 2;
-        final cellWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final action in actions)
-              SizedBox(
-                width: cellWidth,
-                height: tileHeight,
-                child: OutlinedButton(
-                  key: action.key,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: Size(64, tileHeight),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs,
-                      vertical: 4,
-                    ),
-                    foregroundColor: action.danger
-                        ? tokens.danger
-                        : tokens.textPrimary,
-                    disabledForegroundColor: tokens.textDisabled,
-                    backgroundColor: tokens.container,
-                    disabledBackgroundColor: tokens.container.withValues(
-                      alpha: 0.45,
-                    ),
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                    ),
-                  ),
-                  onPressed: action.onPressed,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(action.icon, size: 20),
-                      const SizedBox(height: 4),
-                      Text(
-                        action.label,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

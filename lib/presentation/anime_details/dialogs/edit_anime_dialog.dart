@@ -11,6 +11,32 @@ import '../../../../theme/app_theme_extension.dart';
 import '../../../../widgets/artwork_theme_scope.dart';
 import '../../../widgets/dialog_cancel_button.dart';
 
+Future<String?> _pickImagePath() async {
+  final file = await FilePicker.pickFile(type: FileType.image);
+  if (file == null) return null;
+  final path = file.path;
+  if (path == null || path.trim().isEmpty) throw StateError('Missing image');
+  return path;
+}
+
+Future<void> chooseAnimeCover(
+  BuildContext context,
+  WidgetRef ref,
+  Anime anime,
+) async {
+  try {
+    final path = await _pickImagePath();
+    if (path == null || !context.mounted) return;
+    await ref.read(animeRepoProvider).saveGalleryCover(anime, path);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(context.l10n.mangaCoverSaveFailed)),
+      );
+    }
+  }
+}
+
 /// Opens the shared anime edit dialog using the card's or artwork's accent.
 Future<void> showEditAnimeDialog(
   BuildContext context,
@@ -50,6 +76,7 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
   );
   String? _titleError;
   String? _feedback;
+  String? _pickedPath;
   bool _saving = false;
 
   @override
@@ -63,13 +90,9 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
     if (_saving) return;
     if (_feedback != null) setState(() => _feedback = null);
     try {
-      final result = await FilePicker.pickFile(type: FileType.image);
-      if (!mounted || result == null) return;
-      final path = result.path;
-      if (path == null || path.trim().isEmpty) {
-        setState(() => _feedback = context.l10n.editAnimeImagePickerFailed);
-        return;
-      }
+      final path = await _pickImagePath();
+      if (!mounted || path == null) return;
+      _pickedPath = path;
       coverController.text = path;
     } catch (_) {
       if (!mounted) return;
@@ -93,9 +116,13 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
       _titleError = null;
     });
     try {
-      await ref
-          .read(animeRepoProvider)
-          .editAnimeDetails(widget.anime, title, coverController.text.trim());
+      final repo = ref.read(animeRepoProvider);
+      final path = coverController.text.trim();
+      if (_pickedPath == path) {
+        await repo.saveGalleryCover(widget.anime, path, title: title);
+      } else {
+        await repo.editAnimeDetails(widget.anime, title, path);
+      }
       if (mounted && ModalRoute.isCurrentOf(context) == true) {
         Navigator.pop(context);
       }
@@ -156,7 +183,9 @@ class EditAnimeDialogState extends ConsumerState<EditAnimeDialog> {
                 labelStyle: TextStyle(color: primary),
                 suffixIcon: IconButton(
                   icon: Icon(AppIcons.folderOpen, color: primary),
-                  tooltip: l10n.detailsChooseImage,
+                  tooltip: Theme.of(context).platform == TargetPlatform.android
+                      ? l10n.galleryCover
+                      : l10n.detailsChooseImage,
                   onPressed: _saving ? null : _pickCover,
                 ),
               ),

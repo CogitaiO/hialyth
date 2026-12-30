@@ -52,6 +52,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get libraryAddFolder => 'Add folder';
 
   @override
+  String get animeFolders => 'Anime folders';
+
+  @override
+  String get animeRescan => 'Rescan Anime';
+
+  @override
+  String get folderReconnect => 'Reconnect';
+
+  @override
+  String get galleryCover => 'Choose from gallery';
+
+  @override
   String get libraryScanningFolder => 'Scanning folder...';
 
   @override

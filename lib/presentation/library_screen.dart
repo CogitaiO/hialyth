@@ -1,39 +1,38 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'library/genre_filter_button.dart';
+import '../core/localization/l10n.dart';
+import '../data/services/preferences_store.dart';
+import '../domain/anime.dart';
+import '../domain/manga.dart';
+import '../providers/genre_filter_provider.dart';
+import '../providers/library_provider.dart';
+import '../providers/manga_provider.dart';
+import '../providers/media_collections.dart';
+import '../providers/media_library_mode.dart';
+import '../providers/scan_provider.dart';
+import '../providers/settings_provider.dart';
+import '../theme/app_breakpoints.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_theme_extension.dart';
+import '../widgets/custom_title_bar.dart';
+import '../widgets/media_card.dart';
+import 'debug/showcase_console_screen.dart';
 import 'library/collection_titles.dart';
+import 'library/genre_filter_button.dart';
 import 'library/library_components.dart';
+import 'library/library_destinations.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
+import 'library/library_filters.dart';
 import 'library/library_folder_actions.dart';
 import 'library/library_load_state.dart';
 import 'library/library_toolbar.dart';
+import 'library/media_folder_actions.dart';
 import 'library/scan_status_banner.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:nekaido_pre/presentation/settings/settings_screen.dart';
-import 'package:nekaido_pre/presentation/debug/showcase_console_screen.dart';
-
-import '../../data/services/preferences_store.dart';
-import '../../providers/library_provider.dart';
-import '../../providers/genre_filter_provider.dart';
-import '../../providers/media_library_mode.dart';
-import '../providers/media_collections.dart';
-import '../providers/manga_provider.dart';
-import '../domain/manga.dart';
-import '../../providers/settings_provider.dart';
-import '../../providers/scan_provider.dart';
-import '../../core/localization/l10n.dart';
-import '../widgets/library_card.dart';
-import '../widgets/media_card.dart';
-import '../widgets/custom_title_bar.dart';
-import '../theme/app_icons.dart';
-import '../theme/app_breakpoints.dart';
-import '../domain/anime.dart';
-import '../theme/app_theme_extension.dart';
-import '../theme/app_motion.dart';
-import '../widgets/animated_state_icon.dart';
+import 'settings/settings_screen.dart';
 
 class LibraryScreen extends ConsumerWidget {
   const LibraryScreen({super.key, this.showcaseMode = false});
@@ -85,46 +84,8 @@ class LibraryScreen extends ConsumerWidget {
                                 LibraryToolbar(
                                   showMenu: compact,
                                   actions: [
-                                    SizedBox(
-                                      width: 48,
-                                      height: 48,
-                                      child: PopupMenuButton<LibrarySort>(
-                                        popUpAnimationStyle: AppMotion.popup(
-                                          context,
-                                        ),
-                                        tooltip: context.l10n.librarySort,
-                                        initialValue: view.sort,
-                                        padding: EdgeInsets.zero,
-                                        onSelected: ref
-                                            .read(libraryViewProvider.notifier)
-                                            .sortBy,
-                                        itemBuilder: (_) => [
-                                          for (final sort in LibrarySort.values)
-                                            PopupMenuItem(
-                                              value: sort,
-                                              child: Text(switch (sort) {
-                                                LibrarySort.title =>
-                                                  context.l10n.librarySortTitle,
-                                                LibrarySort.dateAdded =>
-                                                  context.l10n.librarySortAdded,
-                                                LibrarySort.lastWatched =>
-                                                  context
-                                                      .l10n
-                                                      .librarySortWatched,
-                                                LibrarySort.progress =>
-                                                  context
-                                                      .l10n
-                                                      .librarySortProgress,
-                                              }),
-                                            ),
-                                        ],
-                                        icon: const Icon(
-                                          AppIcons.sort,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
                                     const AnimeGenreFilterButton(),
+                                    const LibrarySearchButton(),
                                     LibraryToolbarAction(
                                       key: const ValueKey(
                                         'library-view-toggle',
@@ -132,7 +93,7 @@ class LibraryScreen extends ConsumerWidget {
                                       tooltip: view.list
                                           ? context.l10n.libraryGrid
                                           : context.l10n.libraryList,
-                                      icon: AnimatedStateIcon(
+                                      icon: Icon(
                                         view.list
                                             ? AppIcons.all
                                             : AppIcons.list,
@@ -141,7 +102,15 @@ class LibraryScreen extends ConsumerWidget {
                                           .read(libraryViewProvider.notifier)
                                           .showList(!view.list),
                                     ),
-                                    const LibrarySearchButton(),
+                                    LibraryToolbarAction(
+                                      key: const ValueKey('anime-add-folder'),
+                                      tooltip: context.l10n.libraryAddFolder,
+                                      icon: const Icon(AppIcons.addFolder),
+                                      onTap: ref.watch(scanProvider).running
+                                          ? null
+                                          : () =>
+                                                addLibraryFolder(context, ref),
+                                    ),
                                   ],
                                 ),
                                 AnimatedSize(
@@ -222,24 +191,10 @@ class LibraryNavigation extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
-    final selected = ref.watch(selectedSidebarIndexProvider);
-    final statusCounts = ref.watch(libraryStatusCountsProvider);
-    final destinations = [
-      (context.l10n.libraryAllTitles, AppIcons.all),
-      (context.l10n.libraryWatching, AppIcons.watching),
-      (context.l10n.libraryPlanned, AppIcons.planned),
-      (context.l10n.libraryCompleted, AppIcons.completed),
-      (context.l10n.libraryDropped, AppIcons.dropped),
-      (context.l10n.libraryCollections, AppIcons.collections),
-    ];
-    final counts = [
-      statusCounts.total,
-      statusCounts.countFor(AnimeStatus.watching),
-      statusCounts.countFor(AnimeStatus.planned),
-      statusCounts.countFor(AnimeStatus.completed),
-      statusCounts.countFor(AnimeStatus.dropped),
-      ref.watch(sidebarCollectionsProvider).length,
-    ];
+    final collections = ref.watch(sidebarCollectionsProvider);
+    final navigation = LibraryDestinations.anime(context, ref, collections);
+    final selected = navigation.selected;
+    final destinations = navigation.items;
     return Container(
       width: expanded
           ? (MediaQuery.sizeOf(context).width >= 1600 ? 240 : 220)
@@ -255,7 +210,7 @@ class LibraryNavigation extends ConsumerWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  vertical: 28,
+                  vertical: 16,
                   horizontal: 16,
                 ),
                 child: Row(
@@ -265,20 +220,41 @@ class LibraryNavigation extends ConsumerWidget {
                     if (expanded) ...[
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          context.l10n.appTitle,
-                          style: Theme.of(context).textTheme.titleLarge,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.l10n.appTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              context.l10n.libraryMediaAnime,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
                       ),
+                      const LibrarySortMenu(),
                     ],
                   ],
                 ),
               ),
+              if (!expanded) const LibrarySortMenu(),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   children: [
-                    for (var i = 0; i < destinations.length; i++)
+                    for (final i in const [0, 5, 1, 2, 3, 4]) ...[
+                      if (expanded && i == 1)
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          child: Text(
+                            context.l10n.libraryDrawerStatus,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Tooltip(
@@ -312,32 +288,14 @@ class LibraryNavigation extends ConsumerWidget {
                                     : null,
                                 trailing: expanded
                                     ? Text(
-                                        '${counts[i]}',
+                                        '${destinations[i].$3}',
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelMedium,
                                       )
                                     : null,
                                 onTap: () {
-                                  ref
-                                      .read(
-                                        selectedSidebarIndexProvider.notifier,
-                                      )
-                                      .select(i);
-                                  if (i == 5 &&
-                                      ref.read(selectedCollectionProvider) ==
-                                          null) {
-                                    final collections = ref.read(
-                                      sidebarCollectionsProvider,
-                                    );
-                                    if (collections.isNotEmpty) {
-                                      ref
-                                          .read(
-                                            selectedCollectionProvider.notifier,
-                                          )
-                                          .select(collections.first);
-                                    }
-                                  }
+                                  navigation.select(i);
                                   _openLibrary(context);
                                 },
                               ),
@@ -345,36 +303,28 @@ class LibraryNavigation extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    if (expanded && selected == 5)
-                      for (final collection in ref.watch(
-                        sidebarCollectionsProvider,
-                      ))
-                        ListTile(
-                          dense: true,
-                          leading: const Icon(AppIcons.folder, size: 18),
-                          title: Text(
-                            collection,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          selected:
-                              ref.watch(selectedCollectionProvider) ==
+                      if (expanded && i == 5 && selected == 5)
+                        for (final collection in collections)
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(AppIcons.folder, size: 18),
+                            title: Text(
                               collection,
-                          onTap: () {
-                            ref
-                                .read(selectedCollectionProvider.notifier)
-                                .select(collection);
-                            _openLibrary(context);
-                          },
-                        ),
-                  ],
-                ),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            selected:
+                                ref.watch(selectedCollectionProvider) ==
+                                collection,
+                            onTap: () {
+                              ref
+                                  .read(selectedCollectionProvider.notifier)
+                                  .select(collection);
+                              _openLibrary(context);
+                            },
+                          ),
+                    ],
+                    const Divider(),
                     Builder(
                       builder: (context) {
                         final running = ref.watch(scanProvider).running;
@@ -403,9 +353,7 @@ class LibraryNavigation extends ConsumerWidget {
                               ),
                             ),
                             Tooltip(
-                              message: expanded
-                                  ? ''
-                                  : context.l10n.settingsRescanLibrary,
+                              message: expanded ? '' : context.l10n.animeRescan,
                               child: ListTile(
                                 key: const ValueKey('sidebar-rescan'),
                                 contentPadding: const EdgeInsets.symmetric(
@@ -413,7 +361,7 @@ class LibraryNavigation extends ConsumerWidget {
                                 ),
                                 leading: const Icon(AppIcons.rescan, size: 24),
                                 title: expanded
-                                    ? Text(context.l10n.settingsRescanLibrary)
+                                    ? Text(context.l10n.animeRescan)
                                     : null,
                                 onTap: running || folders.isEmpty
                                     ? null
@@ -421,6 +369,20 @@ class LibraryNavigation extends ConsumerWidget {
                                           .read(scanProvider.notifier)
                                           .scan(folders),
                               ),
+                            ),
+                            ListTile(
+                              key: const ValueKey('sidebar-folders'),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              leading: Tooltip(
+                                message: context.l10n.animeFolders,
+                                child: const Icon(AppIcons.folder),
+                              ),
+                              title: expanded
+                                  ? Text(context.l10n.animeFolders)
+                                  : null,
+                              onTap: () => openAnimeFoldersSheet(context),
                             ),
                             if (showcaseMode)
                               Tooltip(
@@ -455,32 +417,31 @@ class LibraryNavigation extends ConsumerWidget {
                         );
                       },
                     ),
-                    Tooltip(
-                      message: expanded ? '' : context.l10n.settingsTitle,
-                      child: ListTile(
-                        key: const ValueKey('sidebar-settings'),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                        ),
-                        leading: const Icon(AppIcons.settings, size: 24),
-                        title: expanded
-                            ? Text(context.l10n.settingsTitle)
-                            : null,
-                        onTap:
-                            onSettingsSelected ??
-                            () {
-                              LibraryDrawerHost.close(context);
-                              Navigator.push(
-                                context,
-                                AppMotion.pageRoute(
-                                  context,
-                                  builder: (_) => const SettingsScreen(),
-                                ),
-                              );
-                            },
-                      ),
-                    ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Tooltip(
+                  message: expanded ? '' : context.l10n.settingsTitle,
+                  child: ListTile(
+                    key: const ValueKey('sidebar-settings'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    leading: const Icon(AppIcons.settings, size: 24),
+                    title: expanded ? Text(context.l10n.settingsTitle) : null,
+                    onTap:
+                        onSettingsSelected ??
+                        () {
+                          LibraryDrawerHost.close(context);
+                          Navigator.push(
+                            context,
+                            AppMotion.pageRoute(
+                              context,
+                              builder: (_) => const SettingsScreen(),
+                            ),
+                          );
+                        },
+                  ),
                 ),
               ),
             ],
@@ -616,11 +577,54 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             ),
         ];
 
+        final selectedIndex = ref.watch(selectedSidebarIndexProvider);
+        final selectedCollection = collection;
+        final canShowResume =
+            selectedIndex == 0 &&
+            ref.watch(selectedAnimeGenresProvider).isEmpty &&
+            ref.watch(searchQueryProvider).isEmpty;
+        final resumable = canShowResume
+            ? ref.watch(continueWatchingProvider)
+            : const <Anime>[];
+        final showResume = canShowResume && resumable.isNotEmpty;
+        if (showResume) {
+          slivers.add(
+            SliverToBoxAdapter(
+              child: ContinueWatchingSection(anime: resumable.take(6).toList()),
+            ),
+          );
+        }
+        if (compact && (allAnimes.isNotEmpty || inCollections)) {
+          slivers.add(
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: showResume ? AppSpacing.sm : AppSpacing.xxs,
+                  bottom: AppSpacing.xxs,
+                ),
+                child: LibraryFilterStrip(
+                  destinations: LibraryDestinations.anime(
+                    context,
+                    ref,
+                    collections,
+                  ),
+                  leading:
+                      ref.watch(searchQueryProvider).trim().isNotEmpty &&
+                          !ref.watch(librarySearchOpenProvider)
+                      ? ActiveQueryChip(
+                          query: ref.watch(searchQueryProvider).trim(),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          );
+        }
         if (filteredList.isEmpty && manga.isEmpty) {
           if (inCollections && collections.isNotEmpty && width < 1200) {
             slivers.add(
               SliverToBoxAdapter(
-                child: _CollectionChips(
+                child: CollectionChips(
                   collections: collections,
                   selected: collection,
                 ),
@@ -688,40 +692,10 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           );
         } else {
           final view = ref.watch(libraryViewProvider);
-          final selectedIndex = ref.watch(selectedSidebarIndexProvider);
-          final selectedCollection = collection;
-          final canShowResume =
-              selectedIndex == 0 && ref.watch(searchQueryProvider).isEmpty;
-          final resumable = canShowResume
-              ? ref.watch(continueWatchingProvider)
-              : const <Anime>[];
-          final showResume = canShowResume && resumable.isNotEmpty;
-          if (showResume) {
-            slivers.add(
-              SliverToBoxAdapter(
-                child: ContinueWatchingSection(
-                  anime: resumable.take(6).toList(),
-                ),
-              ),
-            );
-          }
-          if (compact) {
-            slivers.add(
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: showResume ? AppSpacing.sm : AppSpacing.xxs,
-                    bottom: AppSpacing.xxs,
-                  ),
-                  child: const _LibraryFilterStrip(),
-                ),
-              ),
-            );
-          }
           if (selectedIndex == 5 && collections.isNotEmpty && width < 1200) {
             slivers.add(
               SliverToBoxAdapter(
-                child: _CollectionChips(
+                child: CollectionChips(
                   collections: collections,
                   selected: selectedCollection,
                 ),
@@ -738,7 +712,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: _ActiveQueryChip(query: activeQuery),
+                    child: ActiveQueryChip(query: activeQuery),
                   ),
                 ),
               ),
@@ -801,42 +775,14 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             );
           } else {
             slivers.add(
-              SliverLayoutBuilder(
-                builder: (context, constraints) {
-                  final cross = constraints.crossAxisExtent;
-                  final columns = libraryGridColumns(cross);
-                  const inset = AppSpacing.md;
-                  const gap = AppSpacing.xs;
-                  final cardWidth =
-                      (cross - inset * 2 - gap * (columns - 1)) / columns;
-                  final coverHeight = cardWidth * 1.5;
-                  final extent =
-                      coverHeight + animeCardTextBlockHeight(context);
-                  return SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      inset,
-                      AppSpacing.xs,
-                      inset,
-                      AppSpacing.lg,
-                    ),
-                    sliver: SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: gap,
-                        mainAxisSpacing: AppSpacing.sm,
-                        mainAxisExtent: extent,
-                      ),
-                      itemCount: filteredList.length,
-                      itemBuilder: (context, index) =>
-                          AnimeCard(anime: filteredList[index]),
-                    ),
-                  );
-                },
+              LibraryGrid(
+                count: filteredList.length,
+                itemBuilder: (_, index) =>
+                    AnimeCard(anime: filteredList[index]),
               ),
             );
           }
         }
-
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -849,237 +795,6 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
           ),
         );
       },
-    );
-  }
-}
-
-class _LibraryFilterStrip extends ConsumerWidget {
-  const _LibraryFilterStrip();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final selected = ref.watch(selectedSidebarIndexProvider);
-    final collections = ref.watch(sidebarCollectionsProvider);
-    final statusCounts = ref.watch(libraryStatusCountsProvider);
-    final query = ref.watch(searchQueryProvider).trim();
-    final searchOpen = ref.watch(librarySearchOpenProvider);
-    final showQuery = query.isNotEmpty && !searchOpen;
-    final destinations = [
-      context.l10n.libraryAllTitles,
-      context.l10n.libraryWatching,
-      context.l10n.libraryPlanned,
-      context.l10n.libraryCompleted,
-      context.l10n.libraryDropped,
-      context.l10n.libraryCollections,
-    ];
-    final counts = [
-      statusCounts.total,
-      statusCounts.countFor(AnimeStatus.watching),
-      statusCounts.countFor(AnimeStatus.planned),
-      statusCounts.countFor(AnimeStatus.completed),
-      statusCounts.countFor(AnimeStatus.dropped),
-      collections.length,
-    ];
-    final offset = showQuery ? 1 : 0;
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        key: const ValueKey('library-filter-strip'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        itemCount: destinations.length + offset,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (context, itemIndex) {
-          if (showQuery && itemIndex == 0) {
-            return _ActiveQueryChip(query: query);
-          }
-          final index = itemIndex - offset;
-          final active = selected == index;
-          return Semantics(
-            key: ValueKey('library-filter-chip-$index'),
-            button: true,
-            selected: active,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                onTap: () {
-                  ref.read(selectedSidebarIndexProvider.notifier).select(index);
-                  if (index == 5 &&
-                      ref.read(selectedCollectionProvider) == null &&
-                      collections.isNotEmpty) {
-                    ref
-                        .read(selectedCollectionProvider.notifier)
-                        .select(collections.first);
-                  }
-                },
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: active
-                            ? Color.alphaBlend(
-                                scheme.primary.withValues(alpha: .28),
-                                tokens.containerHigh,
-                              )
-                            : tokens.container,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (active) ...[
-                                Icon(
-                                  AppIcons.check,
-                                  size: 15,
-                                  color: scheme.primary,
-                                ),
-                                const SizedBox(width: AppSpacing.s6),
-                              ],
-                              Text(
-                                destinations[index],
-                                style: Theme.of(context).textTheme.labelLarge!
-                                    .copyWith(
-                                      color: active
-                                          ? tokens.textPrimary
-                                          : tokens.textSecondary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                              const SizedBox(width: AppSpacing.s6),
-                              Text(
-                                '${counts[index]}',
-                                style: Theme.of(context).textTheme.labelSmall!
-                                    .copyWith(
-                                      color: active
-                                          ? tokens.textSecondary
-                                          : tokens.textMuted,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ActiveQueryChip extends ConsumerWidget {
-  const _ActiveQueryChip({required this.query});
-
-  final String query;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      key: const ValueKey('library-active-search-chip'),
-      color: Color.alphaBlend(
-        scheme.primary.withValues(alpha: .18),
-        tokens.container,
-      ),
-      borderRadius: BorderRadius.circular(AppRadii.pill),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => openLibrarySearch(context, ref),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(width: AppSpacing.sm),
-              Icon(AppIcons.search, size: 16, color: scheme.primary),
-              const SizedBox(width: AppSpacing.s6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Text(
-                  query,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge!
-                      .copyWith(color: tokens.textPrimary),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xxs),
-              IconButton(
-                key: const ValueKey('library-active-search-clear'),
-                tooltip: context.l10n.libraryClearSearch,
-                icon: const Icon(AppIcons.close, size: 16),
-                constraints: const BoxConstraints.tightFor(
-                  width: 48,
-                  height: 48,
-                ),
-                padding: EdgeInsets.zero,
-                onPressed: () => ref.read(librarySearchEditingProvider).clear(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CollectionChips extends ConsumerWidget {
-  const _CollectionChips({required this.collections, required this.selected});
-
-  final List<String> collections;
-  final String? selected;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.appTheme;
-    return SizedBox(
-      height: 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        itemCount: collections.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (context, index) {
-          final name = collections[index];
-          final isSelected = selected == name;
-          return Center(
-            child: ChoiceChip(
-              label: Text(name),
-              selected: isSelected,
-              selectedColor: tokens.selectedCardSurface,
-              backgroundColor: tokens.surfaceSubtle,
-              labelStyle: TextStyle(
-                color: isSelected ? tokens.accentInk : tokens.textSecondary,
-              ),
-              side: BorderSide(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.transparent,
-              ),
-              onSelected: (value) {
-                ref
-                    .read(selectedCollectionProvider.notifier)
-                    .select(value ? name : null);
-              },
-            ),
-          );
-        },
-      ),
     );
   }
 }

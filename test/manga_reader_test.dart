@@ -252,6 +252,43 @@ void main() {
     expect(tester.widget<PageView>(find.byType(PageView)).controller!.page, 3);
   });
 
+  testWidgets('denied pages retry only after folder access is renewed', (
+    tester,
+  ) async {
+    var reads = 0;
+    var allowed = false;
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: MangaImagePage(
+            loadBytes: () async {
+              reads++;
+              if (!allowed) {
+                throw PlatformException(
+                  code: 'access_denied',
+                  message: 'private-path',
+                );
+              }
+              return testPngBytes;
+            },
+            reconnect: () async => allowed,
+            semanticLabel: 'Page 1',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('private-path'), findsNothing);
+    await tester.tap(find.text('Reconnect'));
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    allowed = true;
+    await tester.tap(find.text('Reconnect'));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.byType(Image), findsOneWidget);
+  });
+
   testWidgets('image load errors show Retry and recover', (tester) async {
     await _setSize(tester, const Size(390, 800));
     var attempts = 0;

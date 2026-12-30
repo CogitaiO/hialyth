@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:collection/collection.dart';
 import 'package:isar_community/isar.dart';
@@ -7,6 +8,7 @@ import '../../core/logger.dart';
 import '../../core/operation.dart';
 import '../../domain/anime.dart';
 import '../services/metadata_sanitizer.dart';
+import '../services/manga_image_limits.dart';
 import '../services/metadata_source.dart';
 import 'playback_progress_store.dart';
 
@@ -190,6 +192,53 @@ class AnimeRepository implements PlaybackProgressStore {
     return changed;
   });
 
+  /// The picker can return a temporary file. Publish a new, validated copy
+  /// only after writing it completely, keeping the previous cover on failure.
+  Future<void> saveGalleryCover(
+    Anime snapshot,
+    String path, {
+    String? title,
+  }) async {
+    final bytes = await readMangaStream(
+      File(path).openRead(),
+      maxMangaCoverBytes,
+    );
+    checkMangaImage(bytes);
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: 32,
+      targetHeight: 32,
+    );
+    try {
+      (await codec.getNextFrame()).image.dispose();
+    } finally {
+      codec.dispose();
+    }
+    final directory = Directory('${db.directory!}/anime_covers');
+    await directory.create(recursive: true);
+    final file = File(
+      '${directory.path}/${snapshot.id}-${DateTime.now().microsecondsSinceEpoch}.cover',
+    );
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+      if (title != null) {
+        await editAnimeDetails(snapshot, title, file.path);
+      } else {
+        _throwIfFailure(
+          await _mutate(snapshot.id, 'setCover', (anime) {
+            anime.coverUrl = file.path;
+            anime.manualCover = true;
+            anime.ambientColorValue = null;
+            return true;
+          }),
+        );
+      }
+    } catch (_) {
+      if (await file.exists()) await file.delete();
+      rethrow;
+    }
+  }
+
   Future<void> editAnimeDetails(Anime snapshot, String title, String cover) =>
       db.writeTxn(() async {
         final trimmed = title.trim();
@@ -221,7 +270,7 @@ class AnimeRepository implements PlaybackProgressStore {
     String? description,
     int? shikimoriId,
   }) => _update(id, (anime) {
-    if (coverUrl != null && anime.coverUrl != coverUrl) {
+    if (!anime.manualCover && coverUrl != null && anime.coverUrl != coverUrl) {
       anime.coverUrl = coverUrl;
       anime.ambientColorValue = null;
     }

@@ -345,11 +345,21 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
         isTrue,
       );
+      if (size.width < 900) {
+        await tester.tap(find.byTooltip('Library navigation'));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.byTooltip('Sort library'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sort library'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Watch progress'));
       await tester.pumpAndSettle();
       expect(prefs.getString('library_sort'), 'progress');
+      if (size.width < 900) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.byTooltip('List view'));
       await tester.pumpAndSettle();
       expect(prefs.getBool('library_list'), isTrue);
@@ -416,7 +426,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(LeftControlPanel),
-          matching: find.byType(PopupMenuButton<String>),
+          matching: find.byKey(const ValueKey('anime-details-more')),
         ),
       );
       await tester.pumpAndSettle();

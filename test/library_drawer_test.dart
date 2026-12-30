@@ -528,7 +528,7 @@ void main() {
         final menuFinder = find.byTooltip('Library navigation');
         expect(tester.getSize(menuFinder).width, greaterThanOrEqualTo(48));
         expect(tester.getSize(menuFinder).height, greaterThanOrEqualTo(48));
-        for (final tooltip in ['Sort library', 'Grid view', 'Search']) {
+        for (final tooltip in ['Add folder', 'Grid view', 'Search']) {
           final target = find.byTooltip(tooltip);
           expect(target, findsOneWidget, reason: tooltip);
           expect(tester.getSize(target).width, greaterThanOrEqualTo(48));

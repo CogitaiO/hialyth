@@ -13,10 +13,10 @@ import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
-import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 class _TrackingMangaRepository extends MemoryMangaRepository {
   int libraryListeners = 0;
@@ -146,9 +146,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(repository.libraryListeners, 1);
-      expect(find.text('Series'), findsOneWidget);
+      expect(find.text('Series'), findsWidgets);
 
-      await tester.tap(find.text('Series'));
+      await startReading(tester);
       await _pumpUntil(
         tester,
         () =>
@@ -178,14 +178,14 @@ void main() {
       expect(repository.libraryListeners, 0);
       expect(hiddenProgress().data, hiddenBeforeTurns);
 
-      await tester.tap(find.byType(AppBackButton));
+      await returnToLibrary(tester);
       await tester.pumpAndSettle();
       await _pumpUntil(
         tester,
-        () => find.text('Continue: Ch. 1 · p. 4').evaluate().isNotEmpty,
+        () => find.text('Ch. 1 · p. 4').evaluate().isNotEmpty,
       );
       expect(repository.libraryListeners, 1);
-      expect(find.text('Continue: Ch. 1 · p. 4'), findsOneWidget);
+      expect(find.text('Ch. 1 · p. 4'), findsWidgets);
     },
   );
 }

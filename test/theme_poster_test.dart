@@ -1,3 +1,4 @@
+import 'package:nekaido_pre/widgets/details_actions.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,9 +141,12 @@ Future<void> _mountCard(
   addTearDown(tester.view.resetPhysicalSize);
   await tester.pumpWidget(
     ProviderScope(
+      key: ValueKey(anime.id),
       overrides: [
         sharedPrefsProvider.overrideWithValue(prefs),
         animeRepoProvider.overrideWithValue(repo),
+        animeDetailsProvider(anime.id)
+            .overrideWith((ref) => Stream.value(anime)),
         if (coverSource != null && resolvedCoverColor != null)
           artworkColorProvider(coverSource)
               .overrideWith((ref) async => resolvedCoverColor),
@@ -234,11 +238,10 @@ void main() {
         posterTheme.appTheme.containerHigh,
       );
       expect(Theme.of(detailsContext).colorScheme.primary, isNot(appAccent));
-      final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor));
-      expect(
-        menu.style!.backgroundColor!.resolve({}),
-        AppSurfaces.artworkMenu(poster),
+      final menu = tester.widget<PopupMenuButton<DetailsOption>>(
+        find.byKey(const ValueKey('anime-details-more')),
       );
+      expect(menu.color, AppSurfaces.artworkMenu(poster));
 
       await tester.tap(find.byTooltip('Collection'));
       await tester.pumpAndSettle();
@@ -295,6 +298,30 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('anime poster has no buttons and opens details before playback', (
+    tester,
+  ) async {
+    _mockWindowManager();
+    final anime = _anime(1, poster: const Color(0xFF2B6CB0));
+    await _mountCard(tester, anime, _Repo(), await _prefs());
+    final card = find.byType(AnimeCard);
+    expect(
+      find.descendant(of: card, matching: find.byType(IconButton)),
+      findsNothing,
+    );
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(AnimeDetailsScreen), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('anime-details-continue')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('anime-details-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('anime-gallery-cover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('anime-metadata-action')), findsOneWidget);
+  });
 
   testWidgets(
     'anime card action sheet and collection dialog take poster color and neutral fallback',

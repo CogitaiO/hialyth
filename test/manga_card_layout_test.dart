@@ -86,7 +86,7 @@ List<Manga> _fixtureMangas() {
 }
 
 String _expectedProgress(Manga manga) =>
-    manga.id == 1 ? 'Continue: Ch. 12 · p. 12' : 'Continue: Ch. 1 · p. 2';
+    manga.id == 1 ? 'Ch. 12 · p. 12' : 'Ch. 1 · p. 2';
 
 Future<void> _mountLibrary(
   WidgetTester tester, {
@@ -142,34 +142,16 @@ void _expectGridCardGeometry(WidgetTester tester, List<Manga> mangas) {
     final buttonFinder = find.byKey(ValueKey('manga-chapters-${manga.id}'));
     expect(cardFinder, findsOneWidget, reason: manga.title);
     expect(progressFinder, findsOneWidget, reason: manga.title);
-    expect(buttonFinder, findsOneWidget, reason: manga.title);
+    expect(buttonFinder, findsNothing, reason: manga.title);
 
     final cardRect = tester.getRect(cardFinder);
     final progressRect = tester.getRect(progressFinder);
-    final buttonRect = tester.getRect(buttonFinder);
-
-    expect(
-      progressRect.overlaps(buttonRect),
-      isFalse,
-      reason:
-          '${manga.title}: progress $progressRect overlaps button $buttonRect',
-    );
     expect(progressRect.left, greaterThanOrEqualTo(cardRect.left - 0.01));
     expect(progressRect.right, lessThanOrEqualTo(cardRect.right + 0.01));
     expect(progressRect.top, greaterThanOrEqualTo(cardRect.top - 0.01));
     expect(progressRect.bottom, lessThanOrEqualTo(cardRect.bottom + 0.01));
     expect(progressRect.height, greaterThan(0));
 
-    expect(buttonRect.left, greaterThanOrEqualTo(cardRect.left - 0.01));
-    expect(buttonRect.right, lessThanOrEqualTo(cardRect.right + 0.01));
-    expect(buttonRect.top, greaterThanOrEqualTo(cardRect.top - 0.01));
-    expect(buttonRect.bottom, lessThanOrEqualTo(cardRect.bottom + 0.01));
-    expect(buttonRect.width, greaterThanOrEqualTo(48));
-    expect(buttonRect.height, greaterThanOrEqualTo(48));
-
-    final progressText = tester.widget<Text>(progressFinder);
-    expect(progressText.maxLines, isNull);
-    expect(progressText.overflow, isNot(TextOverflow.ellipsis));
     final paragraph = tester.renderObject<RenderParagraph>(progressFinder);
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(paragraph.text.toPlainText(), _expectedProgress(manga));
@@ -222,7 +204,7 @@ void main() {
           find.byKey(const ValueKey('manga-grid-card-2')),
         );
         expect(firstRect.top, closeTo(secondRect.top, 0.01));
-        expect(secondRect.left - firstRect.right, closeTo(AppSpacing.sm, 0.01));
+        expect(secondRect.left - firstRect.right, closeTo(AppSpacing.xs, 0.01));
         expect(tester.takeException(), isNull);
       });
     }
@@ -240,6 +222,8 @@ void main() {
     );
     await tester.tap(find.byTooltip('List view'));
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -420));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
     for (final manga in mangas) {
@@ -247,40 +231,23 @@ void main() {
       final progressFinder = find.byKey(
         ValueKey('manga-list-progress-${manga.id}'),
       );
-      final buttonFinder = find.byKey(
-        ValueKey('manga-list-chapters-${manga.id}'),
-      );
-      final menuFinder = find.byKey(ValueKey('manga-menu-${manga.id}'));
-      expect(cardFinder, findsOneWidget, reason: manga.title);
-      expect(progressFinder, findsOneWidget, reason: manga.title);
-      expect(buttonFinder, findsOneWidget, reason: manga.title);
-      final cardRect = tester.getRect(cardFinder);
-      final progressRect = tester.getRect(progressFinder);
-      final buttonRect = tester.getRect(buttonFinder);
-      final menuRect = tester.getRect(menuFinder);
-      expect(progressRect.overlaps(buttonRect), isFalse);
-      expect(progressRect.overlaps(menuRect), isFalse);
+      expect(cardFinder, findsOneWidget);
       expect(
-        cardRect.contains(buttonRect.topLeft) &&
-            cardRect.contains(buttonRect.bottomRight),
-        isTrue,
-        reason: '${manga.title}: chapter action must live inside the card',
+        find.descendant(of: cardFinder, matching: find.byType(IconButton)),
+        findsNothing,
       );
       expect(
-        cardRect.contains(menuRect.topLeft) &&
-            cardRect.contains(menuRect.bottomRight),
-        isTrue,
-        reason: '${manga.title}: menu must live inside the card',
+        tester.widget<Text>(progressFinder).data,
+        contains(_expectedProgress(manga)),
       );
-
-      final progressText = tester.widget<Text>(progressFinder);
-      expect(progressText.maxLines, isNull);
-      expect(progressText.overflow, isNot(TextOverflow.ellipsis));
-      final paragraph = tester.renderObject<RenderParagraph>(progressFinder);
-      expect(paragraph.didExceedMaxLines, isFalse);
-      expect(paragraph.text.toPlainText(), _expectedProgress(manga));
-      expect(buttonRect.width, greaterThanOrEqualTo(48));
-      expect(buttonRect.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.renderObject<RenderParagraph>(progressFinder).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getRect(cardFinder).contains(tester.getCenter(progressFinder)),
+        isTrue,
+      );
     }
     expect(tester.takeException(), isNull);
   });
@@ -296,7 +263,9 @@ void main() {
         textScale: 1.0,
       );
       final manga = mangas.first;
-      await tester.tap(find.byKey(ValueKey('manga-menu-${manga.id}')));
+      await tester.longPress(
+        find.byKey(ValueKey('manga-grid-card-${manga.id}')),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
       expect(
@@ -364,6 +333,10 @@ void main() {
       textScale: 2.0,
     );
     final first = mangas.first;
+    await tester.ensureVisible(
+      find.byKey(ValueKey('manga-grid-card-${first.id}')),
+    );
+    await tester.pumpAndSettle();
     await tester.longPress(find.byKey(ValueKey('manga-grid-card-${first.id}')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('media-action-sheet')), findsOneWidget);
@@ -415,6 +388,10 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('List view'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(ValueKey('manga-list-card-${first.id}')),
+    );
     await tester.pumpAndSettle();
     await tester.longPress(find.byKey(ValueKey('manga-list-card-${first.id}')));
     await tester.pumpAndSettle();

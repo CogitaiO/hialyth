@@ -175,6 +175,30 @@ abstract class AppLocalizations {
   /// **'Add folder'**
   String get libraryAddFolder;
 
+  /// No description provided for @animeFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Anime folders'**
+  String get animeFolders;
+
+  /// No description provided for @animeRescan.
+  ///
+  /// In en, this message translates to:
+  /// **'Rescan Anime'**
+  String get animeRescan;
+
+  /// No description provided for @folderReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get folderReconnect;
+
+  /// No description provided for @galleryCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from gallery'**
+  String get galleryCover;
+
   /// No description provided for @libraryScanningFolder.
   ///
   /// In en, this message translates to:

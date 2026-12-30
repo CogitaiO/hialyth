@@ -1,6 +1,39 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/localization/l10n.dart';
+import '../../data/services/direct_storage.dart';
+import '../../data/services/library_folder_picker.dart';
 import '../../l10n/app_localizations.dart';
+
+/// Reauthorize an existing source without scanning or changing its identity.
+Future<bool> reconnectMediaFolder(
+  BuildContext context,
+  List<String> roots, {
+  Future<String?> Function() picker = pickLibraryFolder,
+}) async {
+  final l10n = context.l10n;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  try {
+    final picked = await picker();
+    if (picked == null || picked.isEmpty || !context.mounted) return false;
+    final selected = await const DirectStorage().chooseRoot(
+      picked,
+      existingRoots: roots,
+      askForDirectAccess: () =>
+          promptForDirectAccess(navigator: navigator, l10n: l10n),
+      allowNewDirectRoot: false,
+    );
+    if (selected == null || !context.mounted) return false;
+    if (roots.contains(selected)) return true;
+  } catch (_) {
+    // Platform errors may contain private paths.
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(l10n.scanAccessDenied)));
+  }
+  return false;
+}
 
 const directAccessDialogKey = ValueKey('direct-access-dialog');
 const directAccessOpenSettingsKey = ValueKey('direct-access-open-settings');

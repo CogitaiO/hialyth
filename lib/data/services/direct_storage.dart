@@ -50,6 +50,7 @@ class DirectStorage {
     String picked, {
     required List<String> existingRoots,
     required Future<bool?> Function() askForDirectAccess,
+    bool allowNewDirectRoot = true,
   }) async {
     if (!isAndroid || existingRoots.contains(picked)) return picked;
     if (!DocumentAccess.isDocumentUri(picked)) {
@@ -58,12 +59,22 @@ class DirectStorage {
     }
     final path = await _resolve(picked);
     if (path == null) return picked;
-    if (existingRoots.contains(path)) return path;
+    if (existingRoots.contains(path)) {
+      // Re-selecting a direct root renews the tree grant, but Android may
+      // also have revoked direct access. Keep the existing library identity.
+      if (await status() == 'available') {
+        if (await askForDirectAccess() != true || !await requestAccess()) {
+          return null;
+        }
+      }
+      return path;
+    }
     for (final root in existingRoots) {
       if (DocumentAccess.isDocumentUri(root) && await _resolve(root) == path) {
         return root;
       }
     }
+    if (!allowNewDirectRoot) return picked;
 
     final permission = await status();
     if (permission == 'available') {

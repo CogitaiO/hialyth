@@ -19,6 +19,7 @@ import '../../../../utils/media_label_formatter.dart';
 import '../../../widgets/metadata_tags.dart';
 import '../../widgets/parser_feedback_dialog.dart';
 import '../../player/player_screen.dart';
+import '../../library/direct_storage_actions.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
@@ -29,10 +30,12 @@ class RightInfoPanel extends ConsumerStatefulWidget {
     super.key,
     required this.anime,
     this.header,
+    this.episodesKey,
     this.showTitle = true,
   });
   final Anime anime;
   final Widget? header;
+  final Key? episodesKey;
   final bool showTitle;
   @override
   ConsumerState<RightInfoPanel> createState() => _RightInfoPanelState();
@@ -215,6 +218,7 @@ class _RightInfoPanelState extends ConsumerState<RightInfoPanel> {
               const SizedBox(height: AppSpacing.lg),
               Text(
                 context.l10n.detailsEpisodesLabel,
+                key: widget.episodesKey,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
@@ -373,6 +377,12 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
       final outcome = snapshot.data;
       final failure = outcome is OperationFailure ? outcome : null;
       final missing = failure?.reason == FailureReason.missing;
+      final roots = {
+        ...widget.anime.sourceFolders,
+        if (widget.anime.folderPath case final String path) path,
+      }.where((root) => root.isNotEmpty).toList();
+      final reconnect =
+          failure?.reason == FailureReason.accessDenied && roots.isNotEmpty;
       final blocked = failure != null || snapshot.hasError;
       final status = !blocked
           ? null
@@ -461,8 +471,18 @@ class _EpisodeRowState extends ConsumerState<EpisodeRow> {
                           ),
                           visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: () => _retry(failure),
-                        child: Text(context.l10n.commonRetry),
+                        onPressed: () async {
+                          if (reconnect &&
+                              !await reconnectMediaFolder(context, roots)) {
+                            return;
+                          }
+                          if (mounted) _retry(failure);
+                        },
+                        child: Text(
+                          reconnect
+                              ? context.l10n.folderReconnect
+                              : context.l10n.commonRetry,
+                        ),
                       ),
                     ),
                   if (saved > 0 && !missing)

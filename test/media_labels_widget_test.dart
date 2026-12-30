@@ -20,6 +20,8 @@ import 'package:nekaido_pre/providers/repositories_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'manga_navigation.dart';
+
 class _EmptyMangaRepository extends Fake implements MangaRepository {
   @override
   Stream<List<Manga>> watchLibrary() async* {
@@ -76,7 +78,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('manga-folders')));
+    await openMangaFolders(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('Manga folders'), findsOneWidget);

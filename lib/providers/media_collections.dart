@@ -28,7 +28,11 @@ final mediaCollectionNamesProvider = Provider.autoDispose<List<String>>((ref) {
   }.toList()..sort();
 });
 
-typedef ShelfFilter = ({MediaStatus? status, String? collection});
+typedef ShelfFilter = ({
+  MediaStatus? status,
+  String? collection,
+  bool inCollections,
+});
 
 final mangaShelfProvider = NotifierProvider<MangaShelf, ShelfFilter>(
   MangaShelf.new,
@@ -36,8 +40,15 @@ final mangaShelfProvider = NotifierProvider<MangaShelf, ShelfFilter>(
 
 class MangaShelf extends Notifier<ShelfFilter> {
   @override
-  ShelfFilter build() => (status: null, collection: null);
+  ShelfFilter build() => (status: null, collection: null, inCollections: false);
 
-  void select({MediaStatus? status, String? collection}) =>
-      state = (status: status, collection: collection);
+  void select({
+    MediaStatus? status,
+    String? collection,
+    bool inCollections = false,
+  }) => state = (
+    status: status,
+    collection: collection,
+    inCollections: inCollections || collection != null,
+  );
 }

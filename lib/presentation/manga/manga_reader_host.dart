@@ -15,6 +15,7 @@ import '../../domain/manga.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
+import '../library/direct_storage_actions.dart';
 import '../manga_reader/manga_image_page.dart';
 import '../manga_reader/manga_reader_screen.dart';
 import '../manga_reader/reader_behavior.dart';
@@ -333,6 +334,12 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
     return saver;
   }
 
+  // Renew only the current book's grant. A rescan during reading could
+  // change the active chapter list and invalidate the saved position.
+  Future<bool> _reconnect(String root) => reconnectMediaFolder(context, [
+    root,
+  ], picker: ref.read(mangaFolderPickerProvider));
+
   Future<void> _load() async {
     if (_disposed || _loadInFlight) return;
     _loadInFlight = true;
@@ -555,7 +562,25 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
     );
   }
 
-  void _showRetryMessage(String message, Future<void> Function() retry) {
+  void _chapterLoadFailed(
+    Object error,
+    String root,
+    Future<void> Function() retry,
+  ) {
+    if (mangaPageFailureReason(error) != 'accessDenied') {
+      _showRetryMessage(context.l10n.mangaReaderImageError, retry);
+      return;
+    }
+    _showRetryMessage(context.l10n.scanAccessDenied, () async {
+      if (await _reconnect(root) && mounted && !_disposed) await retry();
+    }, actionLabel: context.l10n.folderReconnect);
+  }
+
+  void _showRetryMessage(
+    String message,
+    Future<void> Function() retry, {
+    String? actionLabel,
+  }) {
     if (!mounted || _disposed) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
@@ -563,7 +588,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
       SnackBar(
         content: Text(message),
         action: SnackBarAction(
-          label: context.l10n.commonRetry,
+          label: actionLabel ?? context.l10n.commonRetry,
           onPressed: () {
             unawaited(retry());
           },
@@ -691,8 +716,9 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
           if (!_isChapterLive(generation)) return;
         }
         if (!mounted || _disposed) return;
-        _showRetryMessage(
-          context.l10n.mangaReaderImageError,
+        _chapterLoadFailed(
+          error,
+          currentManga.rootPath,
           () => _openChapter(index),
         );
         return;
@@ -787,8 +813,9 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
           if (!_isChapterLive(generation)) return;
         }
         if (!mounted || _disposed) return;
-        _showRetryMessage(
-          context.l10n.mangaReaderImageError,
+        _chapterLoadFailed(
+          error,
+          updated.rootPath,
           () => _openSelectedChapter(target),
         );
         return;
@@ -1383,6 +1410,7 @@ class _MangaReaderHostState extends ConsumerState<MangaReaderHost>
             loadBytes: () => _loader.load(chapter.pages[index]),
             peekBytes: () => _loader.peek(chapter.pages[index]),
             retryBytes: () => _loader.retry(chapter.pages[index]),
+            reconnect: () => _reconnect(manga.rootPath),
             onDecodeError: (bytes) =>
                 _loader.reject(chapter.pages[index], bytes),
             semanticLabel: pageContext.l10n.mangaReaderPageSemantics(index + 1),

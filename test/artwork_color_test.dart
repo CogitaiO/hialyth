@@ -26,6 +26,7 @@ import 'package:nekaido_pre/theme/app_icons.dart';
 import 'package:nekaido_pre/theme/app_palette.dart';
 import 'package:nekaido_pre/theme/app_surfaces.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
+import 'package:nekaido_pre/widgets/details_actions.dart';
 import 'package:nekaido_pre/theme/app_theme_extension.dart';
 import 'package:nekaido_pre/widgets/anime_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -322,11 +323,10 @@ void main() {
         tester.widget<AmbientBackground>(find.byType(AmbientBackground)).color,
         warmTint,
       );
-      final menu = tester.widget<MenuAnchor>(find.byType(MenuAnchor));
-      expect(
-        menu.style!.backgroundColor!.resolve({}),
-        AppSurfaces.artworkMenu(warmTint),
+      final menu = tester.widget<PopupMenuButton<DetailsOption>>(
+        find.byKey(const ValueKey('anime-details-more')),
       );
+      expect(menu.color, AppSurfaces.artworkMenu(warmTint));
 
       // Even after the second Anime instance arrives, the tint remains warmTint.
       await tester.pumpAndSettle();

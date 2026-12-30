@@ -54,12 +54,14 @@ Widget buildLibraryView<T extends Object>(
           ),
   );
   if (!details) return body;
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const AppBackButton(),
-      Expanded(child: body),
-    ],
+  return SafeArea(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const AppBackButton(),
+        Expanded(child: body),
+      ],
+    ),
   );
 }
 

@@ -5,13 +5,16 @@ import '../../core/localization/l10n.dart';
 import '../../core/operation.dart';
 import '../../data/services/direct_storage.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/scan_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
 import '../../widgets/app_sheet.dart';
 import '../../widgets/confirmation_dialog.dart';
-import '../library/direct_storage_actions.dart';
-import '../library/library_drawer_host.dart';
+import 'direct_storage_actions.dart';
+import 'library_drawer_host.dart';
+import 'library_folder_actions.dart';
 
 /// Adds a manga folder, captures its dependencies before the first await so it
 /// also works after the drawer that started it is closing.
@@ -49,8 +52,19 @@ Future<void> addMangaFolder(BuildContext context, WidgetRef ref) async {
   }
 }
 
+Future<void> openAnimeFoldersSheet(
+  BuildContext context, {
+  bool closeDrawer = false,
+}) => _openFoldersSheet(context, manga: false, closeDrawer: closeDrawer);
+
 Future<void> openMangaFoldersSheet(
   BuildContext context, {
+  bool closeDrawer = false,
+}) => _openFoldersSheet(context, manga: true, closeDrawer: closeDrawer);
+
+Future<void> _openFoldersSheet(
+  BuildContext context, {
+  required bool manga,
   bool closeDrawer = false,
 }) async {
   final rootContext = context;
@@ -62,8 +76,12 @@ Future<void> openMangaFoldersSheet(
     builder: (sheetContext) {
       return Consumer(
         builder: (context, ref, _) {
-          final folders = ref.watch(mangaFoldersProvider);
-          final scan = ref.watch(mangaScanProvider);
+          final folders = manga
+              ? ref.watch(mangaFoldersProvider)
+              : ref.watch(savedFoldersProvider);
+          final running = manga
+              ? ref.watch(mangaScanProvider).running
+              : ref.watch(scanProvider).running;
           final labels = MediaLabelFormatter.folderLabels(folders);
           final l10n = context.l10n;
           final tokens = context.appTheme;
@@ -78,7 +96,7 @@ Future<void> openMangaFoldersSheet(
               children: [
                 Expanded(
                   child: Text(
-                    l10n.mangaFolders,
+                    manga ? l10n.mangaFolders : l10n.animeFolders,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -117,27 +135,38 @@ Future<void> openMangaFoldersSheet(
                 ),
               ),
               trailing: IconButton(
-                tooltip: l10n.mangaRemoveFolder,
-                icon: const Icon(AppIcons.delete),
+                tooltip: manga
+                    ? l10n.mangaRemoveFolder
+                    : l10n.settingsRemoveFolder,
+                icon: Icon(manga ? AppIcons.delete : AppIcons.close),
                 constraints: const BoxConstraints.tightFor(
                   width: 48,
                   height: 48,
                 ),
                 padding: EdgeInsets.zero,
-                onPressed: () async {
-                  final confirmed = await _confirmRemoveFolder(context);
-                  if (!confirmed) return;
-                  final outcome = await ref
-                      .read(mangaScanProvider.notifier)
-                      .removeFolder(root);
-                  if (context.mounted && outcome is! Applied<void>) {
-                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                      SnackBar(
-                        content: Text(context.l10n.commonOperationFailed),
-                      ),
-                    );
-                  }
-                },
+                onPressed: running
+                    ? null
+                    : () async {
+                        if (manga && !await _confirmRemoveFolder(context)) {
+                          return;
+                        }
+                        if (!context.mounted) return;
+                        final removed = manga
+                            ? await ref
+                                      .read(mangaScanProvider.notifier)
+                                      .removeFolder(root)
+                                  is Applied<void>
+                            : await ref
+                                  .read(savedFoldersProvider.notifier)
+                                  .removeFolder(root);
+                        if (context.mounted && !removed) {
+                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                            SnackBar(
+                              content: Text(context.l10n.commonOperationFailed),
+                            ),
+                          );
+                        }
+                      },
               ),
             );
           }
@@ -153,34 +182,45 @@ Future<void> openMangaFoldersSheet(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 FilledButton.icon(
-                  key: const ValueKey('manga-add-folder'),
+                  key: ValueKey(
+                    manga ? 'manga-add-folder' : 'anime-sheet-add-folder',
+                  ),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  onPressed: scan.running
+                  onPressed: running
                       ? null
                       : () {
                           Navigator.of(context).pop();
-                          addMangaFolder(context, ref);
+                          if (manga) {
+                            addMangaFolder(context, ref);
+                          } else {
+                            addLibraryFolder(context, ref);
+                          }
                         },
                   icon: const Icon(AppIcons.addFolder),
-                  label: Text(l10n.mangaAddFolder),
+                  label: Text(
+                    manga ? l10n.mangaAddFolder : l10n.libraryAddFolder,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 OutlinedButton.icon(
-                  key: const ValueKey('manga-rescan'),
+                  key: ValueKey(manga ? 'manga-rescan' : 'anime-sheet-rescan'),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  onPressed: folders.isEmpty || scan.running
+                  onPressed: folders.isEmpty || running
                       ? null
                       : () {
-                          final notifier = ref.read(mangaScanProvider.notifier);
+                          if (manga) {
+                            ref.read(mangaScanProvider.notifier).rescanAll();
+                          } else {
+                            ref.read(scanProvider.notifier).scan(folders);
+                          }
                           Navigator.of(context).pop();
-                          notifier.rescanAll();
                         },
                   icon: const Icon(AppIcons.rescan),
-                  label: Text(l10n.mangaRescan),
+                  label: Text(manga ? l10n.mangaRescan : l10n.animeRescan),
                 ),
               ],
             ),

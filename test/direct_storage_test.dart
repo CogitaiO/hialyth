@@ -102,11 +102,32 @@ void main() {
   test(
     'reselecting preserves stored identity even after a grant change',
     () async {
+      expect(await choose(roots: [path], choice: false), isNull);
+      expect(calls, ['resolve', 'status', 'prompt']);
+      calls.clear();
+      expect(await choose(roots: [path]), isNull);
+      grant = true;
       expect(await choose(roots: [path]), path);
+      expect(calls.where((method) => method == 'request'), hasLength(2));
+      calls.clear();
       permission = 'granted';
       expect(await choose(roots: [tree]), tree);
       expect(await choose(roots: [alias]), alias);
       expect(calls, everyElement('resolve'));
+    },
+  );
+
+  test(
+    'reconnecting a different folder does not prompt for broad access',
+    () async {
+      final selected = await storage.chooseRoot(
+        tree,
+        existingRoots: const ['/another'],
+        allowNewDirectRoot: false,
+        askForDirectAccess: () async => fail('unexpected prompt'),
+      );
+      expect(selected, tree);
+      expect(calls, ['resolve']);
     },
   );
 

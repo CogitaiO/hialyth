@@ -33,6 +33,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:talker_flutter/talker_flutter.dart' show TalkerScreen;
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 class _UnusedAnimeRepository extends Fake implements AnimeRepository {}
 
@@ -402,6 +403,13 @@ void main() {
     expect(find.text('Other'), findsNothing);
     await tester.tap(menu);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text('My collections'),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Shared'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Shared'));
@@ -567,7 +575,7 @@ void main() {
       // 1. Start scan in Manga tab, switch to Anime, finish, and switch back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
-      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await openMangaFolders(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;
@@ -594,7 +602,7 @@ void main() {
       // 2. Start scan, push an opaque route, finish off-route, and pop back.
       scanner.started = Completer<void>();
       scanner.pending = Completer<MangaScanResult>();
-      await tester.tap(find.byKey(const ValueKey('manga-folders')));
+      await openMangaFolders(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('manga-rescan')));
       await scanner.started!.future;

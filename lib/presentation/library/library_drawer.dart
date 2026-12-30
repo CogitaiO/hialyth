@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
-import '../../domain/anime.dart';
-import '../../domain/media_status.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
 import '../../providers/media_collections.dart';
@@ -15,23 +13,25 @@ import '../../providers/settings_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_theme_extension.dart';
-import '../manga/manga_folder_actions.dart';
-import '../manga/reading_status.dart';
-import '../settings/settings_screen.dart';
 import '../debug/showcase_console_screen.dart';
+import '../settings/settings_screen.dart';
+import 'library_destinations.dart';
 import 'library_drawer_host.dart';
+import 'library_filters.dart';
 import 'library_folder_actions.dart';
+import 'media_folder_actions.dart';
 import 'scan_status_banner.dart';
 
 class LibraryDrawer extends ConsumerWidget {
-  const LibraryDrawer({super.key, this.showcaseMode = false});
+  const LibraryDrawer({super.key, this.showcaseMode = false, this.mode});
 
   final bool showcaseMode;
+  final MediaLibraryMode? mode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
-    final mode = ref.watch(mediaLibraryModeProvider);
+    final mode = this.mode ?? ref.watch(mediaLibraryModeProvider);
     final width = (MediaQuery.sizeOf(context).width * .86).clamp(264.0, 320.0);
 
     return Drawer(
@@ -48,13 +48,14 @@ class LibraryDrawer extends ConsumerWidget {
             children: [
               _DrawerHeader(
                 subtitle: mode == MediaLibraryMode.anime
-                    ? context.l10n.libraryTitle
+                    ? context.l10n.libraryMediaAnime
                     : context.l10n.libraryMediaManga,
               ),
               Expanded(
-                child: mode == MediaLibraryMode.anime
-                    ? _AnimeDrawerBody(showcaseMode: showcaseMode)
-                    : _MangaDrawerBody(showcaseMode: showcaseMode),
+                child: _DrawerBody(
+                  manga: mode == MediaLibraryMode.manga,
+                  showcaseMode: showcaseMode,
+                ),
               ),
             ],
           ),
@@ -139,294 +140,207 @@ class _DrawerSectionHeader extends StatelessWidget {
   }
 }
 
-class _AnimeDrawerBody extends ConsumerWidget {
-  const _AnimeDrawerBody({required this.showcaseMode});
-
+class _DrawerBody extends ConsumerWidget {
+  const _DrawerBody({required this.manga, required this.showcaseMode});
+  final bool manga;
   final bool showcaseMode;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(selectedSidebarIndexProvider);
-    final statusCounts = ref.watch(libraryStatusCountsProvider);
     final collections = ref.watch(mediaCollectionNamesProvider);
-    final folders = ref.watch(savedFoldersProvider);
-    final running = ref.watch(scanProvider).running;
-
-    final destinations = [
-      (context.l10n.libraryAllTitles, AppIcons.all),
-      (context.l10n.libraryWatching, AppIcons.watching),
-      (context.l10n.libraryPlanned, AppIcons.planned),
-      (context.l10n.libraryCompleted, AppIcons.completed),
-      (context.l10n.libraryDropped, AppIcons.dropped),
-      (context.l10n.libraryCollections, AppIcons.collections),
-    ];
-    final counts = [
-      statusCounts.total,
-      statusCounts.countFor(AnimeStatus.watching),
-      statusCounts.countFor(AnimeStatus.planned),
-      statusCounts.countFor(AnimeStatus.completed),
-      statusCounts.countFor(AnimeStatus.dropped),
-      collections.length,
-    ];
-
-    void select(int index) {
-      ref.read(selectedSidebarIndexProvider.notifier).select(index);
-      if (index == 5 && ref.read(selectedCollectionProvider) == null) {
-        if (collections.isNotEmpty) {
-          ref
-              .read(selectedCollectionProvider.notifier)
-              .select(collections.first);
-        }
-      }
-      LibraryDrawerHost.close(context);
-    }
-
+    final destinations = manga
+        ? LibraryDestinations.manga(
+            context,
+            ref,
+            ref.watch(mangaLibraryProvider).value ?? const [],
+            collections,
+          )
+        : LibraryDestinations.anime(context, ref, collections);
+    final selected = destinations.selected;
+    final folders = manga
+        ? ref.watch(mangaFoldersProvider)
+        : ref.watch(savedFoldersProvider);
+    final running = manga
+        ? ref.watch(mangaScanProvider).running
+        : ref.watch(scanProvider).running;
+    final selectedCollection = manga
+        ? ref.watch(mangaShelfProvider).collection
+        : ref.watch(selectedCollectionProvider);
     Widget destination(int index) => Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: _DrawerDestination(
-        label: destinations[index].$1,
-        icon: destinations[index].$2,
-        count: counts[index],
+        key: manga && index > 0 && index < 5
+            ? ValueKey(
+                'manga-filter-${const ['', 'active', 'planned', 'completed', 'dropped'][index]}',
+              )
+            : null,
+        label: destinations.items[index].$1,
+        icon: destinations.items[index].$2,
+        count: destinations.items[index].$3,
         selected: selected == index,
-        onTap: () => select(index),
+        onTap: () {
+          destinations.select(index);
+          LibraryDrawerHost.close(context);
+        },
       ),
     );
-
-    final scanState = ref.watch(scanProvider);
-
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final browse = <Widget>[
+          Row(
             children: [
-              _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
-              destination(0),
-              destination(5),
-              if (selected == 5 && collections.isNotEmpty)
-                for (final collection in collections)
-                  _CollectionDestination(
-                    name: collection,
-                    selected:
-                        ref.watch(selectedCollectionProvider) == collection,
-                    onTap: () {
-                      ref
-                          .read(selectedCollectionProvider.notifier)
-                          .select(collection);
+              Expanded(
+                child: _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
+              ),
+              if (!manga) const LibrarySortMenu(),
+            ],
+          ),
+          destination(0),
+          destination(5),
+          if (selected == 5 && collections.isNotEmpty)
+            for (final collection in collections)
+              _CollectionDestination(
+                name: collection,
+                selected: selectedCollection == collection,
+                onTap: () {
+                  if (manga) {
+                    ref
+                        .read(mangaShelfProvider.notifier)
+                        .select(collection: collection);
+                  } else {
+                    ref
+                        .read(selectedCollectionProvider.notifier)
+                        .select(collection);
+                  }
+                  LibraryDrawerHost.close(context);
+                },
+              ),
+          const SizedBox(height: 4),
+          _DrawerSectionHeader(context.l10n.libraryDrawerStatus),
+          destination(1),
+          destination(2),
+          destination(3),
+          destination(4),
+        ];
+        final actions = <Widget>[
+          if (!manga)
+            const ScanStatusBanner(margin: EdgeInsets.only(bottom: 8)),
+          _DrawerDestination(
+            key: ValueKey(
+              manga ? 'manga-drawer-add-folder' : 'drawer-add-folder',
+            ),
+            label: manga
+                ? context.l10n.mangaAddFolder
+                : context.l10n.libraryAddFolder,
+            icon: AppIcons.addFolder,
+            selected: false,
+            onTap: running
+                ? null
+                : () {
+                    LibraryDrawerHost.close(context);
+                    unawaited(
+                      manga
+                          ? addMangaFolder(context, ref)
+                          : addLibraryFolder(context, ref),
+                    );
+                  },
+          ),
+          const SizedBox(height: 8),
+          _DrawerDestination(
+            key: ValueKey(
+              manga ? 'manga-drawer-rescan' : 'anime-drawer-rescan',
+            ),
+            label: manga ? context.l10n.mangaRescan : context.l10n.animeRescan,
+            icon: AppIcons.rescan,
+            selected: false,
+            busy: running,
+            onTap: running || folders.isEmpty
+                ? null
+                : () {
+                    if (manga) {
+                      ref.read(mangaScanProvider.notifier).rescanAll();
                       LibraryDrawerHost.close(context);
-                    },
+                    } else {
+                      ref.read(scanProvider.notifier).scan(folders);
+                    }
+                  },
+          ),
+          const SizedBox(height: 8),
+          _DrawerDestination(
+            key: ValueKey(
+              manga ? 'manga-drawer-folders' : 'anime-drawer-folders',
+            ),
+            label: manga
+                ? context.l10n.mangaFolders
+                : context.l10n.animeFolders,
+            icon: AppIcons.folder,
+            selected: false,
+            onTap: () => manga
+                ? openMangaFoldersSheet(context, closeDrawer: true)
+                : openAnimeFoldersSheet(context, closeDrawer: true),
+          ),
+          const SizedBox(height: 8),
+          _DrawerDestination(
+            label: context.l10n.settingsTitle,
+            icon: AppIcons.settings,
+            selected: false,
+            onTap: () {
+              LibraryDrawerHost.close(context);
+              Navigator.push(
+                context,
+                AppMotion.pageRoute(
+                  context,
+                  builder: (_) => const SettingsScreen(),
+                ),
+              );
+            },
+          ),
+          if (showcaseMode) ...[
+            const SizedBox(height: 8),
+            _DrawerDestination(
+              key: const ValueKey('drawer-showcase-console'),
+              label: 'Showcase developer console',
+              icon: AppIcons.fileFormat,
+              selected: false,
+              onTap: () {
+                LibraryDrawerHost.close(context);
+                Navigator.push(
+                  context,
+                  AppMotion.pageRoute(
+                    context,
+                    builder: (_) => const ShowcaseConsoleScreen(),
                   ),
-              const SizedBox(height: 4),
-              _DrawerSectionHeader(context.l10n.libraryDrawerStatus),
-              destination(1),
-              destination(2),
-              destination(3),
-              destination(4),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: Column(
-            children: [
-              const ScanStatusBanner(margin: EdgeInsets.only(bottom: 8)),
-              _DrawerDestination(
-                key: const ValueKey('drawer-add-folder'),
-                label: context.l10n.libraryAddFolder,
-                icon: AppIcons.addFolder,
-                selected: false,
-                onTap: scanState.running
-                    ? null
-                    : () {
-                        LibraryDrawerHost.close(context);
-                        unawaited(addLibraryFolder(context, ref));
-                      },
-              ),
-              const SizedBox(height: 8),
-              _DrawerDestination(
-                label: context.l10n.settingsRescanLibrary,
-                icon: AppIcons.rescan,
-                selected: false,
-                busy: running,
-                onTap: running || folders.isEmpty
-                    ? null
-                    : () => ref.read(scanProvider.notifier).scan(folders),
-              ),
-              const SizedBox(height: 8),
-              _DrawerDestination(
-                label: context.l10n.settingsTitle,
-                icon: AppIcons.settings,
-                selected: false,
-                onTap: () {
-                  LibraryDrawerHost.close(context);
-                  Navigator.push(
-                    context,
-                    AppMotion.pageRoute(
-                      context,
-                      builder: (_) => const SettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              if (showcaseMode) ...[
-                const SizedBox(height: 8),
-                _DrawerDestination(
-                  key: const ValueKey('drawer-showcase-console'),
-                  label: 'Showcase developer console',
-                  icon: AppIcons.fileFormat,
-                  selected: false,
-                  onTap: () {
-                    LibraryDrawerHost.close(context);
-                    Navigator.push(
-                      context,
-                      AppMotion.pageRoute(
-                        context,
-                        builder: (_) => const ShowcaseConsoleScreen(),
-                      ),
-                    );
-                  },
+                );
+              },
+            ),
+          ],
+        ];
+        const padding = EdgeInsets.all(12);
+        if (bounds.maxHeight <
+            (showcaseMode ? 485 : 425) *
+                MediaQuery.textScalerOf(context).scale(1)) {
+          return SingleChildScrollView(
+            padding: padding,
+            child: Column(children: [...browse, ...actions]),
+          );
+        }
+        return Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: padding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: browse,
                 ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MangaDrawerBody extends ConsumerWidget {
-  const _MangaDrawerBody({required this.showcaseMode});
-
-  final bool showcaseMode;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final folders = ref.watch(mangaFoldersProvider);
-    final scan = ref.watch(mangaScanProvider);
-    final shelf = ref.watch(mangaShelfProvider);
-    final collections = ref.watch(mediaCollectionNamesProvider);
-    void select({MediaStatus? status, String? collection}) {
-      ref
-          .read(mangaShelfProvider.notifier)
-          .select(status: status, collection: collection);
-      LibraryDrawerHost.close(context);
-    }
-
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            children: [
-              _DrawerSectionHeader(context.l10n.libraryDrawerBrowse),
-              _DrawerDestination(
-                label: context.l10n.libraryAllTitles,
-                icon: AppIcons.all,
-                selected: shelf.collection == null && shelf.status == null,
-                onTap: () => select(),
               ),
-              for (final status in MediaStatus.values) ...[
-                const SizedBox(height: AppSpacing.xs),
-                _DrawerDestination(
-                  key: ValueKey('manga-filter-${status.name}'),
-                  label: status.readingLabel(context),
-                  icon: status.readingIcon,
-                  selected: shelf.status == status,
-                  onTap: () => select(status: status),
-                ),
-              ],
-              if (collections.isNotEmpty)
-                _DrawerSectionHeader(context.l10n.libraryCollections),
-              for (final name in collections)
-                _CollectionDestination(
-                  name: name,
-                  selected: shelf.collection == name,
-                  onTap: () => select(collection: name),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: Column(
-            children: [
-              _DrawerDestination(
-                key: const ValueKey('manga-drawer-add-folder'),
-                label: context.l10n.mangaAddFolder,
-                icon: AppIcons.addFolder,
-                selected: false,
-                onTap: scan.running
-                    ? null
-                    : () {
-                        LibraryDrawerHost.close(context);
-                        unawaited(addMangaFolder(context, ref));
-                      },
-              ),
-              const SizedBox(height: 8),
-              _DrawerDestination(
-                key: const ValueKey('manga-drawer-rescan'),
-                label: context.l10n.mangaRescan,
-                icon: AppIcons.rescan,
-                selected: false,
-                busy: scan.running,
-                onTap: folders.isEmpty || scan.running
-                    ? null
-                    : () {
-                        final notifier = ref.read(mangaScanProvider.notifier);
-                        LibraryDrawerHost.close(context);
-                        notifier.rescanAll();
-                      },
-              ),
-              const SizedBox(height: 8),
-              _DrawerDestination(
-                key: const ValueKey('manga-drawer-folders'),
-                label: context.l10n.mangaFolders,
-                icon: AppIcons.folder,
-                selected: false,
-                onTap: () {
-                  unawaited(openMangaFoldersSheet(context, closeDrawer: true));
-                },
-              ),
-              const SizedBox(height: 8),
-              _DrawerDestination(
-                label: context.l10n.settingsTitle,
-                icon: AppIcons.settings,
-                selected: false,
-                onTap: () {
-                  LibraryDrawerHost.close(context);
-                  Navigator.push(
-                    context,
-                    AppMotion.pageRoute(
-                      context,
-                      builder: (_) => const SettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              if (showcaseMode) ...[
-                const SizedBox(height: 8),
-                _DrawerDestination(
-                  key: const ValueKey('drawer-showcase-console'),
-                  label: 'Showcase developer console',
-                  icon: AppIcons.fileFormat,
-                  selected: false,
-                  onTap: () {
-                    LibraryDrawerHost.close(context);
-                    Navigator.push(
-                      context,
-                      AppMotion.pageRoute(
-                        context,
-                        builder: (_) => const ShowcaseConsoleScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
+            ),
+            Padding(
+              padding: padding,
+              child: Column(children: actions),
+            ),
+          ],
+        );
+      },
     );
   }
 }

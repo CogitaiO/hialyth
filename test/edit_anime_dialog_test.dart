@@ -223,7 +223,7 @@ void main() {
       find.byType(EditAnimeDialog),
     );
 
-    await tester.tap(find.byTooltip('Select from computer'));
+    await tester.tap(find.byTooltip('Choose from gallery'));
     await tester.pumpAndSettle();
 
     expect(state.coverController.text, 'old.png');
@@ -250,7 +250,7 @@ void main() {
       find.byType(EditAnimeDialog),
     );
 
-    await tester.tap(find.byTooltip('Select from computer'));
+    await tester.tap(find.byTooltip('Choose from gallery'));
     await tester.pumpAndSettle();
 
     expect(

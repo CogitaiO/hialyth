@@ -21,6 +21,7 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 Map<String, dynamic> _searchItem({
   required int id,
@@ -383,6 +384,7 @@ void main() {
       expect(_displayedCoverPath(tester), metadataCover.path);
       expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
+      await tapMangaAction(tester, 'manga-details-more');
       await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('manga-cover-dialog')), findsOneWidget);
@@ -436,6 +438,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
+      await tapMangaAction(tester, 'manga-details-more');
       await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
       await tester.pumpAndSettle();
       final resetCover = find.byKey(const ValueKey('manga-reset-cover'));

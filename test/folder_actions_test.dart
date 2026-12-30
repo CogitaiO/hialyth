@@ -163,7 +163,7 @@ void main() {
 
       final titleMore = find.descendant(
         of: find.byType(LeftControlPanel),
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byKey(const ValueKey('anime-details-more')),
       );
       await tester.tap(titleMore);
       await tester.pumpAndSettle();
@@ -213,7 +213,7 @@ void main() {
 
       final titleMore = find.descendant(
         of: find.byType(LeftControlPanel),
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byKey(const ValueKey('anime-details-more')),
       );
       await tester.tap(titleMore);
       await tester.pumpAndSettle();
@@ -255,7 +255,7 @@ void main() {
         expect(find.text('Open folder'), findsNothing);
         final titleMore = find.descendant(
           of: find.byType(LeftControlPanel),
-          matching: find.byType(PopupMenuButton<String>),
+          matching: find.byKey(const ValueKey('anime-details-more')),
         );
         await tester.tap(titleMore);
         await tester.pumpAndSettle();
@@ -297,7 +297,7 @@ void main() {
 
       final titleMore = find.descendant(
         of: find.byType(LeftControlPanel),
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byKey(const ValueKey('anime-details-more')),
       );
       await tester.tap(titleMore);
       await tester.pumpAndSettle();
@@ -522,7 +522,7 @@ void main() {
 
       final titleMore = find.descendant(
         of: find.byType(LeftControlPanel),
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byKey(const ValueKey('anime-details-more')),
       );
       await tester.tap(titleMore);
       await tester.pumpAndSettle();

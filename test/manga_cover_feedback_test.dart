@@ -14,6 +14,7 @@ import 'package:nekaido_pre/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 class _FailingCoverRepository extends MemoryMangaRepository {
   int attempts = 0;
@@ -132,6 +133,7 @@ void main() {
         coverDir: coverDir,
         repository: MemoryMangaRepository(),
       );
+      await tapMangaAction(tester, 'manga-details-more');
       await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
       await tester.pumpAndSettle();
 
@@ -148,45 +150,47 @@ void main() {
     },
   );
 
-  testWidgets('cover persistence failure reports a save error, not load error', (
-    tester,
-  ) async {
-    final coverDir = Directory.systemTemp.createTempSync(
-      'hialyth_cover_feedback_',
-    );
-    addTearDown(() => coverDir.deleteSync(recursive: true));
-    final repository = _FailingCoverRepository();
+  testWidgets(
+    'cover persistence failure reports a save error, not load error',
+    (tester) async {
+      final coverDir = Directory.systemTemp.createTempSync(
+        'hialyth_cover_feedback_',
+      );
+      addTearDown(() => coverDir.deleteSync(recursive: true));
+      final repository = _FailingCoverRepository();
 
-    await _pumpDetails(
-      tester,
-      manga: _manga(coverSourceKey: 'manual'),
-      coverDir: coverDir,
-      repository: repository,
-    );
-    await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
-    await tester.pumpAndSettle();
+      await _pumpDetails(
+        tester,
+        manga: _manga(coverSourceKey: 'manual'),
+        coverDir: coverDir,
+        repository: repository,
+      );
+      await tapMangaAction(tester, 'manga-details-more');
+      await tester.tap(find.byKey(const ValueKey('manga-set-cover')));
+      await tester.pumpAndSettle();
 
-    final reset = find.byKey(const ValueKey('manga-reset-cover'));
-    await tester.scrollUntilVisible(
-      reset,
-      80,
-      scrollable: find
-          .descendant(
-            of: find.byType(AlertDialog),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(reset);
-    await tester.pumpAndSettle();
+      final reset = find.byKey(const ValueKey('manga-reset-cover'));
+      await tester.scrollUntilVisible(
+        reset,
+        80,
+        scrollable: find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
 
-    expect(repository.attempts, 1);
-    expect(
-      find.text('Could not save the cover change. Try again.'),
-      findsOneWidget,
-    );
-    expect(find.text('Could not load this cover'), findsNothing);
-    expect(find.textContaining('private'), findsNothing);
-  });
+      expect(repository.attempts, 1);
+      expect(
+        find.text('Could not save the cover change. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Could not load this cover'), findsNothing);
+      expect(find.textContaining('private'), findsNothing);
+    },
+  );
 }

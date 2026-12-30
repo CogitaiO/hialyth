@@ -22,11 +22,11 @@ import 'package:nekaido_pre/presentation/manga_reader/manga_reader_screen.dart';
 import 'package:nekaido_pre/providers/library_provider.dart';
 import 'package:nekaido_pre/providers/manga_provider.dart';
 import 'package:nekaido_pre/theme/app_theme.dart';
-import 'package:nekaido_pre/widgets/app_back_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'large_library_fixture.dart';
 import 'manga_test_support.dart';
+import 'manga_navigation.dart';
 
 void _metric(String name, Map<String, Object?> values) {
   final parts = values.entries
@@ -538,7 +538,7 @@ void main() {
     addTearDown(container.dispose);
     final initialListeners = repository.libraryListeners;
 
-    await tester.tap(find.text('Series 000'));
+    await startReading(tester, title: 'Series 000');
     await _pumpUntil(
       tester,
       () =>
@@ -569,11 +569,11 @@ void main() {
     final manga = repository.mangasForTest.first;
     expect((await repository.getProgress(manga.id))!.page, 6);
 
-    await tester.tap(find.byType(AppBackButton));
+    await returnToLibrary(tester);
     await tester.pumpAndSettle();
     await _pumpUntil(
       tester,
-      () => find.text('Continue: Ch. 1 · p. 7').evaluate().isNotEmpty,
+      () => find.text('Ch. 1 · p. 7').evaluate().isNotEmpty,
     );
     final listenersAfterReturn = repository.libraryListeners;
     _metric('reader_page_turns', {

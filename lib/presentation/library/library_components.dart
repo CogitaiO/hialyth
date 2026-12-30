@@ -27,6 +27,24 @@ void _details(BuildContext context, Anime anime) => Navigator.push(
 class ContinueWatchingSection extends StatelessWidget {
   const ContinueWatchingSection({super.key, required this.anime});
   final List<Anime> anime;
+  @override
+  Widget build(BuildContext context) => ResumeSection(
+    title: context.l10n.libraryContinueWatching,
+    count: anime.length,
+    itemBuilder: (_, index) => ContinueWatchingCard(anime: anime[index]),
+  );
+}
+
+class ResumeSection extends StatelessWidget {
+  const ResumeSection({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.itemBuilder,
+  });
+  final String title;
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +56,7 @@ class ContinueWatchingSection extends StatelessWidget {
         final phone = width < 600;
         final inset = phone ? 16.0 : 24.0;
         final cardWidth = phone
-            ? (anime.length == 1
+            ? (count == 1
                   ? width - inset * 2
                   : (width * .80).clamp(240.0, 340.0))
             : ((width - 72) / 3).clamp(280.0, 360.0);
@@ -51,12 +69,12 @@ class ContinueWatchingSection extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      context.l10n.libraryContinueWatching,
+                      title,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   Text(
-                    '${anime.length}',
+                    '$count',
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                 ],
@@ -67,11 +85,11 @@ class ContinueWatchingSection extends StatelessWidget {
               child: ListView.separated(
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 scrollDirection: Axis.horizontal,
-                itemCount: anime.length,
+                itemCount: count,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) => SizedBox(
                   width: cardWidth,
-                  child: ContinueWatchingCard(anime: anime[index]),
+                  child: itemBuilder(context, index),
                 ),
               ),
             ),
@@ -87,14 +105,6 @@ class ContinueWatchingCard extends StatelessWidget {
   final Anime anime;
   @override
   Widget build(BuildContext context) {
-    final colors = context.appTheme;
-    final theme = Theme.of(context);
-    final ambient = anime.ambientColorValue;
-    final accent = ambient == null ? colors.accent : Color(ambient);
-    final ink = colors.accentInkFor(accent);
-    final printColor = ambient == null
-        ? colors.cardSurface
-        : colors.artworkWash(accent, colors.cardSurface, strength: .22);
     final next = anime.nextEpisodeToPlay;
     final episodeNumber = next == null
         ? 0
@@ -111,6 +121,61 @@ class ContinueWatchingCard extends StatelessWidget {
         .intersection(anime.watchedEpisodes.toSet())
         .length;
     final progress = anime.watchProgress.clamp(0.0, 1.0);
+    return ResumeCard(
+      title: anime.title,
+      cover: AnimeArtwork(cover: anime.coverUrl, title: anime.title, radius: 0),
+      summary: context.l10n.detailsWatched(anime.episodePaths.length, watched),
+      progress: progress,
+      label: episodeLabel,
+      tooltip: context.l10n.detailsContinue(episodeNumber),
+      ambient: anime.ambientColorValue,
+      icon: AppIcons.play,
+      onTap: () => _details(context, anime),
+      onResume: next == null
+          ? null
+          : () => Navigator.push(
+              context,
+              AppMotion.pageRoute(
+                context,
+                builder: (_) =>
+                    PlayerScreen(animeId: anime.id, videoPath: next),
+              ),
+            ),
+    );
+  }
+}
+
+class ResumeCard extends StatelessWidget {
+  const ResumeCard({
+    super.key,
+    required this.title,
+    required this.cover,
+    required this.summary,
+    required this.progress,
+    required this.label,
+    required this.tooltip,
+    this.ambient,
+    required this.icon,
+    required this.onTap,
+    required this.onResume,
+  });
+  final String title, summary, label, tooltip;
+  final Widget cover;
+  final double progress;
+  final int? ambient;
+  final IconData icon;
+  final VoidCallback onTap;
+  final VoidCallback? onResume;
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appTheme;
+    final theme = Theme.of(context);
+
+    final accent = ambient == null ? colors.accent : Color(ambient!);
+    final ink = colors.accentInkFor(accent);
+    final printColor = ambient == null
+        ? colors.cardSurface
+        : colors.artworkWash(accent, colors.cardSurface, strength: .22);
     return Material(
       color: colors.cardSurface,
       shape: RoundedRectangleBorder(
@@ -125,17 +190,15 @@ class ContinueWatchingCard extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          onTap: () => _details(context, anime),
+          onTap: onTap,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: 98,
-                child: AnimeArtwork(
-                  cover: anime.coverUrl,
-                  title: anime.title,
-                  radius: 0,
-                ),
+                width: MediaQuery.textScalerOf(context).scale(1) > 1.5
+                    ? 76
+                    : 98,
+                child: cover,
               ),
               Expanded(
                 child: Padding(
@@ -148,7 +211,7 @@ class ContinueWatchingCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        anime.title,
+                        title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -157,10 +220,7 @@ class ContinueWatchingCard extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        context.l10n.detailsWatched(
-                          anime.episodePaths.length,
-                          watched,
-                        ),
+                        summary,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
@@ -182,25 +242,13 @@ class ContinueWatchingCard extends StatelessWidget {
                             ? null
                             : 36,
                         child: Tooltip(
-                          message: context.l10n.detailsContinue(episodeNumber),
+                          message: tooltip,
                           child: FilledButton.icon(
-                            onPressed: next == null
-                                ? null
-                                : () => Navigator.push(
-                                    context,
-                                    AppMotion.pageRoute(
-                                      context,
-                                      builder: (_) => PlayerScreen(
-                                        animeId: anime.id,
-                                        videoPath: next,
-                                      ),
-                                    ),
-                                  ),
-                            icon: const Icon(AppIcons.play, size: 16),
-                            label: Text(
-                              episodeLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            onPressed: onResume,
+                            icon: Icon(icon, size: 16),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(label, maxLines: 1),
                             ),
                             style: FilledButton.styleFrom(
                               minimumSize: Size.zero,
@@ -253,25 +301,80 @@ class AnimeListTile extends ConsumerWidget {
       ),
       AnimeStatus.dropped => (context.l10n.statusDropped, colors.statusDropped),
     };
+    return MediaListTile(
+      title: anime.title,
+      cover: AnimeArtwork(
+        cover: anime.coverUrl,
+        title: anime.title,
+        radius: 10,
+      ),
+      status: status,
+      statusColor: statusColor,
+      info: anime.progressFraction,
+      progress: progress,
+      progressInk: progressInk,
+      percentage: anime.progressPercentage,
+      onTap: () => _details(context, anime),
+      onLongPress: () => showAnimeActionsSheet(context, ref, anime),
+    );
+  }
+}
+
+class MediaListTile extends StatelessWidget {
+  const MediaListTile({
+    super.key,
+    this.cardKey,
+    this.progressKey,
+    required this.title,
+    required this.cover,
+    required this.status,
+    required this.statusColor,
+    required this.info,
+    required this.progress,
+    required this.progressInk,
+    required this.percentage,
+    required this.onTap,
+    required this.onLongPress,
+    this.badge,
+  });
+  final Key? cardKey, progressKey;
+  final String title, status, info, percentage;
+  final Color statusColor, progressInk;
+  final double progress;
+  final Widget cover;
+  final Widget? badge;
+  final VoidCallback onTap, onLongPress;
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appTheme;
+    final compact =
+        MediaQuery.sizeOf(context).width < 400 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final trailing =
+        badge ??
+        (progress > 0
+            ? Text(
+                percentage,
+                style: Theme.of(context).textTheme.labelMedium!
+                    .copyWith(color: colors.textMuted),
+              )
+            : null);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: LibraryListCard(
-        onTap: () => _details(context, anime),
-        onLongPress: () => showAnimeActionsSheet(context, ref, anime),
+        cardKey: cardKey,
+        onTap: onTap,
+        onLongPress: onLongPress,
         backgroundColor: colors.container,
         hoverBackgroundColor: colors.containerHigh,
         borderRadius: AppRadii.xl,
         contentPadding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-        cover: AnimeArtwork(
-          cover: anime.coverUrl,
-          title: anime.title,
-          radius: 10,
-        ),
+        cover: cover,
         coverWidth: 54,
         coverHeight: 76,
         coverRadius: 0,
         coverGap: 12,
-        title: anime.title,
+        title: title,
         titleMaxLines: 1,
         titleSubtitleGap: 5,
         subtitle: Row(
@@ -287,37 +390,81 @@ class AnimeListTile extends ConsumerWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                '$status · ${anime.progressFraction}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                status == info ? status : '$status · $info',
+                key: progressKey,
                 style: Theme.of(context).textTheme.bodySmall!
                     .copyWith(color: colors.textMuted),
               ),
             ),
           ],
         ),
-        belowSubtitle: progress > 0
-            ? Padding(
+        belowSubtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (compact && trailing != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                child: trailing,
+              ),
+            if (progress > 0)
+              Padding(
                 padding: const EdgeInsets.only(top: 9),
                 child: LibraryCardProgress(
                   value: progress,
                   color: progressInk,
                   borderRadius: AppRadii.pill,
                 ),
-              )
-            : null,
+              ),
+          ],
+        ),
         trailingInsideTapTarget: true,
-        trailing: progress > 0
-            ? Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  anime.progressPercentage,
-                  style: Theme.of(context).textTheme.labelMedium!
-                      .copyWith(color: colors.textMuted),
-                ),
-              )
-            : null,
+        trailing: compact || trailing == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.sm),
+                child: trailing,
+              ),
       ),
     );
   }
+}
+
+class LibraryGrid extends StatelessWidget {
+  const LibraryGrid({
+    super.key,
+    required this.count,
+    required this.itemBuilder,
+  });
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, constraints) {
+      final cross = constraints.crossAxisExtent;
+      final columns = libraryGridColumns(cross);
+      const inset = AppSpacing.md;
+      const gap = AppSpacing.xs;
+      final cardWidth = (cross - inset * 2 - gap * (columns - 1)) / columns;
+      final coverHeight = cardWidth * 1.5;
+      final extent = coverHeight + animeCardTextBlockHeight(context);
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          inset,
+          AppSpacing.xs,
+          inset,
+          AppSpacing.lg,
+        ),
+        sliver: SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: gap,
+            mainAxisSpacing: AppSpacing.sm,
+            mainAxisExtent: extent,
+          ),
+          itemCount: count,
+          itemBuilder: itemBuilder,
+        ),
+      );
+    },
+  );
 }

@@ -85,6 +85,7 @@ Future<void> _mountDetails(
   required Directory coverDir,
   Size size = const Size(390, 800),
   double textScale = 1.0,
+  ThemeData? theme,
   Color? coverColor,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -112,7 +113,7 @@ Future<void> _mountDetails(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
-        theme: AppTheme.dark(),
+        theme: theme ?? AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, child) => MediaQuery(
@@ -166,6 +167,7 @@ void main() {
     await tap('collection-option-Anime favourites');
     await tap('collection-save');
     expect(manga.customCollections, ['Anime favourites']);
+    await tap('manga-details-more');
     await tap('manga-statistics');
     expect(find.text('Total pages: 3'), findsOneWidget);
     expect(find.textContaining('Anime favourites'), findsOneWidget);
@@ -218,30 +220,25 @@ void main() {
         final setCover = find.byKey(const ValueKey('manga-set-cover'));
         final metadata = find.byKey(const ValueKey('manga-metadata-action'));
         final remove = find.byKey(const ValueKey('manga-details-remove'));
-        for (final tile in [chapters, setCover, metadata, remove]) {
-          expect(tile, findsOneWidget);
-          expect(tester.widget<OutlinedButton>(tile), isNotNull);
+        final more = find.byKey(const ValueKey('manga-details-more'));
+        for (final tile in [
+          chapters,
+          more,
+          find.byKey(const ValueKey('manga-add-collection')),
+        ]) {
+          expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+          expect(tester.getSize(tile).width, greaterThanOrEqualTo(48));
         }
-        final tileSize = tester.getSize(chapters);
-        expect(tileSize.height, greaterThanOrEqualTo(64));
-        for (final tile in [setCover, metadata, remove]) {
-          final size = tester.getSize(tile);
-          expect(size.width, closeTo(tileSize.width, 0.01));
-          expect(size.height, closeTo(tileSize.height, 0.01));
+        for (final option in [setCover, metadata, remove]) {
+          expect(option, findsNothing);
         }
         expect(
           tester
-              .getSize(find.byKey(const ValueKey('manga-details-read')))
-              .width,
-          closeTo(tileSize.width * 2 + 8, 0.5),
-        );
-        expect(
-          tester
-              .widget<OutlinedButton>(remove)
-              .style
-              ?.foregroundColor
-              ?.resolve(const <WidgetState>{}),
-          AppSurfaces.danger,
+              .widget<ColoredBox>(
+                find.byKey(const ValueKey('manga-details-surface')),
+              )
+              .color,
+          Theme.of(detailsContext).appTheme.pageSurface,
         );
         expect(find.byKey(const ValueKey('manga-reset-cover')), findsNothing);
 
@@ -282,11 +279,23 @@ void main() {
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
 
-        await tester.scrollUntilVisible(
-          metadata,
-          160,
-          scrollable: find.byType(Scrollable).first,
+        await tester.ensureVisible(more);
+        await tester.pumpAndSettle();
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(setCover, findsOneWidget);
+        expect(
+          tester
+              .widget<Icon>(
+                find.descendant(
+                  of: remove,
+                  matching: find.byIcon(AppIcons.delete),
+                ),
+              )
+              .color,
+          AppSurfaces.danger,
         );
+        await tester.ensureVisible(metadata);
         await tester.pumpAndSettle();
         await tester.tap(metadata);
         await tester.pumpAndSettle();
@@ -456,6 +465,40 @@ void main() {
       0,
     );
   });
+
+  for (final size in [const Size(390, 800), const Size(1280, 720)]) {
+    testWidgets(
+      'Namida Dark fills the whole manga route with the artwork surface at $size',
+      (tester) async {
+        final dir = Directory.systemTemp.createTempSync('manga_tint_');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final cover = File('${dir.path}/cover.png')
+          ..writeAsBytesSync(buildPng(width: 200, height: 300));
+        final host = AppTheme.namidaDark(accent: const Color(0xFFEB3030));
+        await _mountDetails(
+          tester,
+          _manga(coverPath: cover.path),
+          coverDir: dir,
+          theme: host,
+          size: size,
+          coverColor: const Color(0xFF2563EB),
+        );
+        final surface = find.byKey(const ValueKey('manga-details-surface'));
+        final fill = tester.widget<ColoredBox>(surface).color;
+        expect(fill, isNot(host.appTheme.pageSurface));
+        expect(tester.getSize(surface), size);
+        final background = find.descendant(
+          of: find.byType(AmbientBackground),
+          matching: find.byType(DecoratedBox),
+        );
+        final gradient =
+            (tester.widget<DecoratedBox>(background).decoration
+                    as BoxDecoration)
+                .gradient!;
+        expect(gradient.colors.last, fill);
+      },
+    );
+  }
 
   testWidgets('manga details uses a two-column desktop layout', (tester) async {
     final coverDir = Directory.systemTemp.createTempSync('hialyth_md_wide_');

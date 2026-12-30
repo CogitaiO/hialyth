@@ -17,6 +17,7 @@ class MangaImagePage extends StatefulWidget {
     super.key,
     required this.loadBytes,
     this.retryBytes,
+    this.reconnect,
     this.onDecodeError,
     required this.semanticLabel,
     this.onAspectRatio,
@@ -25,6 +26,7 @@ class MangaImagePage extends StatefulWidget {
 
   final Future<Uint8List> Function() loadBytes;
   final Future<Uint8List> Function()? retryBytes;
+  final Future<bool> Function()? reconnect;
   final ValueChanged<Uint8List>? onDecodeError;
   final String semanticLabel;
   final ValueChanged<double>? onAspectRatio;
@@ -41,6 +43,7 @@ class _MangaImagePageState extends State<MangaImagePage> {
   late Future<Uint8List> _future;
   Uint8List? _initialData;
   int _attempt = 0;
+  bool _reconnecting = false;
 
   @override
   void initState() {
@@ -79,15 +82,25 @@ class _MangaImagePageState extends State<MangaImagePage> {
     });
   }
 
+  Future<void> _reconnect() async {
+    setState(() => _reconnecting = true);
+    try {
+      if (await widget.reconnect!() && mounted) _retry();
+    } finally {
+      if (mounted) setState(() => _reconnecting = false);
+    }
+  }
+
   Widget _errorView(BuildContext context, [Object? error]) {
     final l10n = context.l10n;
-    final message = switch (error == null
-        ? null
-        : mangaPageFailureReason(error)) {
+    final reason = error == null ? null : mangaPageFailureReason(error);
+    final reconnect = reason == 'accessDenied' && widget.reconnect != null;
+    final message = switch (reason) {
       'tooLarge' => l10n.mangaReaderPageTooLarge,
       'corruptEntry' => l10n.mangaReaderEntryCorrupt,
       'empty' => l10n.mangaReaderPageEmpty,
-      'accessDenied' => l10n.detailsFileAccessDenied,
+      'accessDenied' =>
+        reconnect ? l10n.scanAccessDenied : l10n.detailsFileAccessDenied,
       'missing' => l10n.detailsMissingFile,
       'timeout' || 'unavailable' => l10n.detailsFileUnavailable,
       _ => l10n.mangaReaderImageError,
@@ -110,9 +123,18 @@ class _MangaImagePageState extends State<MangaImagePage> {
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
               child: TextButton.icon(
-                onPressed: _retry,
-                icon: const Icon(AppIcons.rescan, size: 18),
-                label: Text(l10n.mangaReaderRetry),
+                onPressed: _reconnecting
+                    ? null
+                    : reconnect
+                    ? _reconnect
+                    : _retry,
+                icon: Icon(
+                  reconnect ? AppIcons.folder : AppIcons.rescan,
+                  size: 18,
+                ),
+                label: Text(
+                  reconnect ? l10n.folderReconnect : l10n.mangaReaderRetry,
+                ),
               ),
             ),
           ],

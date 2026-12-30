@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/localization/metadata_messages.dart';
 import '../../core/localization/scan_messages.dart';
+import '../../core/operation.dart';
+import 'library_folder_actions.dart';
 import '../../providers/scan_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
@@ -110,6 +112,7 @@ class ScanStatusBanner extends ConsumerWidget {
       visualDensity: VisualDensity.standard,
       foregroundColor: tokens.textPrimary,
     );
+    final denied = scan.failureReasons.contains(FailureReason.accessDenied);
     final Widget? action = switch (outcome) {
       ScanOutcome.running => TextButton(
         key: const ValueKey('scan-cancel'),
@@ -120,8 +123,12 @@ class ScanStatusBanner extends ConsumerWidget {
       ScanOutcome.failed => TextButton(
         key: const ValueKey('scan-retry'),
         style: actionStyle,
-        onPressed: () => ref.read(scanProvider.notifier).retryFailed(),
-        child: Text(context.l10n.commonRetry),
+        onPressed: denied
+            ? () => addLibraryFolder(context, ref)
+            : () => ref.read(scanProvider.notifier).retryFailed(),
+        child: Text(
+          denied ? context.l10n.folderReconnect : context.l10n.commonRetry,
+        ),
       ),
       ScanOutcome.cancelled ||
       ScanOutcome.warning ||

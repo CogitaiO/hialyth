@@ -141,7 +141,7 @@ void main() {
 
   Finder drawerRescan() => find.descendant(
     of: find.byType(Drawer),
-    matching: find.text('Rescan Library'),
+    matching: find.text('Rescan Anime'),
   );
 
   InkWell drawerRescanInk(WidgetTester tester) => tester.widget<InkWell>(
@@ -166,10 +166,31 @@ void main() {
     bool close = true,
   }) async {
     await openDrawer(tester);
+    await tester.ensureVisible(drawerRescan());
+    await tester.pump();
     await tester.tap(drawerRescan());
     await tester.pump();
     if (close) await closeDrawer(tester);
   }
+
+  testWidgets('Anime folders shows the saved sources without starting a scan', (
+    tester,
+  ) async {
+    final scanner = _Scanner();
+    await mount(tester, scanner, size: const Size(390, 800));
+    await openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('anime-drawer-folders')));
+    await tester.pumpAndSettle();
+    expect(find.text('Anime folders'), findsOneWidget);
+    expect(find.text('first'), findsOneWidget);
+    expect(find.text('second'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('anime-sheet-add-folder')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('anime-sheet-rescan')), findsOneWidget);
+    expect(scanner.calls, isEmpty);
+  });
 
   testWidgets('opening and recreating the library never starts a scan', (
     tester,
@@ -234,7 +255,7 @@ void main() {
       await tester.pumpAndSettle();
       final drawerRescan = find.descendant(
         of: find.byType(Drawer),
-        matching: find.text('Rescan Library'),
+        matching: find.text('Rescan Anime'),
       );
       final drawerInk = tester.widget<InkWell>(
         find.ancestor(of: drawerRescan, matching: find.byType(InkWell)).first,
@@ -303,7 +324,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('private'), findsNothing);
-    expect(find.text('Try again').hitTestable(), findsOneWidget);
+    expect(find.text('Reconnect').hitTestable(), findsOneWidget);
   });
 
   testWidgets('cancelling refresh does not scan the next saved folder', (
