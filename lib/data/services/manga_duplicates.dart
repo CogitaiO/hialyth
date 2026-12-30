@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../domain/manga.dart';
+import '../../domain/media_status.dart';
 import 'manga_archive_types.dart';
 import 'manga_content_hash.dart';
 import 'manga_filename_parser.dart';
@@ -227,6 +228,12 @@ void mergeChapterInto(MangaChapter target, MangaChapter other) {
 }
 
 void mergeTitleInto(Manga target, Manga other) {
+  target.customCollections = {
+    ...target.customCollections,
+    ...other.customCollections,
+  }.toList();
+  final primaryCompletion = target.completedAt;
+  target.readingStatus ??= other.readingStatus;
   final existingKeys = <String>{
     if (target.sourceKey.isNotEmpty) target.sourceKey,
     ...target.mergedSourceKeys,
@@ -291,6 +298,12 @@ void mergeTitleInto(Manga target, Manga other) {
       ..completed = other.completed
       ..completedAt = other.completedAt
       ..lastReadAt = other.lastReadAt;
+  }
+  if (target.readingStatus != null) {
+    target.completed = target.readingStatus == MediaStatus.completed;
+    target.completedAt = target.completed
+        ? primaryCompletion ?? other.completedAt
+        : null;
   }
 }
 

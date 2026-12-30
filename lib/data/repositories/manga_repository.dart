@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:isar_community/isar.dart';
 
 import '../../domain/manga.dart';
+import '../../domain/media_status.dart';
 import '../services/manga_archive_types.dart';
 import '../services/manga_content_hash.dart';
 import '../services/manga_cover_cache.dart';
@@ -397,6 +398,8 @@ class MangaRepository {
     ..currentChapterKey = incoming.currentChapterKey
     ..completed = incoming.completed
     ..completedAt = incoming.completedAt
+    ..readingStatus = incoming.readingStatus
+    ..customCollections = [...incoming.customCollections]
     ..addedAt = incoming.dateAdded
     ..dateAdded = incoming.dateAdded
     ..lastReadAt = incoming.lastReadAt
@@ -840,6 +843,8 @@ class MangaRepository {
 
   static void _applyProgress(Manga updated, Manga previous) {
     updated
+      ..readingStatus = previous.readingStatus
+      ..customCollections = [...previous.customCollections]
       ..dateAdded = previous.dateAdded
       ..lastReadAt = previous.lastReadAt
       ..completed = previous.completed
@@ -1100,6 +1105,32 @@ class MangaRepository {
     });
   }
 
+  Future<bool> addToCollection(Id id, String name) => _writeTxn(() async {
+    final trimmed = name.trim();
+    final manga = await db.mangas.get(id);
+    if (manga == null || trimmed.isEmpty) return false;
+    if (!manga.customCollections.contains(trimmed)) {
+      manga.customCollections = [...manga.customCollections, trimmed];
+      await db.mangas.put(manga);
+    }
+    return true;
+  });
+
+  /// Change the library label without moving the bookmark or recording a read.
+  Future<bool> updateReadingStatus(Id id, MediaStatus status) =>
+      _writeTxn(() async {
+        final manga = await db.mangas.get(id);
+        if (manga == null) return false;
+        manga
+          ..readingStatus = status
+          ..completed = status == MediaStatus.completed;
+        manga.completedAt = manga.completed
+            ? manga.completedAt ?? DateTime.now()
+            : null;
+        await db.mangas.put(manga);
+        return true;
+      });
+
   /// Legacy index-based save used by older callers and migration tests.
   Future<MangaProgress?> saveProgress(Id id, int chapter, int page) =>
       _writeTxn(() async {
@@ -1169,6 +1200,7 @@ class MangaRepository {
     }
     manga
       ..completed = true
+      ..readingStatus = MediaStatus.completed
       ..completedAt = now
       ..lastReadAt = now;
     await db.mangas.put(manga);
@@ -1433,6 +1465,8 @@ class MangaRepository {
     write(manga.currentPage);
     write(manga.currentChapterKey);
     write(manga.completed);
+    write(manga.readingStatus?.name);
+    _writeSignatureList(buffer, manga.customCollections, _writeSignatureValue);
     write(manga.completedAt?.microsecondsSinceEpoch);
     write(manga.addedAt.microsecondsSinceEpoch);
     write(manga.dateAdded.microsecondsSinceEpoch);

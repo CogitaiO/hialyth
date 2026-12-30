@@ -3,12 +3,16 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../providers/player/player_provider.dart';
-import '../../../../providers/player/player_state.dart';
 import '../../../core/localization/l10n.dart';
+import '../../../providers/player/playback_types.dart';
+import '../../../providers/player/player_provider.dart';
+import '../../../providers/player/player_state.dart';
 import '../../../theme/app_icons.dart';
 import '../../../theme/app_theme_extension.dart';
 import '../../../widgets/current_row_highlight.dart';
+import '../../widgets/parser_feedback_dialog.dart';
+import 'track_info_dialog.dart';
+import 'track_labels.dart';
 
 class TrackSelectorDialog extends ConsumerWidget {
   const TrackSelectorDialog({super.key, this.initialIndex = 0});
@@ -17,27 +21,12 @@ class TrackSelectorDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.appTheme;
-    final playerState = ref.watch(playerProvider);
+    final l10n = context.l10n;
+    final state = ref.watch(playerProvider.select((s) => s.tracks));
+    final session = ref.watch(
+      playerProvider.select((s) => s.playback.sessionId),
+    );
     final notifier = ref.read(playerProvider.notifier);
-    final media = MediaQuery.of(context);
-    final availableHeight =
-        media.size.height -
-        media.padding.vertical -
-        media.viewInsets.bottom -
-        AppSpacing.lg;
-    final height = math.max(160.0, math.min(480.0, availableHeight));
-    final audio = PlayerTrackMetadata.resolveAudio(playerState.audioTracks);
-    final subtitles = PlayerTrackMetadata.resolveSubtitles(
-      playerState.subtitleTracks,
-      externalSubsMap: playerState.externalSubsMap,
-    );
-    final selectedAudio = playerState.audioTracks.indexWhere(
-      (track) => track == playerState.currentAudio,
-    );
-    final selectedSubtitle = playerState.subtitleTracks.indexWhere(
-      (track) => track == playerState.currentSubtitle,
-    );
-
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -50,7 +39,7 @@ class TrackSelectorDialog extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 420,
-        height: height,
+        height: 480,
         child: DefaultTabController(
           length: 2,
           initialIndex: initialIndex.clamp(0, 1),
@@ -62,47 +51,52 @@ class TrackSelectorDialog extends ConsumerWidget {
                 unselectedLabelColor: tokens.textSecondary,
                 indicatorColor: Theme.of(context).colorScheme.primary,
                 dividerColor: tokens.borderSubtle,
+                labelPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xxs,
+                ),
                 tabs: [
                   Tab(
                     key: const ValueKey('track-tab-audio'),
                     height: 48,
-                    text: context.l10n.playerAudioTracks,
+                    text: l10n.playerAudioTracks,
                   ),
                   Tab(
                     key: const ValueKey('track-tab-subtitle'),
                     height: 48,
-                    text: context.l10n.playerSubtitleTracks,
+                    text: l10n.playerSubtitleTracks,
                   ),
                 ],
               ),
               Expanded(
                 child: TabBarView(
+                  key: ValueKey(session),
                   children: [
                     _TrackList(
                       key: const ValueKey('track-list-audio'),
                       kind: PlayerTrackKind.audio,
-                      kindLabel: context.l10n.playerAudioTracks,
-                      options: audio,
-                      selectedIndex: selectedAudio,
-                      emptyLabel: context.l10n.playerNoTracks,
-                      onSelect: (index) {
-                        notifier.setAudioTrack(playerState.audioTracks[index]);
-                        Navigator.of(context).pop();
-                      },
+                      tracks: state.audioTracks,
+                      options: PlayerTrackMetadata.resolveAudio(
+                        state.audioTracks,
+                      ),
+                      selectedIndex: state.audioTracks.indexWhere(
+                        (t) => t == state.currentAudio,
+                      ),
+                      onSelect: (i) =>
+                          notifier.setAudioTrack(state.audioTracks[i]),
                     ),
                     _TrackList(
                       key: const ValueKey('track-list-subtitle'),
                       kind: PlayerTrackKind.subtitle,
-                      kindLabel: context.l10n.playerSubtitleTracks,
-                      options: subtitles,
-                      selectedIndex: selectedSubtitle,
-                      emptyLabel: context.l10n.playerNoTracks,
-                      onSelect: (index) {
-                        notifier.setSubtitleTrack(
-                          playerState.subtitleTracks[index],
-                        );
-                        Navigator.of(context).pop();
-                      },
+                      tracks: state.subtitleTracks,
+                      options: PlayerTrackMetadata.resolveSubtitles(
+                        state.subtitleTracks,
+                        externalSubsMap: state.externalSubsMap,
+                      ),
+                      selectedIndex: state.subtitleTracks.indexWhere(
+                        (t) => t == state.currentSubtitle,
+                      ),
+                      onSelect: (i) =>
+                          notifier.setSubtitleTrack(state.subtitleTracks[i]),
                     ),
                   ],
                 ),
@@ -115,47 +109,29 @@ class TrackSelectorDialog extends ConsumerWidget {
   }
 }
 
-class _TrackList extends StatefulWidget {
+class _TrackList extends ConsumerStatefulWidget {
   const _TrackList({
     super.key,
     required this.kind,
-    required this.kindLabel,
+    required this.tracks,
     required this.options,
     required this.selectedIndex,
-    required this.emptyLabel,
     required this.onSelect,
   });
 
   final PlayerTrackKind kind;
-  final String kindLabel;
+  final List<PlaybackTrack> tracks;
   final List<PlayerTrackMetadata> options;
   final int selectedIndex;
-  final String emptyLabel;
   final ValueChanged<int> onSelect;
 
   @override
-  State<_TrackList> createState() => _TrackListState();
+  ConsumerState<_TrackList> createState() => _TrackListState();
 }
 
-class _TrackListState extends State<_TrackList> {
-  late double _itemExtent;
+class _TrackListState extends ConsumerState<_TrackList> {
   ScrollController? _controller;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_controller != null) return;
-    final scaler = MediaQuery.textScalerOf(context);
-    final titleHeight = scaler.scale(14) * 1.3;
-    final detailHeight = scaler.scale(12) * 1.25;
-    _itemExtent = math.max(
-      48.0,
-      (8 + titleHeight + detailHeight).ceilToDouble(),
-    );
-    final selected = widget.selectedIndex;
-    final initialOffset = selected >= 2 ? (selected - 2) * _itemExtent : 0.0;
-    _controller = ScrollController(initialScrollOffset: initialOffset);
-  }
+  bool _originalNames = false;
 
   @override
   void dispose() {
@@ -163,62 +139,214 @@ class _TrackListState extends State<_TrackList> {
     super.dispose();
   }
 
+  Future<TrackPanelAction?> _sessionDialog(Widget panel) =>
+      showDialog<TrackPanelAction>(
+        context: context,
+        builder: (_) => Consumer(
+          builder: (context, ref, _) {
+            ref.listen(
+              playerProvider.select(
+                (s) => (
+                  s.playback.sessionId,
+                  s.videoPath,
+                  s.isLoading,
+                  s.errorCode,
+                ),
+              ),
+              (_, _) {
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.pop(context);
+                }
+              },
+            );
+            return panel;
+          },
+        ),
+      );
+
+  Future<void> _showPanel(Widget panel, {TrackLabels? labels}) async {
+    final session = ref.read(playerProvider).playback;
+    final action = await _sessionDialog(panel);
+    if (!mounted) return;
+    final state = ref.read(playerProvider);
+    if (state.playback.sessionId != session.sessionId ||
+        state.videoPath != session.videoPath ||
+        state.isLoading ||
+        state.errorCode != null) {
+      return;
+    }
+    if (action == TrackPanelAction.compare) {
+      setState(() => _originalNames = true);
+    }
+    if (action != TrackPanelAction.feedback) return;
+    final notifier = ref.read(playerProvider.notifier);
+    final kind = widget.kind;
+    await _sessionDialog(
+      labels == null
+          ? ParserFeedbackDialog.missing(
+              kind: kind,
+              video: state.videoPath,
+              check: (name) => notifier.checkExpectedFile(kind, name),
+            )
+          : ParserFeedbackDialog.track(
+              labels: labels,
+              observed: widget.kind == PlayerTrackKind.audio
+                  ? state.currentAudio
+                  : state.currentSubtitle,
+              change: notifier.lastManualTrackChange,
+            ),
+    );
+  }
+
+  void _checkMissing() {
+    final check = ref
+        .read(playerProvider.notifier)
+        .checkMissingTracks(widget.kind);
+    _showPanel(MissingTrackDialog(kind: widget.kind, check: check));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.appTheme;
+    final l10n = context.l10n;
+    final scaler = MediaQuery.textScalerOf(context);
+    final extent = math.max(
+      56.0,
+      (AppSpacing.md + scaler.scale(14) * 1.3 + scaler.scale(12) * 1.25)
+          .ceilToDouble(),
+    );
+    return Column(
+      children: [
+        Expanded(
+          child: widget.tracks.isEmpty
+              ? Center(
+                  child: Text(
+                    l10n.playerNoTracks,
+                    style: TextStyle(color: tokens.textMuted),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Keep the selected row visible even in a short landscape dialog.
+                    final before =
+                        math.max(
+                          0,
+                          (constraints.maxHeight / extent).floor() - 1,
+                        ) ~/
+                        2;
+                    _controller ??= ScrollController(
+                      initialScrollOffset:
+                          math.max(0, widget.selectedIndex - before) * extent,
+                    );
+                    return ListView.builder(
+                      controller: _controller,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xxs,
+                      ),
+                      itemExtent: extent,
+                      itemCount: widget.tracks.length,
+                      itemBuilder: (context, i) {
+                        final labels = TrackLabels(
+                          l10n,
+                          widget.tracks[i],
+                          widget.options[i],
+                          i + 1,
+                          originalNames: _originalNames,
+                        );
+                        return _TrackRow(
+                          labels: labels,
+                          index: i,
+                          selected: widget.selectedIndex == i,
+                          onDetails: () => _showPanel(
+                            TrackInfoDialog(labels: labels),
+                            labels: labels,
+                          ),
+                          onSelect: () {
+                            widget.onSelect(i);
+                            Navigator.of(context).pop();
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+        ),
+        Divider(height: 1, color: tokens.borderSubtle),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                key: ValueKey('track-missing-${widget.kind.name}'),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _checkMissing,
+                child: Text(
+                  l10n.playerTrackMissing,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            if (_originalNames)
+              Expanded(
+                child: TextButton(
+                  onPressed: () => setState(() => _originalNames = false),
+                  child: Text(
+                    l10n.playerTrackShowParsed,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TrackRow extends StatelessWidget {
+  const _TrackRow({
+    required this.labels,
+    required this.index,
+    required this.selected,
+    required this.onSelect,
+    required this.onDetails,
+  });
+  final TrackLabels labels;
+  final int index;
+  final bool selected;
+  final VoidCallback onSelect;
+  final VoidCallback onDetails;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.appTheme;
     final accent = Theme.of(context).colorScheme.primary;
     final l10n = context.l10n;
-    if (widget.options.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Text(
-            widget.emptyLabel,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: tokens.textMuted),
-          ),
-        ),
-      );
-    }
-    final rows = [
-      for (var i = 0; i < widget.options.length; i++)
-        _TrackRowData.from(
-          widget.options[i],
-          index: i,
-          kindLabel: widget.kindLabel,
-          autoLabel: l10n.playerTrackAuto,
-          offLabel: l10n.playerTrackOff,
-          fallbackLabel: l10n.playerTrackFallback(i + 1),
-        ),
-    ];
-    final controller = _controller!;
-    return ListView.builder(
-      controller: controller,
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-      itemExtent: _itemExtent,
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final row = rows[index];
-        final selected = index == widget.selectedIndex;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          child: CurrentRowHighlight(
-            selected: selected,
-            accentColor: accent,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            child: Semantics(
-              key: ValueKey('track-option-${widget.kind.name}-$index'),
-              button: true,
+    final kind = labels.metadata.kind;
+    final kindLabel = kind == PlayerTrackKind.audio
+        ? l10n.playerAudioTracks
+        : l10n.playerSubtitleTracks;
+    final detail = labels.detail;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: CurrentRowHighlight(
               selected: selected,
-              label: row.semanticsLabel,
-              onTap: () => widget.onSelect(index),
-              excludeSemantics: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: () => widget.onSelect(index),
-                  child: SizedBox(
-                    height: _itemExtent,
+              accentColor: accent,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              child: Semantics(
+                key: ValueKey('track-option-${kind.name}-$index'),
+                button: true,
+                selected: selected,
+                label: '${labels.title}, ${detail ?? kindLabel}',
+                onTap: onSelect,
+                excludeSemantics: true,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: onSelect,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.sm,
@@ -227,12 +355,11 @@ class _TrackListState extends State<_TrackList> {
                         children: [
                           Expanded(
                             child: Column(
-                              mainAxisSize: MainAxisSize.min,
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  row.title,
+                                  labels.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -246,15 +373,13 @@ class _TrackListState extends State<_TrackList> {
                                     height: 1.3,
                                   ),
                                 ),
-                                if (row.detail != null)
+                                if (detail != null)
                                   Text(
-                                    row.detail!,
+                                    detail,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: selected
-                                          ? tokens.textSecondary
-                                          : tokens.textMuted,
+                                      color: tokens.textSecondary,
                                       fontSize: 12,
                                       height: 1.25,
                                     ),
@@ -262,16 +387,15 @@ class _TrackListState extends State<_TrackList> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          if (selected)
+                          if (selected) ...[
+                            const SizedBox(width: AppSpacing.xs),
                             Icon(
                               AppIcons.check,
                               key: ValueKey('track-selected-$index'),
                               size: 20,
                               color: accent,
-                            )
-                          else
-                            const SizedBox(width: 20),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -280,78 +404,25 @@ class _TrackListState extends State<_TrackList> {
               ),
             ),
           ),
-        );
-      },
+          if (!labels.isControl)
+            Center(
+              child: IconButton(
+                key: ValueKey('track-details-${kind.name}-$index'),
+                tooltip: l10n.playerTrackDetailsFor(labels.title),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                onPressed: onDetails,
+                icon: Icon(
+                  AppIcons.info,
+                  color: tokens.textSecondary,
+                  size: 20,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
-  }
-}
-
-class _TrackRowData {
-  const _TrackRowData({
-    required this.title,
-    required this.detail,
-    required this.semanticsLabel,
-  });
-
-  final String title;
-  final String? detail;
-  final String semanticsLabel;
-
-  factory _TrackRowData.from(
-    PlayerTrackMetadata track, {
-    required int index,
-    required String kindLabel,
-    required String autoLabel,
-    required String offLabel,
-    required String fallbackLabel,
-  }) {
-    if (track.isAuto) {
-      return _TrackRowData(
-        title: autoLabel,
-        detail: null,
-        semanticsLabel: '$autoLabel, $kindLabel',
-      );
-    }
-    if (track.isOff) {
-      return _TrackRowData(
-        title: offLabel,
-        detail: null,
-        semanticsLabel: '$offLabel, $kindLabel',
-      );
-    }
-    final languageLabel = track.languageLabel;
-    final rawTitle = track.title;
-    final rawLanguage = track.language?.trim();
-    String title;
-    String? detail;
-    if (track.kind == PlayerTrackKind.subtitle && track.release != null) {
-      title = track.release!;
-      if (languageLabel != null && rawTitle != null) {
-        detail = '$languageLabel · $rawTitle';
-      } else {
-        detail = languageLabel ?? rawTitle;
-      }
-    } else if (rawTitle != null) {
-      final sameAsLanguage =
-          (languageLabel != null &&
-              rawTitle.toLowerCase() == languageLabel.toLowerCase()) ||
-          (rawLanguage != null &&
-              rawTitle.toLowerCase() == rawLanguage.toLowerCase());
-      if (sameAsLanguage && languageLabel != null) {
-        title = languageLabel;
-        detail = null;
-      } else {
-        title = rawTitle;
-        detail = languageLabel;
-      }
-    } else if (languageLabel != null) {
-      title = languageLabel;
-      detail = null;
-    } else {
-      title = fallbackLabel;
-      detail = null;
-    }
-    final label = detail == null ? '$title, $kindLabel' : '$title, $detail';
-    return _TrackRowData(title: title, detail: detail, semanticsLabel: label);
   }
 }

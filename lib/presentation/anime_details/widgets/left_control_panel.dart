@@ -1,21 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../theme/app_motion.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../../core/operation.dart';
-import '../../../../domain/anime.dart';
-import '../../../../widgets/anime_artwork.dart';
-import '../../../../providers/repositories_provider.dart';
-import '../../../../utils/os_utils.dart';
-import '../../../../widgets/details_progress.dart';
-import '../../../../widgets/primary_action_button.dart';
-import '../../player/player_screen.dart';
-import '../dialogs/anime_dialogs.dart';
-import '../../../theme/app_icons.dart';
-import '../../../theme/app_theme_extension.dart';
 import '../../../core/localization/l10n.dart';
+import '../../../core/operation.dart';
+import '../../../domain/anime.dart';
+import '../../../providers/repositories_provider.dart';
+import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
+import '../../../theme/app_theme_extension.dart';
+import '../../../utils/os_utils.dart';
+import '../../../widgets/anime_artwork.dart';
+import '../../../widgets/details_progress.dart';
+import '../../../widgets/primary_action_button.dart';
+import '../../player/player_screen.dart';
+import '../anime_metadata_actions.dart';
+import '../dialogs/anime_dialogs.dart';
 
 class LeftControlPanel extends ConsumerWidget {
   final Anime anime;
@@ -291,9 +290,11 @@ class _MoreMenu extends ConsumerWidget {
     AppThemeExtension tokens,
     String value,
     IconData icon,
-    String label,
-  ) {
+    String label, {
+    Key? key,
+  }) {
     return PopupMenuItem(
+      key: key,
       value: value,
       child: Row(
         children: [
@@ -347,9 +348,18 @@ class _MoreMenu extends ConsumerWidget {
           AppIcons.edit,
           context.l10n.detailsEditPoster,
         ),
+        _menuItem(
+          tokens,
+          'metadata',
+          AppIcons.info,
+          context.l10n.detailsMetadata,
+          key: const ValueKey('anime-metadata-action'),
+        ),
       ],
       onSelected: (value) async {
         switch (value) {
+          case 'metadata':
+            await openAnimeMetadataOptions(context, ref, anime);
           case 'folder':
             if (canOpenFolder) {
               final opened = await AnimeDialogs.openFolderInOs(
@@ -358,9 +368,7 @@ class _MoreMenu extends ConsumerWidget {
               );
               if (!opened && context.mounted) {
                 ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                  SnackBar(
-                    content: Text(context.l10n.detailsOpenFolderFailed),
-                  ),
+                  SnackBar(content: Text(context.l10n.detailsOpenFolderFailed)),
                 );
               }
             }

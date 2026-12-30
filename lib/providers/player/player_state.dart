@@ -1,4 +1,5 @@
 import '../../data/services/aniskip_service.dart';
+import '../../data/services/media_parser/track_language.dart';
 import 'playback_types.dart';
 
 /// Immutable state for the currently loaded playback session.
@@ -250,79 +251,6 @@ class PlayerTrackMetadata {
 
 /// Maps ISO language codes to readable language names.
 abstract final class PlayerTrackLanguage {
-  static const Map<String, String> _names = {
-    'ar': 'Arabic',
-    'ara': 'Arabic',
-    'bn': 'Bengali',
-    'ben': 'Bengali',
-    'cs': 'Czech',
-    'ces': 'Czech',
-    'cze': 'Czech',
-    'da': 'Danish',
-    'dan': 'Danish',
-    'de': 'German',
-    'deu': 'German',
-    'ger': 'German',
-    'el': 'Greek',
-    'ell': 'Greek',
-    'gre': 'Greek',
-    'en': 'English',
-    'eng': 'English',
-    'es': 'Spanish',
-    'spa': 'Spanish',
-    'fi': 'Finnish',
-    'fin': 'Finnish',
-    'fr': 'French',
-    'fra': 'French',
-    'fre': 'French',
-    'he': 'Hebrew',
-    'heb': 'Hebrew',
-    'hi': 'Hindi',
-    'hin': 'Hindi',
-    'hu': 'Hungarian',
-    'hun': 'Hungarian',
-    'id': 'Indonesian',
-    'ind': 'Indonesian',
-    'it': 'Italian',
-    'ita': 'Italian',
-    'ja': 'Japanese',
-    'jpn': 'Japanese',
-    'jp': 'Japanese',
-    'ko': 'Korean',
-    'kor': 'Korean',
-    'kr': 'Korean',
-    'nl': 'Dutch',
-    'nld': 'Dutch',
-    'dut': 'Dutch',
-    'no': 'Norwegian',
-    'nor': 'Norwegian',
-    'nb': 'Norwegian',
-    'nob': 'Norwegian',
-    'pl': 'Polish',
-    'pol': 'Polish',
-    'pt': 'Portuguese',
-    'por': 'Portuguese',
-    'ro': 'Romanian',
-    'ron': 'Romanian',
-    'rum': 'Romanian',
-    'ru': 'Russian',
-    'rus': 'Russian',
-    'sv': 'Swedish',
-    'swe': 'Swedish',
-    'th': 'Thai',
-    'tha': 'Thai',
-    'tr': 'Turkish',
-    'tur': 'Turkish',
-    'uk': 'Ukrainian',
-    'ukr': 'Ukrainian',
-    'vi': 'Vietnamese',
-    'vie': 'Vietnamese',
-    'zh': 'Chinese',
-    'zho': 'Chinese',
-    'chi': 'Chinese',
-    'cn': 'Chinese',
-  };
-
   static const Set<String> _ignored = {
     'und',
     'unk',
@@ -340,7 +268,7 @@ abstract final class PlayerTrackLanguage {
     if (_ignored.contains(normalized) || _ignored.contains(token)) {
       return null;
     }
-    final mapped = _names[token] ?? _names[normalized];
+    final mapped = TrackLanguage.displayNameForCode(token);
     if (mapped != null) return mapped;
     if (raw.length <= 3) return raw.toUpperCase();
     return raw;

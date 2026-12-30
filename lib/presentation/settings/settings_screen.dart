@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 // Temporary legacy Material wrapper for flutter_colorpicker inside a
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/operation.dart';
 import '../../data/services/app_data_reset_service.dart';
 import '../../data/services/bulk_metadata_refresh_service.dart';
+import '../../data/services/direct_storage.dart';
 import '../../data/services/metadata_request.dart';
 import '../../data/services/preferences_store.dart';
 import '../../widgets/bulk_refresh_sheet.dart';
@@ -35,6 +37,7 @@ import '../../theme/app_theme_extension.dart';
 import '../../theme/app_theme_preset.dart';
 import '../../core/localization/l10n.dart';
 import '../../core/logger.dart';
+import '../library/direct_storage_actions.dart';
 import '../library/library_folder_actions.dart';
 import '../library/scan_status_banner.dart';
 import '../../widgets/selection_field.dart';
@@ -1288,6 +1291,7 @@ class _LibrarySettings extends ConsumerWidget {
           icon: const Icon(AppIcons.rescan),
           label: Text(context.l10n.settingsRescanLibrary),
         ),
+        if (Platform.isAndroid) const DirectStorageRestoreSection(),
         const SizedBox(height: AppSpacing.lg),
         _SectionHeader(title: context.l10n.settingsMangaIndexing),
         _SettingsCard(
@@ -1305,6 +1309,115 @@ class _LibrarySettings extends ConsumerWidget {
                 builder: (_) => const MangaIndexingScreen(),
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Restores Android all-files access when saved direct roots lost permission.
+class DirectStorageRestoreSection extends ConsumerStatefulWidget {
+  const DirectStorageRestoreSection({
+    super.key,
+    this.storage = const DirectStorage(),
+  });
+
+  final DirectStorage storage;
+
+  @override
+  ConsumerState<DirectStorageRestoreSection> createState() =>
+      _DirectStorageRestoreSectionState();
+}
+
+class _DirectStorageRestoreSectionState
+    extends ConsumerState<DirectStorageRestoreSection>
+    with WidgetsBindingObserver {
+  String? _status;
+  bool _requesting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final status = await widget.storage.status();
+    if (mounted && !_requesting) setState(() => _status = status);
+  }
+
+  Future<void> _restore() async {
+    if (_requesting) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final l10n = context.l10n;
+    setState(() => _requesting = true);
+    final granted = await widget.storage.requestAccess();
+    if (!mounted) return;
+    setState(() {
+      _requesting = false;
+      _status = granted ? 'granted' : 'available';
+    });
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          granted
+              ? l10n.settingsDirectAccessRestored
+              : l10n.settingsDirectAccessFailed,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasDirectRoots =
+        hasDirectStorageRoots(ref.watch(savedFoldersProvider)) ||
+        hasDirectStorageRoots(ref.watch(mangaFoldersProvider));
+    if (_status != 'available' || !hasDirectRoots) {
+      return const SizedBox.shrink();
+    }
+    final tokens = context.appTheme;
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpacing.lg),
+        _SectionHeader(title: l10n.settingsDirectAccessSection),
+        _SettingsCard(
+          child: ListTile(
+            key: const ValueKey('settings-restore-direct-access'),
+            leading: Icon(AppIcons.shield, color: tokens.textMuted),
+            title: Text(
+              l10n.settingsDirectAccessRestore,
+              style: TextStyle(color: tokens.textPrimary),
+            ),
+            subtitle: Text(
+              l10n.settingsDirectAccessRestoreDescription,
+              style: TextStyle(color: tokens.textSubtle),
+            ),
+            trailing: _requesting
+                ? SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: tokens.textMuted,
+                    ),
+                  )
+                : Icon(AppIcons.chevronRight, color: tokens.textMuted),
+            onTap: _requesting ? null : _restore,
           ),
         ),
       ],

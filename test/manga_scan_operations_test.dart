@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 import 'package:nekaido_pre/core/logger.dart';
 import 'package:nekaido_pre/core/operation.dart';
 import 'package:nekaido_pre/data/repositories/manga_repository.dart';
+import 'package:nekaido_pre/data/services/direct_storage.dart';
 import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_cover_cache.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
@@ -207,8 +208,11 @@ class _ScanHarness {
   final List<MangaScanController> _controllers = [];
   final Set<MangaScanController> _disposed = {};
 
-  MangaScanController controller() {
+  MangaScanController controller({
+    DirectStorage directStorage = const DirectStorage(),
+  }) {
     final controller = MangaScanController(
+      directStorage: directStorage,
       repository: repository,
       scanner: MangaScanner(
         coverCache: MangaCoverCache(covers),
@@ -260,6 +264,45 @@ Future<_CountingPreferences> _countingPreferences(List<String> folders) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'revocation during a direct manga scan stops persistence and reconcile',
+    () async {
+      const root = '/storage/emulated/0/Manga';
+      const channel = MethodChannel('hialyth/direct_storage');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var allowed = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'validate');
+        expect(call.arguments['path'], root);
+        return allowed ? 'available' : 'access_denied';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final harness = await _ScanHarness.create();
+      addTearDown(harness.dispose);
+      final controller = harness.controller(
+        directStorage: const DirectStorage(android: true),
+      );
+      final gate = harness.source.gateNextScan();
+      final add = controller.addFolder(root);
+      await gate.started.future;
+      allowed = false;
+      gate.release.complete();
+      expect(await add, isFalse);
+      expect(controller.state.failureReasons, {FailureReason.accessDenied});
+      expect(harness.folders.state, isEmpty);
+      expect(harness.repository.reconcileCalls, 0);
+
+      allowed = true;
+      expect(await controller.addFolder(root), isTrue);
+      allowed = false;
+      await controller.rescanRoot(root);
+      expect(harness.folders.state, [root]);
+      expect(harness.repository.reconcileCalls, 1);
+      expect(harness.source.scanRoots, [root, root]);
+    },
+  );
 
   test('cancel stops a blocked scan and a later scan still succeeds', () async {
     const root = 'content://hialyth/manga-cancel';

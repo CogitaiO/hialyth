@@ -5,6 +5,7 @@ import 'dart:isolate';
 import '../repositories/anime_repository.dart';
 import 'anime_filename_parser.dart';
 import 'android_documents.dart';
+import 'direct_storage.dart';
 import 'metadata_request.dart';
 import 'metadata_source.dart';
 import 'shikimori_service.dart';
@@ -58,7 +59,7 @@ Future<Map<String, List<String>>> _groupAndroidFilesInIsolate(
 Map<String, List<String>> _groupAndroidFiles(List<Map<String, String>> files) {
   final grouped = <String, List<String>>{};
   for (final file in files) {
-    final title = AnimeFilenameParser.parseTitle(file['name']!);
+    final title = AnimeFilenameParser.legacyScanTitle(file['name']!);
     grouped.putIfAbsent(title, () => []).add(file['uri']!);
   }
   return grouped;
@@ -70,6 +71,7 @@ class FileDiscoveryService {
     MetadataLookup? metadataLookup,
     DirectoryScanWorker? scanWorker,
     AndroidScanGroupWorker? androidScanWorker,
+    this.directStorage = const DirectStorage(),
     this.scanTimeout = const Duration(minutes: 2),
   }) : _lookup = metadataLookup ?? _defaultLookup(),
        _scanWorker = scanWorker ?? _runScan,
@@ -78,6 +80,7 @@ class FileDiscoveryService {
   final MetadataLookup _lookup;
   final DirectoryScanWorker _scanWorker;
   final AndroidScanGroupWorker _androidScanWorker;
+  final DirectStorage directStorage;
   final Duration scanTimeout;
 
   static MetadataLookup _defaultLookup() {
@@ -92,11 +95,6 @@ class FileDiscoveryService {
   }) async {
     final root = AnimeRepository.normalizeRoot(folderPath);
     if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
-    if (Platform.isAndroid && !AndroidDocuments.isDocumentUri(root)) {
-      throw const FileSystemException(
-        'Select this folder again to grant Android document access',
-      );
-    }
     final Map<String, List<String>>? grouped;
     if (AndroidDocuments.isDocumentUri(root)) {
       final files = await AndroidDocuments.scan(
@@ -107,7 +105,11 @@ class FileDiscoveryService {
       if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
       grouped = await _androidScanWorker(files).timeout(scanTimeout);
     } else {
+      await directStorage.requireRoot(root);
+      if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
       grouped = await _scan(root, cancellation);
+      // Android can hide files on permission loss, even without an I/O error.
+      if (grouped != null) await directStorage.requireRoot(root);
     }
     if (grouped == null) return const ScanResult(cancelled: true);
     if (isCancelled?.call() == true) return const ScanResult(cancelled: true);
@@ -251,7 +253,7 @@ class FileDiscoveryService {
           ).hasMatch(entity.path)) {
         continue;
       }
-      final title = AnimeFilenameParser.parseTitle(
+      final title = AnimeFilenameParser.legacyScanTitle(
         entity.uri.pathSegments.last,
       );
       grouped.putIfAbsent(title, () => []).add(entity.path);

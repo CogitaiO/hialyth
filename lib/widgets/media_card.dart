@@ -1,20 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/operation.dart';
-import '../../providers/anime_metadata_provider.dart';
-import '../../providers/metadata_provider.dart';
-import '../../providers/repositories_provider.dart';
-import '../../providers/settings_provider.dart';
-import '../../data/services/metadata_source.dart';
 import '../core/localization/l10n.dart';
-import '../core/localization/metadata_messages.dart';
+import '../core/operation.dart';
 import '../data/services/metadata_request.dart';
 import '../domain/anime.dart';
 import '../presentation/anime_details/anime_details_screen.dart';
+import '../presentation/anime_details/anime_metadata_actions.dart';
 import '../presentation/anime_details/dialogs/anime_dialogs.dart';
 import '../presentation/anime_details/dialogs/edit_anime_dialog.dart';
 import '../presentation/player/player_screen.dart';
+import '../providers/anime_metadata_provider.dart';
+import '../providers/repositories_provider.dart';
+import '../providers/settings_provider.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme_extension.dart';
@@ -23,7 +21,6 @@ import 'artwork_theme_scope.dart';
 import 'confirmation_dialog.dart';
 import 'library_card.dart';
 import 'media_action_sheet.dart';
-import 'metadata_search_dialog.dart';
 
 /// Height of the title + one info line + padding block below an AnimeCard
 /// poster. Kept in sync with [AnimeCard] so the grid can size a strict 2:3
@@ -169,62 +166,18 @@ Future<void> _searchAnimeMetadata(
   BuildContext context,
   WidgetRef ref,
   Anime anime,
-) async {
-  final controller = ref.read(animeMetadataProvider);
-  final registry = ref.read(metadataRegistryProvider);
-  final defaultSourceId = registry
-      .resolve(ref.read(settingsProvider).animeMetadataSource)
-      .id;
-  final candidate = await showDialog<MetadataCandidate>(
-    context: context,
-    builder: (_) => inheritAppTheme(
-      context,
-      MetadataSearchDialog(
-        idPrefix: 'anime-metadata',
-        initialQuery: anime.title,
-        searchHint: context.l10n.metadataAnimeSearchHint,
-        sources: controller.sources,
-        defaultSourceId: defaultSourceId,
-        kind: MetadataKind.anime,
-      ),
-    ),
-  );
-  if (candidate == null || !context.mounted) return;
-  try {
-    await controller.selectCandidate(
-      anime,
-      candidate,
-      MetadataRequest(isCancelled: () => !context.mounted),
-    );
-  } catch (error) {
-    if (context.mounted) _showMetadataFailure(context, metadataFailure(error));
-    return;
-  }
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(context.l10n.metadataUpdated)));
-}
-
-void _showMetadataFailure(BuildContext context, MetadataFailure failure) {
-  if (failure.reason == MetadataReason.cancelled) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        context.l10n.metadataMessage(
-          failure.reason,
-          retryAfter: failure.retryAfter,
-        ),
-      ),
-    ),
-  );
-}
+) => searchAnimeMetadata(context, ref, anime);
 
 Future<void> _syncAnimeWithApi(
   BuildContext context,
   WidgetRef ref,
   Anime anime,
 ) async {
-  ScaffoldMessenger.of(context).showSnackBar(
+  if (anime.hasMetadata) {
+    await fetchAnimeMetadata(context, ref, anime);
+    return;
+  }
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
     SnackBar(content: Text(context.l10n.detailsSyncingMetadata(anime.title))),
   );
   final fetchMetadata = ref.read(animeMetadataFetcherProvider);
@@ -254,7 +207,7 @@ Future<void> _syncAnimeWithApi(
       ),
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(context.l10n.detailsMetadataUpdated),
           backgroundColor: context.appTheme.success,
@@ -262,7 +215,32 @@ Future<void> _syncAnimeWithApi(
       );
     }
   } catch (error) {
-    if (context.mounted) _showMetadataFailure(context, metadataFailure(error));
+    if (!context.mounted) return;
+    final failure = metadataFailure(error);
+    if (failure.reason == MetadataReason.ambiguous) {
+      final controller = ref.read(animeMetadataProvider);
+      try {
+        final candidates = await controller.search(
+          anime.title,
+          sourceId: controller.sourceId,
+          request: MetadataRequest(isCancelled: () => !context.mounted),
+        );
+        if (!context.mounted) return;
+        if (candidates.isNotEmpty) {
+          await searchAnimeMetadata(
+            context,
+            ref,
+            anime,
+            initialCandidates: candidates,
+          );
+          return;
+        }
+      } catch (_) {
+        // Fall through to the normal failure message.
+      }
+      if (!context.mounted) return;
+    }
+    showAnimeMetadataFailure(context, failure);
   }
 }
 

@@ -31,10 +31,11 @@ abstract final class DocumentAccess {
     String uri,
     Duration limit, {
     Map<String, Object> arguments = const {},
+    int? requestId,
     Future<void>? cancellation,
     bool Function()? isCancelled,
   }) async {
-    final id = ++_sequence;
+    final id = requestId ?? ++_sequence;
     const stopped = Object();
     final cancelled = Completer<Object>();
     var pending = true;
@@ -112,6 +113,56 @@ abstract final class DocumentAccess {
     Duration timeout = probeLimit,
     Future<void>? cancellation,
   }) => _request<Object>('exists', uri, timeout, cancellation: cancellation);
+
+  static Future<List> scanRelease(
+    String video, {
+    required Duration timeout,
+    Future<void>? cancellation,
+  }) async {
+    final result = await _request<Map>(
+      'scanRelease',
+      video,
+      timeout,
+      cancellation: cancellation,
+    );
+    if (result case {'complete': true, 'entries': final List entries}) {
+      return entries;
+    }
+    throw PlatformException(code: 'incomplete');
+  }
+
+  /// mpv borrows this descriptor until the file stops. Close by request ID,
+  /// never by the descriptor number (which Android may already have reused).
+  static Future<({int id, int fd})> openTrack(
+    String uri, {
+    Future<void>? cancellation,
+  }) async {
+    final id = ++_sequence;
+    try {
+      final fd = await _request<int>(
+        'openTrack',
+        uri,
+        const Duration(seconds: 2),
+        requestId: id,
+        cancellation: cancellation,
+      );
+      if (fd == null || fd < 0) throw PlatformException(code: 'unavailable');
+      return (id: id, fd: fd);
+    } catch (_) {
+      await closeTrack(id);
+      rethrow;
+    }
+  }
+
+  static Future<void> closeTrack(int id) async {
+    try {
+      await _channel
+          .invokeMethod<void>('closeTrack', {'requestId': id})
+          .timeout(const Duration(seconds: 1));
+    } on Exception {
+      // The service closes outstanding descriptors when the channel detaches.
+    }
+  }
 
   static Future<bool> checkPermission(String tree) async =>
       await _channel.invokeMethod<bool>('checkPermission', {'uri': tree}) ??

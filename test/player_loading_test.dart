@@ -84,8 +84,10 @@ class Backend extends Fake implements PlaybackBackend {
   String? subtitles;
   String? audioLanguage;
   String? subtitleLanguage;
-  List<String>? externalAudioDirectories;
-  List<String>? externalSubtitleDirectories;
+  final attachments = <List<PlaybackExternalTrack>>[];
+  Future<void>? attachmentGate;
+  final attachmentStarted = Completer<void>();
+  int released = 0;
   String? externalFontsDirectory;
   bool? subtitlesPositionVisible;
   int resetTrackSelections = 0;
@@ -137,14 +139,19 @@ class Backend extends Fake implements PlaybackBackend {
   }
 
   @override
-  void configureExternalMedia({
-    required List<String> audioDirectories,
-    required List<String> subtitleDirectories,
-    String? fontsDirectory,
-  }) {
-    externalAudioDirectories = List.of(audioDirectories);
-    externalSubtitleDirectories = List.of(subtitleDirectories);
+  void configureExternalMedia({String? fontsDirectory}) {
     externalFontsDirectory = fontsDirectory;
+  }
+
+  @override
+  Future<void> attachExternalTracks(
+    List<PlaybackExternalTrack> tracks, {
+    required Future<void> cancelled,
+  }) async {
+    attachments.add(tracks);
+    if (!attachmentStarted.isCompleted) attachmentStarted.complete();
+    unawaited(cancelled.then<void>((_) => released++));
+    await attachmentGate;
   }
 
   @override
@@ -204,6 +211,36 @@ class Backend extends Fake implements PlaybackBackend {
   }
 }
 
+class _TrackStreamingBackend extends Backend {
+  final _tracks = StreamController<PlaybackTracks>.broadcast(sync: true);
+  final _track = StreamController<PlaybackTrackSelection>.broadcast(sync: true);
+  PlaybackTracks nextTracks = const PlaybackTracks();
+  PlaybackTrackSelection nextSelection = const PlaybackTrackSelection();
+
+  @override
+  Stream<PlaybackTracks> get tracksStream => _tracks.stream;
+
+  @override
+  Stream<PlaybackTrackSelection> get trackStream => _track.stream;
+
+  @override
+  Future<void> attachExternalTracks(
+    List<PlaybackExternalTrack> tracks, {
+    required Future<void> cancelled,
+  }) async {
+    await super.attachExternalTracks(tracks, cancelled: cancelled);
+    _track.add(nextSelection);
+    _tracks.add(nextTracks);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _tracks.close();
+    await _track.close();
+    await super.dispose();
+  }
+}
+
 class _UnsupportedBackend extends Backend {
   @override
   void configureLanguages({
@@ -219,11 +256,7 @@ class _UnsupportedBackend extends Backend {
   }
 
   @override
-  void configureExternalMedia({
-    required List<String> audioDirectories,
-    required List<String> subtitleDirectories,
-    String? fontsDirectory,
-  }) {
+  void configureExternalMedia({String? fontsDirectory}) {
     throw PlaybackException.unsupported('configureExternalMedia');
   }
 
@@ -477,7 +510,10 @@ void main() {
         listDirectory: (_) {
           scans++;
           if (scans == 1) {
-            return Stream.value(File('${dir.path}/subs/episode.srt'));
+            return Stream.fromIterable([
+              File(one),
+              File('${dir.path}/subs/one.srt'),
+            ]);
           }
           return StreamController<FileSystemEntity>(
             onCancel: () => cancelled = true,
@@ -492,15 +528,199 @@ void main() {
         externalMedia: discovery,
       );
       await notifier.loadVideo(1, one);
-      expect(backend.externalSubtitleDirectories, ['${dir.path}/subs']);
+      expect(
+        backend.attachments.single.single.location,
+        '${dir.path}/subs/one.srt',
+      );
       await notifier.loadVideo(2, two);
       expect(cancelled, isTrue);
-      expect(backend.externalSubtitleDirectories, isEmpty);
+      expect(backend.attachments, hasLength(1));
+      expect(backend.released, 1);
       expect(backend.opened, [one, two]);
       expect(notifier.state.isPlaying, isTrue);
       expect(notifier.state.errorCode, isNull);
     },
   );
+  test(
+    'only matched tracks attach, retaining studio, language and coverage',
+    () async {
+      for (final folder in [
+        'RUS Subs/Studio A',
+        'RUS Subs/Studio A/Надписи',
+        'RUS Subs/Studio B',
+        'ENG Subs/Studio B',
+        'RUS Sound/Studio A',
+        'RUS Sound/Studio B',
+        'RUS Sound/Studio C',
+      ]) {
+        final ext = folder.contains('Sound') ? 'mka' : 'ass';
+        await File('${dir.path}/$folder/one.$ext').create(recursive: true);
+      }
+      await File('${dir.path}/two.srt').create();
+      await File('${dir.path}/one.unrecognized.ass').create();
+      await notifier.loadVideo(1, one);
+      final attached = backend.attachments.single;
+      expect(attached, hasLength(7));
+      expect(
+        attached.where((track) => track.audio).map((track) => track.title),
+        unorderedEquals(['Studio A', 'Studio B', 'Studio C']),
+      );
+      expect(
+        attached.singleWhere((track) => track.language == 'en').title,
+        'Studio B',
+      );
+      expect(
+        attached.singleWhere((track) => track.title.contains('Signs')).language,
+        'ru',
+      );
+      await notifier.loadVideo(2, two);
+      expect(backend.released, 1);
+      expect(backend.attachments.last.single.location, '${dir.path}/two.srt');
+      notifier.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.released, 2);
+    },
+  );
+
+  test(
+    'a cancelled optional attachment never starts the previous episode',
+    () async {
+      await File('${dir.path}/one.ass').create();
+      final gate = Completer<void>();
+      backend.attachmentGate = gate.future;
+      final first = notifier.loadVideo(1, one);
+      await backend.attachmentStarted.future;
+      final second = notifier.loadVideo(2, two);
+      await Future.wait([first, second]);
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(backend.released, 1);
+      expect(backend.transport, ['play']);
+      expect(notifier.state.videoPath, two);
+    },
+  );
+
+  test('an optional attachment failure leaves the video playable', () async {
+    await File('${dir.path}/one.ass').create();
+    final gate = Completer<void>();
+    backend.attachmentGate = gate.future;
+    final load = notifier.loadVideo(1, one);
+    await backend.attachmentStarted.future;
+    gate.completeError(StateError('unreadable'));
+    await load;
+    expect(backend.transport, ['play']);
+    expect(notifier.state.errorCode, isNull);
+  });
+
+  test('external tracks matching language preferences are selected when no per-title choice is saved', () async {
+    notifier.dispose();
+    SharedPreferences.setMockInitialValues({
+      'pref_discord': false,
+      'pref_alang': 'rus,ru',
+      'pref_slang': 'eng,en,rus,ru',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final tracksBackend = _TrackStreamingBackend();
+    await File('${dir.path}/one.ru.mka').create();
+    await File('${dir.path}/one.en.ass').create();
+    final controller = PlayerNotifier(
+      repo,
+      prefs,
+      engine: tracksBackend,
+      discordService: presence,
+    );
+    addTearDown(() {
+      if (controller.mounted) controller.dispose();
+    });
+
+    tracksBackend.nextTracks = const PlaybackTracks(
+      audio: [
+        PlaybackAudioTrack.auto(),
+        PlaybackAudioTrack('1', 'Original', 'jpn'),
+        PlaybackAudioTrack(
+          '2',
+          'Studio A',
+          'ru',
+          source: PlaybackTrackSource.attached,
+        ),
+      ],
+      subtitle: [
+        PlaybackSubtitleTrack.auto(),
+        PlaybackSubtitleTrack.no(),
+        PlaybackSubtitleTrack(
+          '2',
+          'Studio B',
+          'en',
+          source: PlaybackTrackSource.attached,
+        ),
+      ],
+    );
+    tracksBackend.nextSelection = const PlaybackTrackSelection(
+      audio: PlaybackAudioTrack('1', 'Original', 'jpn'),
+      subtitle: PlaybackSubtitleTrack.no(),
+    );
+    await controller.loadVideo(1, one);
+    await Future<void>.delayed(Duration.zero);
+    expect(tracksBackend.selectedAudio.single.id, '2');
+    expect(tracksBackend.selectedSubtitles.single.id, '2');
+    // Must not persist automatic language selection as an explicit per-anime override.
+    expect(prefs.getString('anime_1_audio'), isNull);
+    expect(prefs.getString('anime_1_subtitle'), isNull);
+  });
+
+  test('default language selection keeps higher-priority embedded audio over lower-priority external audio', () async {
+    notifier.dispose();
+    SharedPreferences.setMockInitialValues({
+      'pref_discord': false,
+      'pref_alang': 'jpn,jp,eng,en,rus,ru',
+      'pref_slang': 'eng,en,rus,ru',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final tracksBackend = _TrackStreamingBackend();
+    await File('${dir.path}/one.ru.mka').create();
+    await File('${dir.path}/one.en.ass').create();
+    final controller = PlayerNotifier(
+      repo,
+      prefs,
+      engine: tracksBackend,
+      discordService: presence,
+    );
+    addTearDown(() {
+      if (controller.mounted) controller.dispose();
+    });
+
+    tracksBackend.nextTracks = const PlaybackTracks(
+      audio: [
+        PlaybackAudioTrack.auto(),
+        PlaybackAudioTrack('1', 'Original', 'jpn'),
+        PlaybackAudioTrack(
+          '2',
+          'Studio A',
+          'ru',
+          source: PlaybackTrackSource.attached,
+        ),
+      ],
+      subtitle: [
+        PlaybackSubtitleTrack.auto(),
+        PlaybackSubtitleTrack.no(),
+        PlaybackSubtitleTrack(
+          '2',
+          'Studio B',
+          'en',
+          source: PlaybackTrackSource.attached,
+        ),
+      ],
+    );
+    tracksBackend.nextSelection = const PlaybackTrackSelection(
+      audio: PlaybackAudioTrack('1', 'Original', 'jpn'),
+      subtitle: PlaybackSubtitleTrack.no(),
+    );
+    await controller.loadVideo(1, one);
+    await Future<void>.delayed(Duration.zero);
+    expect(tracksBackend.selectedAudio, isEmpty);
+    expect(tracksBackend.selectedSubtitles.single.id, '2');
+  });
+
   test('unsupported optional backend operations are ignored safely', () async {
     final prefs = await SharedPreferences.getInstance();
     final unsupported = _UnsupportedBackend();

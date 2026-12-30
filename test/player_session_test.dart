@@ -40,6 +40,50 @@ class _SkipRepository extends fakes.Repository {
 
 void main() {
   test(
+    'skip lookup only runs for a single confirmed regular episode',
+    () async {
+      SharedPreferences.setMockInitialValues({'pref_discord': false});
+      final prefs = await SharedPreferences.getInstance();
+      final dir = await Directory.systemTemp.createTemp('hialyth-skip-names-');
+      addTearDown(() => dir.delete(recursive: true));
+      final paths = [
+        for (final name in [
+          'Mob Psycho 100',
+          'Orbit - 01-02',
+          'Orbit SP03',
+          'Orbit S01E04 S02E04',
+          'Orbit Ep 05 Ep 06',
+          'Mob Psycho 100 - 07',
+        ])
+          (await File('${dir.path}/$name.mkv').create()).path,
+      ];
+      final repo = _SkipRepository()
+        ..records[1] = (Anime()
+          ..id = 1
+          ..title = 'Orbit'
+          ..shikimoriId = 42
+          ..episodePaths = paths);
+      final service = _SkipService();
+      final notifier = PlayerNotifier(
+        repo,
+        prefs,
+        engine: fakes.Backend(),
+        discordService: fakes.Presence(),
+        aniSkipService: service,
+      );
+      addTearDown(() {
+        if (notifier.mounted) notifier.dispose();
+      });
+      for (final path in paths) {
+        await notifier.loadVideo(1, path);
+        expect(notifier.state.isPlaying, isTrue);
+      }
+      expect(service.calls, [(42, 7)]);
+      expect(repo.cached, isEmpty);
+    },
+  );
+
+  test(
     'skip metadata uses the injected service and repository cache',
     () async {
       SharedPreferences.setMockInitialValues({'pref_discord': false});

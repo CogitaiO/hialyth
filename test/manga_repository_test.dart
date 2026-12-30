@@ -11,6 +11,7 @@ import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/data/services/manga_scanner.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/domain/media_status.dart';
 
 import 'manga_test_support.dart';
 
@@ -79,6 +80,99 @@ void main() {
     expect(MangaSchema.properties.keys, isNot(contains('clampedPage')));
     expect(MangaSchema.properties.keys, isNot(contains('currentPageData')));
   });
+
+  test(
+    'reading status and collections survive refresh, rescan and reopen',
+    () async {
+      final root = databaseDirectory.path;
+      Manga scan() => _manga(
+        root: root,
+        relativePath: 'Book',
+        title: 'Book',
+        chapters: [
+          ['a', 'b', 'c'],
+        ],
+      );
+      final original = (await repository.reconcileScan(root, [scan()])).single;
+      final id = original.id;
+      expect(original.libraryStatus, MediaStatus.planned);
+      final bookmark = await repository.saveProgress(id, 0, 1);
+      final started = (await repository.getMangaById(id))!;
+      expect(started.readingStatus, isNull);
+      expect(started.libraryStatus, MediaStatus.active);
+      await repository.updateReadingStatus(id, MediaStatus.completed);
+      expect((await repository.getMangaById(id))!.completed, isTrue);
+      await repository.updateReadingStatus(id, MediaStatus.dropped);
+      expect(await repository.addToCollection(id, '  Shared '), isTrue);
+      expect(await repository.addToCollection(id, 'Shared'), isTrue);
+      expect(await repository.addToCollection(id, '  '), isFalse);
+      await repository.updateMetadata(
+        id,
+        expected: started,
+        description: 'Story',
+        genres: [],
+        alternativeTitles: [],
+        author: '',
+        status: 'Ongoing',
+        year: null,
+        metadataSource: 'sample',
+        externalId: '4',
+        metadataCoverUrl: null,
+        metadataCoverCachePath: null,
+        metadataUpdatedAt: DateTime.now(),
+      );
+      await repository.reconcileScan(root, [scan()]);
+      await isar.close();
+      isar = await Isar.open(
+        [MangaSchema],
+        name: 'manga',
+        directory: root,
+        inspector: false,
+      );
+      repository = MangaRepository(isar);
+      final restored = (await repository.getMangaById(id))!;
+      expect(restored.customCollections, ['Shared']);
+      expect(restored.libraryStatus, MediaStatus.dropped);
+      expect(restored.completed, isFalse);
+      expect(restored.completedAt, isNull);
+      expect(restored.status, 'Ongoing');
+      expect(restored.lastReadAt, started.lastReadAt);
+      expect(await repository.getProgress(id), bookmark);
+      await repository.completeManga(id);
+      expect(
+        (await repository.getMangaById(id))!.libraryStatus,
+        MediaStatus.completed,
+      );
+      expect(await repository.addToCollection(id + 1, 'Shared'), isFalse);
+      expect(
+        await repository.updateReadingStatus(id + 1, MediaStatus.planned),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'merging titles retains the primary status and the union of memberships',
+    () {
+      final first = Manga()
+        ..coverCachePath = 'primary.cover'
+        ..coverSourceKey = 'manual:left'
+        ..readingStatus = MediaStatus.dropped
+        ..customCollections = ['Shared', 'Books'];
+      final second = Manga()
+        ..coverCachePath = 'chosen.cover'
+        ..coverSourceKey = 'manual:right'
+        ..readingStatus = MediaStatus.completed
+        ..completed = true
+        ..customCollections = ['Shared', 'Finished'];
+      mergeTitleInto(first, second);
+      expect(first.customCollections, ['Shared', 'Books', 'Finished']);
+      expect(first.libraryStatus, MediaStatus.dropped);
+      expect(first.completed, isFalse);
+      expect(first.coverCachePath, 'primary.cover');
+      expect(first.coverSourceKey, 'manual:left');
+    },
+  );
 
   test('saves, restores and clamps reading progress atomically', () async {
     final root = databaseDirectory.path;

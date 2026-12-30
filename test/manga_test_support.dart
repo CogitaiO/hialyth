@@ -14,6 +14,7 @@ import 'package:nekaido_pre/data/services/manga_content_hash.dart';
 import 'package:nekaido_pre/data/services/manga_duplicates.dart';
 import 'package:nekaido_pre/data/services/manga_fingerprints.dart';
 import 'package:nekaido_pre/domain/manga.dart';
+import 'package:nekaido_pre/domain/media_status.dart';
 
 /// A valid 1x1 white PNG used by reader/library widget tests.
 final Uint8List testPngBytes = base64Decode(
@@ -270,6 +271,25 @@ class MemoryMangaRepository extends Fake implements MangaRepository {
     }
     _notify();
     return result;
+  }
+
+  @override
+  Future<bool> updateReadingStatus(Id id, MediaStatus status) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return false;
+    manga.readingStatus = status;
+    manga.completed = status == MediaStatus.completed;
+    _notify();
+    return true;
+  }
+
+  @override
+  Future<bool> addToCollection(Id id, String name) async {
+    final manga = await getMangaById(id);
+    if (manga == null) return false;
+    manga.customCollections = {...manga.customCollections, name}.toList();
+    _notify();
+    return true;
   }
 
   @override

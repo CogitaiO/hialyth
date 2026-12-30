@@ -1,7 +1,7 @@
 import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
-/// Keep Android's persisted tree URI intact. Desktop scanners use native paths.
+/// Preserve the picker grant. DirectStorage decides how to open a new root.
 Future<String?> pickLibraryFolder() async {
   final uri = await FilePicker.pickDirectory(
     androidOptions: const FilePickerAndroidOptions(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'library/genre_filter_button.dart';
+import 'library/collection_titles.dart';
 import 'library/library_components.dart';
 import 'library/library_drawer.dart';
 import 'library/library_drawer_host.dart';
@@ -18,6 +19,9 @@ import '../../data/services/preferences_store.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/genre_filter_provider.dart';
 import '../../providers/media_library_mode.dart';
+import '../providers/media_collections.dart';
+import '../providers/manga_provider.dart';
+import '../domain/manga.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/scan_provider.dart';
 import '../../core/localization/l10n.dart';
@@ -234,7 +238,7 @@ class LibraryNavigation extends ConsumerWidget {
       statusCounts.countFor(AnimeStatus.planned),
       statusCounts.countFor(AnimeStatus.completed),
       statusCounts.countFor(AnimeStatus.dropped),
-      ref.watch(allCollectionsProvider).length,
+      ref.watch(sidebarCollectionsProvider).length,
     ];
     return Container(
       width: expanded
@@ -324,7 +328,7 @@ class LibraryNavigation extends ConsumerWidget {
                                       ref.read(selectedCollectionProvider) ==
                                           null) {
                                     final collections = ref.read(
-                                      allCollectionsProvider,
+                                      sidebarCollectionsProvider,
                                     );
                                     if (collections.isNotEmpty) {
                                       ref
@@ -343,7 +347,7 @@ class LibraryNavigation extends ConsumerWidget {
                       ),
                     if (expanded && selected == 5)
                       for (final collection in ref.watch(
-                        allCollectionsProvider,
+                        sidebarCollectionsProvider,
                       ))
                         ListTile(
                           dense: true,
@@ -583,6 +587,22 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
       retry: () => ref.invalidate(libraryProvider),
       data: (allAnimes) {
         final filteredList = ref.watch(filteredAnimeProvider);
+        final collection = ref.watch(selectedCollectionProvider);
+        final inCollections = ref.watch(animeCollectionViewProvider);
+        final collections = ref.watch(sidebarCollectionsProvider);
+        var manga = const <Manga>[];
+        if (inCollections && collection != null) {
+          final genres = ref.watch(selectedAnimeGenresProvider);
+          final query = ref.watch(searchQueryProvider).trim().toLowerCase();
+          manga = [
+            for (final item
+                in ref.watch(mangaLibraryProvider).value ?? const <Manga>[])
+              if (item.customCollections.contains(collection) &&
+                  item.title.toLowerCase().contains(query) &&
+                  genres.matches(item.genres))
+                item,
+          ];
+        }
         final slivers = <Widget>[
           if (showScanBanner)
             SliverPersistentHeader(
@@ -596,8 +616,18 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
             ),
         ];
 
-        if (filteredList.isEmpty) {
-          final emptyLibrary = allAnimes.isEmpty;
+        if (filteredList.isEmpty && manga.isEmpty) {
+          if (inCollections && collections.isNotEmpty && width < 1200) {
+            slivers.add(
+              SliverToBoxAdapter(
+                child: _CollectionChips(
+                  collections: collections,
+                  selected: collection,
+                ),
+              ),
+            );
+          }
+          final emptyLibrary = allAnimes.isEmpty && !inCollections;
           final noFiles =
               emptyLibrary && ref.watch(savedFoldersProvider).isNotEmpty;
           final activeQuery = ref.watch(searchQueryProvider).trim();
@@ -659,8 +689,7 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
         } else {
           final view = ref.watch(libraryViewProvider);
           final selectedIndex = ref.watch(selectedSidebarIndexProvider);
-          final collections = ref.watch(allCollectionsProvider);
-          final selectedCollection = ref.watch(selectedCollectionProvider);
+          final selectedCollection = collection;
           final canShowResume =
               selectedIndex == 0 && ref.watch(searchQueryProvider).isEmpty;
           final resumable = canShowResume
@@ -742,12 +771,20 @@ class _ContentGridState extends ConsumerState<_ContentGrid> {
                         ),
                       ),
                       Text(
-                        '${filteredList.length}',
+                        '${filteredList.length + manga.length}',
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ],
                   ),
                 ),
+              ),
+            );
+          }
+          if (manga.isNotEmpty) {
+            slivers.add(
+              SliverList.builder(
+                itemCount: manga.length,
+                itemBuilder: (_, index) => CollectionTitle.manga(manga[index]),
               ),
             );
           }
@@ -824,7 +861,7 @@ class _LibraryFilterStrip extends ConsumerWidget {
     final tokens = context.appTheme;
     final scheme = Theme.of(context).colorScheme;
     final selected = ref.watch(selectedSidebarIndexProvider);
-    final collections = ref.watch(allCollectionsProvider);
+    final collections = ref.watch(sidebarCollectionsProvider);
     final statusCounts = ref.watch(libraryStatusCountsProvider);
     final query = ref.watch(searchQueryProvider).trim();
     final searchOpen = ref.watch(librarySearchOpenProvider);

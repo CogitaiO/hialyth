@@ -9,6 +9,7 @@ import '../../data/services/manga_cover_cache.dart';
 import '../../providers/genre_filter_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/manga_provider.dart';
+import '../../providers/media_collections.dart';
 import '../../theme/app_breakpoints.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_motion.dart';
@@ -20,6 +21,7 @@ import '../../widgets/library_card.dart';
 import '../../widgets/manga_cover.dart';
 import '../../widgets/media_action_sheet.dart';
 import '../library/genre_filter_button.dart';
+import '../library/collection_titles.dart';
 import '../library/library_drawer.dart';
 import '../library/library_drawer_host.dart';
 import '../library/library_load_state.dart';
@@ -29,6 +31,7 @@ import 'manga_details_screen.dart';
 import 'manga_folder_actions.dart';
 import 'manga_reader_host.dart';
 import 'remove_manga_dialog.dart';
+import 'reading_status.dart';
 
 class MangaLibraryScreen extends ConsumerStatefulWidget {
   const MangaLibraryScreen({super.key});
@@ -260,6 +263,7 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
     _searchController.clear();
     ref.read(mangaSearchQueryProvider.notifier).clear();
     ref.read(selectedMangaGenresProvider.notifier).clear();
+    ref.read(mangaShelfProvider.notifier).select();
     setState(() => _searchOpen = false);
     _searchFocusNode.unfocus();
   }
@@ -287,6 +291,8 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
     final library = _libraryFor(active: routeCurrent && tabVisible);
     final searchQuery = ref.watch(mangaSearchQueryProvider);
     final selectedGenres = ref.watch(selectedMangaGenresProvider);
+    final shelf = ref.watch(mangaShelfProvider);
+    final shelfLabel = shelf.collection ?? shelf.status?.readingLabel(context);
     final genreFacets = mangaGenreFacetsFrom(
       library.value ?? _lastLibrary?.value ?? const <Manga>[],
     );
@@ -356,6 +362,11 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                 ),
               ],
             ),
+            if (shelfLabel != null)
+              InputChip(
+                label: Text(shelfLabel, overflow: TextOverflow.ellipsis),
+                onDeleted: () => ref.read(mangaShelfProvider.notifier).select(),
+              ),
             if (_searchOpen)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -515,7 +526,7 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                   lastLibrary: _lastLibrary?.value,
                   retry: () => ref.invalidate(mangaLibraryProvider),
                   data: (mangas) {
-                    if (mangas.isEmpty) {
+                    if (mangas.isEmpty && shelfLabel == null) {
                       return _EmptyMangaState(
                         hasFolders: folders.isNotEmpty,
                         onAddFolder: scan.running
@@ -525,7 +536,9 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                     }
                     final trimmedQuery = searchQuery.trim();
                     final hasFilters =
-                        trimmedQuery.isNotEmpty || !selectedGenres.isEmpty;
+                        trimmedQuery.isNotEmpty ||
+                        !selectedGenres.isEmpty ||
+                        shelfLabel != null;
                     final normalizedQuery = trimmedQuery.toLowerCase();
                     final visible = hasFilters
                         ? [
@@ -534,17 +547,49 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                                       manga.title.toLowerCase().contains(
                                         normalizedQuery,
                                       )) &&
-                                  selectedGenres.matches(manga.genres))
+                                  selectedGenres.matches(manga.genres) &&
+                                  (shelf.status == null ||
+                                      manga.libraryStatus == shelf.status) &&
+                                  (shelf.collection == null ||
+                                      manga.customCollections.contains(
+                                        shelf.collection,
+                                      )))
                                 manga,
                           ]
                         : mangas;
+                    final anime = shelf.collection == null
+                        ? null
+                        : ref
+                              .watch(libraryProvider)
+                              .value
+                              ?.where(
+                                (item) =>
+                                    item.customCollections.contains(
+                                      shelf.collection,
+                                    ) &&
+                                    item.title.toLowerCase().contains(
+                                      normalizedQuery,
+                                    ) &&
+                                    selectedGenres.matches(item.genres),
+                              )
+                              .toList();
+                    final animeCount = anime?.length ?? 0;
                     final Widget content;
-                    if (visible.isEmpty) {
+                    if (visible.isEmpty && animeCount == 0) {
                       content = SingleChildScrollView(
                         child: _MangaFilteredEmptyState(
                           query: trimmedQuery,
                           onReset: _resetMangaFilters,
                         ),
+                      );
+                    } else if (shelf.collection != null) {
+                      content = ListView.builder(
+                        itemCount: visible.length + animeCount,
+                        itemBuilder: (_, index) => index < visible.length
+                            ? CollectionTitle.manga(visible[index])
+                            : CollectionTitle.anime(
+                                anime![index - visible.length],
+                              ),
                       );
                     } else if (list) {
                       content = _MangaList(
@@ -588,7 +633,11 @@ class _MangaLibraryScreenState extends ConsumerState<MangaLibraryScreen> {
                                 AppSpacing.xs,
                               ),
                               child: Text(
-                                l10n.mangaTitleCount(visible.length),
+                                shelf.collection != null
+                                    ? l10n.libraryTitleCount(
+                                        visible.length + animeCount,
+                                      )
+                                    : l10n.mangaTitleCount(visible.length),
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(color: tokens.textMuted),
                               ),

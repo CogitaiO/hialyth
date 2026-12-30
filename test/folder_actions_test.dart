@@ -93,6 +93,50 @@ void main() {
   });
 
   testWidgets(
+    'episode menu previews a correction without changing the library',
+    (tester) async {
+      final anime = Anime()
+        ..id = 1
+        ..title = 'Orbit'
+        ..episodePaths = ['content://example/document/Orbit%20S01E02.mkv'];
+      await _pumpDetails(
+        tester,
+        size: const Size(390, 800),
+        platform: TargetPlatform.android,
+        anime: anime,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(EpisodeRow).first,
+          matching: find.byType(PopupMenuButton<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report a parsing error'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Episode'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '3');
+      await tester.ensureVisible(find.text('Preview JSON'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview JSON'));
+      await tester.pumpAndSettle();
+      final text = tester
+          .widget<Text>(find.byKey(const ValueKey('feedback-json')))
+          .data!;
+      expect(text, contains('"expected": 3'));
+      expect(text, contains('"value": 2'));
+      expect(text, isNot(contains('Orbit')));
+      expect(text, isNot(contains('content:')));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(anime.title, 'Orbit');
+      expect(anime.episodePaths.single, contains('S01E02'));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Android details omits open-location actions for content URIs while keeping metadata',
     (tester) async {
       final launched = <String>[];

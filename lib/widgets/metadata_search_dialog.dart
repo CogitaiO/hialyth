@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/localization/l10n.dart';
 import '../core/localization/metadata_messages.dart';
 import '../data/services/metadata_request.dart';
 import '../data/services/metadata_source.dart';
+import '../providers/metadata_provider.dart';
 import '../theme/app_theme_extension.dart';
+import 'artwork_monogram.dart';
+import 'cover_image.dart';
 import 'dialog_cancel_button.dart';
 import 'selection_field.dart';
 
@@ -219,6 +223,10 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
                     '${widget.idPrefix}-candidate-${candidate.externalId}',
                   ),
                   contentPadding: EdgeInsets.zero,
+                  leading: _CandidateThumbnail(
+                    idPrefix: widget.idPrefix,
+                    candidate: candidate,
+                  ),
                   title: Text(
                     candidate.displayTitle,
                     maxLines: 2,
@@ -241,6 +249,39 @@ class _MetadataSearchDialogState extends State<MetadataSearchDialog> {
       actions: [
         DialogCancelButton(onPressed: () => Navigator.of(context).pop()),
       ],
+    );
+  }
+}
+
+class _CandidateThumbnail extends ConsumerWidget {
+  const _CandidateThumbnail({required this.idPrefix, required this.candidate});
+
+  final String idPrefix;
+  final MetadataCandidate candidate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cover = candidate.coverUrl?.trim();
+    final bytes = cover == null || cover.isEmpty
+        ? null
+        : ref.watch(metadataPreviewProvider(cover)).value;
+    final placeholder = ArtworkMonogram(title: candidate.title);
+    return ExcludeSemantics(
+      child: SizedBox(
+        key: ValueKey('$idPrefix-candidate-thumbnail-${candidate.externalId}'),
+        width: 40,
+        height: 60,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          child: bytes == null
+              ? placeholder
+              : CoverImage(
+                  source: MemoryImage(bytes),
+                  placeholder: placeholder,
+                  loading: placeholder,
+                ),
+        ),
+      ),
     );
   }
 }

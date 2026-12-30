@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/localization/l10n.dart';
 import '../../core/operation.dart';
+import '../../data/services/direct_storage.dart';
 import '../../providers/manga_provider.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme_extension.dart';
 import '../../utils/media_label_formatter.dart';
 import '../../widgets/app_sheet.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../library/direct_storage_actions.dart';
 import '../library/library_drawer_host.dart';
 
 /// Adds a manga folder, captures its dependencies before the first await so it
@@ -17,10 +19,19 @@ Future<void> addMangaFolder(BuildContext context, WidgetRef ref) async {
   if (ref.read(mangaScanProvider).running) return;
   final scanNotifier = ref.read(mangaScanProvider.notifier);
   final picker = ref.read(mangaFolderPickerProvider);
+  final existingRoots = List<String>.of(ref.read(mangaFoldersProvider));
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.maybeOf(context, rootNavigator: true);
   try {
-    final path = await picker();
+    final picked = await picker();
+    if (picked == null || picked.isEmpty) return;
+    final path = await const DirectStorage().chooseRoot(
+      picked,
+      existingRoots: existingRoots,
+      askForDirectAccess: () =>
+          promptForDirectAccess(navigator: navigator, l10n: l10n),
+    );
     if (path == null || path.isEmpty) return;
     final ok = await scanNotifier.addFolder(path);
     final scan = scanNotifier.state;

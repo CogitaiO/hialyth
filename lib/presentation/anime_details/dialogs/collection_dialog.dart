@@ -1,9 +1,58 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/l10n.dart';
+import '../../../core/operation.dart';
+import '../../../domain/media_details.dart';
+import '../../../providers/manga_provider.dart';
+import '../../../providers/media_collections.dart';
+import '../../../providers/repositories_provider.dart';
 import '../../../theme/app_icons.dart';
+import '../../../theme/app_motion.dart';
 import '../../../theme/app_theme_extension.dart';
+import '../../../widgets/artwork_theme_scope.dart';
 import '../../../widgets/dialog_cancel_button.dart';
+
+Future<void> showMediaCollectionDialog(
+  BuildContext context,
+  MediaDetails item, {
+  Color? accentColor,
+  String? artworkSource,
+}) => showDialog<void>(
+  context: context,
+  animationStyle: AppMotion.isReduced(context)
+      ? AnimationStyle.noAnimation
+      : null,
+  builder: (_) => ArtworkThemeScope(
+    artworkColor: accentColor,
+    artworkSource: artworkSource ?? item.cover,
+    builder: (context) => Consumer(
+      builder: (context, ref, _) => CollectionDialog(
+        collections: ref
+            .watch(mediaCollectionNamesProvider)
+            .where((name) => !item.collections.contains(name))
+            .toList(),
+        accentColor: context.appTheme.accent,
+        onSave: (name) async {
+          if (item.collections.contains(name)) return;
+          if (item.isManga) {
+            final saved = await ref
+                .read(mangaRepoProvider)
+                .addToCollection(item.id, name);
+            if (!saved) throw StateError('Manga is no longer available');
+          } else {
+            final outcome = await ref
+                .read(animeRepoProvider)
+                .addToCollection(item.id, name);
+            if (outcome is OperationFailure) {
+              Error.throwWithStackTrace(outcome.cause, outcome.stack);
+            }
+          }
+        },
+      ),
+    ),
+  ),
+);
 
 class CollectionDialog extends StatefulWidget {
   const CollectionDialog({
